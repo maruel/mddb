@@ -70,6 +70,9 @@ let accountLocale = "en";
 let accountWorkspaceName: string;
 let switchResponse: Promise<Response> | null;
 let nodeResponse: Promise<Response> | null;
+// Held reconnect reads: each started read resolves its own fresh response.
+let documentHold: { started: PromiseWithResolvers<void>; release: Promise<void> } | null;
+let schemaHold: { started: PromiseWithResolvers<void>; reply: Promise<Response> } | null;
 let firstTitle: string;
 let firstIcon: string;
 let firstHasPage: boolean;
@@ -182,6 +185,8 @@ beforeEach(() => {
   historyReply = null;
   switchResponse = null;
   nodeResponse = null;
+  documentHold = null;
+  schemaHold = null;
   accountWorkspaceName = "Original workspace";
   firstTitle = "Original";
   firstIcon = "";
@@ -210,6 +215,15 @@ beforeEach(() => {
       return new Promise<Response>((resolve, reject) =>
         calls.push({ body: JSON.parse(String(init.body)) as UpdatePageRequest, resolve, reject }),
       );
+    if (url.endsWith("/nodes/one/table") && schemaHold) {
+      schemaHold.started.resolve();
+      return schemaHold.reply;
+    }
+    if (url.endsWith("/nodes/one") && documentHold) {
+      documentHold.started.resolve();
+      await documentHold.release;
+      return Response.json(node("one", firstTitle, firstRevision));
+    }
     if (url.endsWith("/nodes/one") && latestReply) return latestReply;
     if (url.includes("/nodes/one/history") && historyReply) return historyReply;
     if (url.endsWith("/nodes/one") && latest) return Response.json(latest);
@@ -427,6 +441,73 @@ for (const state of ["clean", "dirty", "pending"] as const) {
       }
     }
   });
+}
+
+for (const removed of [false, true]) {
+  for (const schemaFirst of [true, false]) {
+    it(`publishes ${removed ? "table removal" : "a schema change"} ${schemaFirst ? "before" : "after"} a clean resync read rejected by later drafts`, async () => {
+      vi.stubGlobal("EventSource", FakeEventSource);
+      firstHasTable = true;
+      mount();
+      await waitFor(() => expect(editor.title()).toBe("Original"));
+      workspace.updateSelectedNode({ ...workspace.selectedNodeData()!, schema_revision: "before" });
+      const document = workspace.selectedDocument();
+      const release = Promise.withResolvers<void>();
+      const schema = Promise.withResolvers<Response>();
+      documentHold = { started: Promise.withResolvers(), release: release.promise };
+      schemaHold = { started: Promise.withResolvers(), reply: schema.promise };
+      firstTitle = "Remote title";
+      firstHasTable = !removed;
+      FakeEventSource.current.resync();
+      await documentHold.started.promise;
+      await schemaHold.started.promise;
+      // The editor was clean when its canonical read started.
+      expect(editor.externalChange()).toBe(false);
+      editor.handleTitleChange("Typed title");
+      editor.handleContentChange("Typed body");
+      const releaseSchema = async () => {
+        schema.resolve(
+          Response.json(
+            removed
+              ? { id: "one", title: "Remote title", properties: null, views: null, schema_revision: "" }
+              : {
+                  id: "one",
+                  title: "Remote title",
+                  properties: [{ name: "Remote", type: "text" }],
+                  views: [],
+                  schema_revision: "after",
+                },
+          ),
+        );
+        await waitFor(() => expect(workspace.selectedNodeData()?.schema_revision).toBe(removed ? "" : "after"));
+      };
+      const releaseDocument = async () => {
+        release.resolve();
+        await waitFor(() => expect(editor.externalChange()).toBe(true));
+        await waitFor(() => expect(workspace.loadingNodeId()).toBeNull());
+      };
+      if (schemaFirst) {
+        await releaseSchema();
+        await releaseDocument();
+      } else {
+        await releaseDocument();
+        await releaseSchema();
+      }
+      expect(workspace.selectedDocument()).toBe(document);
+      expect(workspace.selectedNodeData()).toMatchObject({
+        title: "Remote title",
+        has_table: !removed,
+        schema_revision: removed ? "" : "after",
+      });
+      expect(workspace.selectedNodeData()?.properties).toEqual(
+        removed ? undefined : [{ name: "Remote", type: "text" }],
+      );
+      expect(editor.title()).toBe("Typed title");
+      expect(editor.content()).toBe("Typed body");
+      expect(editor.hasUnsavedChanges()).toBe(true);
+      expect(calls).toHaveLength(0);
+    });
+  }
 }
 
 for (const state of ["clean", "dirty", "pending"] as const) {

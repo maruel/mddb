@@ -35,6 +35,22 @@ async function setupTable(
   return { token, wsID, client, tableId: tableData.id };
 }
 
+// Helper: give a one-record table API-produced page bytes, making it a hybrid node.
+async function setupHybridTable(page: Page, request: APIRequestContext, prefix: string, content: string) {
+  const setup = await setupTable(page, request, prefix, [{ name: "Name", type: "text" }], [{ Name: "Original" }]);
+  const ws = setup.client.ws(setup.wsID);
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const source = await ws.createPage("0", { title: "Hybrid page", content });
+  // Hybrid nodes are a supported disk layout; reuse bytes produced by the API.
+  await writeFile(
+    `data-e2e/${setup.wsID}/${setup.tableId}/index.md`,
+    await readFile(`data-e2e/${setup.wsID}/${source.id}/index.md`),
+  );
+  await ws.deletePage(source.id);
+  await page.reload();
+  return { ...setup, ws };
+}
+
 // Helper: extract the order of known names from table rows.
 async function getRowOrder(page: Page, names: string[]): Promise<string[]> {
   const rows = page.locator("table tbody tr");
@@ -157,20 +173,7 @@ test.describe("Table Creation and Basic Operations", () => {
       page,
       request,
     }) => {
-      const { client, wsID, tableId } = await setupTable(
-        page,
-        request,
-        "schema-live",
-        [{ name: "Name", type: "text" }],
-        [{ Name: "Original" }],
-      );
-      const ws = client.ws(wsID);
-      const { readFile, writeFile } = await import("node:fs/promises");
-      const source = await ws.createPage("0", { title: "Hybrid page", content: "Protected page body" });
-      // Hybrid nodes are a supported disk layout; reuse bytes produced by the API.
-      await writeFile(`data-e2e/${wsID}/${tableId}/index.md`, await readFile(`data-e2e/${wsID}/${source.id}/index.md`));
-      await ws.deletePage(source.id);
-      await page.reload();
+      const { tableId, ws } = await setupHybridTable(page, request, "schema-live", "Protected page body");
       await expect(page.getByText("Original", { exact: true })).toBeVisible();
       expect((await ws.getNode(tableId)).has_page).toBe(true);
       expect((await ws.getNode(tableId)).has_table).toBe(true);
@@ -236,6 +239,182 @@ test.describe("Table Creation and Basic Operations", () => {
         release();
       }
     });
+  }
+  // A clean editor admits the canonical read when it starts. Drafts typed while
+  // that read is in flight must reject the document, not the schema reply.
+  // Column events do not reload the document, so only removal has a direct case.
+  for (const [delivery, change] of [
+    ["reconnect", "columns"],
+    ["reconnect", "removal"],
+    ["direct", "removal"],
+  ] as const) {
+    for (const schemaFirst of [true, false]) {
+      test(`clean hybrid ${delivery} publishes ${change} ${schemaFirst ? "before" : "after"} a draft-guarded document read`, async ({
+        page,
+        request,
+      }) => {
+        const { tableId, ws } = await setupHybridTable(page, request, "schema-clean", "Clean page body");
+        const title = page.getByRole("textbox", { name: "Title", exact: true });
+        const body = page.getByTestId("wysiwyg-editor").locator(".ProseMirror");
+        const connection = page.getByTestId("connection-status");
+        const conflict = page.getByText("This page changed elsewhere.", { exact: false });
+        await expect(page.getByText("Original", { exact: true })).toBeVisible();
+        await expect(body).toContainText("Clean page body");
+        await expect(connection).toHaveText("Connected");
+        expect(await ws.getNode(tableId)).toMatchObject({ has_page: true, has_table: true });
+
+        // Held page writes keep the drafts unsaved without pausing reconnect timers.
+        const pageWrites = requestGate();
+        await page.route(`**/nodes/${tableId}/page`, async (route) => {
+          await pageWrites.promise;
+          await route.continue();
+        });
+        let holdDocument = false;
+        let holdSchema = false;
+        const documentStarted = requestGate();
+        const documentRelease = requestGate();
+        const schemaStarted = requestGate();
+        const schemaRelease = requestGate();
+        await page.route(
+          (url) => url.pathname.endsWith(`/nodes/${tableId}`),
+          async (route) => {
+            if (!holdDocument || route.request().method() !== "GET") return route.continue();
+            documentStarted.resolve();
+            await documentRelease.promise;
+            await route.continue();
+          },
+        );
+        await page.route(
+          (url) => url.pathname.endsWith(`/nodes/${tableId}/table`),
+          async (route) => {
+            if (!holdSchema || route.request().method() !== "GET") return route.continue();
+            schemaStarted.resolve();
+            await schemaRelease.promise;
+            await route.continue();
+          },
+        );
+        const publishedChange = async () => {
+          if (change === "columns") {
+            await expect(page.locator("th").getByText("Remote column", { exact: true })).toBeVisible();
+            await expect(page.locator("td").getByText("Original", { exact: true })).toBeVisible();
+          } else {
+            await expect(page.locator("table")).toHaveCount(0);
+            await expect(page.getByTitle("Add Column", { exact: true })).toHaveCount(0);
+          }
+        };
+        const releaseDocument = async () => {
+          const settled = page.waitForResponse(
+            (response) =>
+              response.request().method() === "GET" && new URL(response.url()).pathname.endsWith(`/nodes/${tableId}`),
+          );
+          holdDocument = false;
+          documentRelease.resolve();
+          await settled;
+          // The editor's draft guard reports the rejected canonical replacement.
+          await expect(conflict).toBeVisible();
+        };
+        const localTitle = "Local title typed during reconnect";
+        const localBody = "Local body typed during reconnect";
+        try {
+          if (delivery === "reconnect") {
+            await page.context().setOffline(true);
+            await expect(connection).toHaveText("Reconnecting");
+          } else {
+            holdDocument = true;
+            holdSchema = true;
+          }
+          const before = await ws.getTable(tableId);
+          if (change === "columns") {
+            await ws.updateTable(tableId, {
+              title: "Remote table title",
+              properties: [...before.properties!, { name: "Remote column", type: "text" }],
+              expected_title: before.title,
+              expected_schema_revision: before.schema_revision,
+            });
+          } else {
+            await ws.deleteTable(tableId);
+          }
+          if (delivery === "reconnect") {
+            holdDocument = true;
+            holdSchema = true;
+            await page.context().setOffline(false);
+          }
+          await documentStarted.promise;
+          await schemaStarted.promise;
+          await expect(connection).toHaveText("Connected");
+          // The editor was clean when the read started; it is dirty before the reply.
+          await expect(conflict).toHaveCount(0);
+          await title.fill(localTitle);
+          await body.fill(localBody);
+          if (schemaFirst) {
+            holdSchema = false;
+            schemaRelease.resolve();
+            await publishedChange();
+            await releaseDocument();
+          } else {
+            await releaseDocument();
+            holdSchema = false;
+            schemaRelease.resolve();
+          }
+          await publishedChange();
+          await expect(title).toHaveValue(localTitle);
+          await expect(body).toContainText(localBody);
+          await expect(page.getByRole("alert")).toHaveCount(0);
+
+          if (change === "removal") {
+            expect(await ws.getNode(tableId)).toMatchObject({ has_page: true, has_table: false });
+            return;
+          }
+          const current = await ws.getTable(tableId);
+          expect(current.title).toBe("Remote table title");
+          const record = (await ws.listRecords(tableId, { ViewID: "", Filters: "", Sorts: "", Offset: 0, Limit: 100 }))
+            .records![0]!;
+          const recordWrite = page.waitForRequest(
+            (outgoing) => outgoing.method() === "POST" && outgoing.url().endsWith(`/records/${record.id}`),
+          );
+          await page.locator("td").getByText("Original", { exact: true }).click();
+          const input = page.locator('table td input[type="text"]').first();
+          await input.fill("Edited after clean reconnect");
+          await input.press("Enter");
+          expect((await recordWrite).postDataJSON()).toMatchObject({
+            expected_schema_revision: current.schema_revision,
+          });
+          await expect
+            .poll(async () => (await ws.getRecord(tableId, record.id)).data?.Name)
+            .toBe("Edited after clean reconnect");
+          await page.getByText(/add record/i).click();
+          await expect
+            .poll(
+              async () =>
+                (await ws.listRecords(tableId, { ViewID: "", Filters: "", Sorts: "", Offset: 0, Limit: 100 })).records
+                  ?.length,
+            )
+            .toBe(2);
+          const columnWrite = page.waitForRequest(
+            (outgoing) => outgoing.method() === "POST" && outgoing.url().endsWith(`/nodes/${tableId}/table`),
+          );
+          await page.getByTitle("Add Column", { exact: true }).click();
+          await page.getByPlaceholder("Column Name", { exact: true }).fill("Local column");
+          await page.getByRole("button", { name: "Confirm", exact: true }).click();
+          expect((await columnWrite).postDataJSON()).toMatchObject({
+            expected_title: current.title,
+            expected_schema_revision: current.schema_revision,
+          });
+          await expect(page.locator("th").getByText("Local column", { exact: true })).toBeVisible();
+          await expect
+            .poll(async () => (await ws.getTable(tableId)).properties?.map((property) => property.name))
+            .toEqual(["Name", "Remote column", "Local column"]);
+          await expect(page.getByRole("alert")).toHaveCount(0);
+          await expect(title).toHaveValue(localTitle);
+          await expect(body).toContainText(localBody);
+        } finally {
+          await page.context().setOffline(false);
+          documentRelease.resolve();
+          schemaRelease.resolve();
+          pageWrites.resolve();
+        }
+      });
+    }
   }
   test.screenshot("create a table with properties and view it", async ({ page, request, takeScreenshot }) => {
     const { token } = await registerUser(request, "table-create");

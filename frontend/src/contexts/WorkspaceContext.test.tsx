@@ -1348,3 +1348,27 @@ it("workspace replacement aborts selected schema transport before its gate relea
   await refresh;
   expect(workspace.selectedNodeData()).toBeNull();
 });
+
+for (const retirement of ["same-node document replacement", "provider disposal"] as const) {
+  it(`${retirement} aborts selected schema transport before its gate releases`, async () => {
+    await mount(true);
+    await workspace.loadNode("one", { refresh: false });
+    const document = workspace.selectedDocument();
+    const pending = transport("table");
+    const refresh = workspace.refreshTableSchema();
+    await waitFor(() => expect(requests.at(-1)?.id).toBe("table"));
+    const request = requests.at(-1)!;
+    if (retirement === "provider disposal") cleanup();
+    else {
+      replies.set("one", [Response.json({ ...node("one"), has_table: true, schema_revision: "canonical" })]);
+      await workspace.loadNode("one", { refresh: true, canApply: () => true });
+      expect(workspace.selectedDocument()).not.toBe(document);
+    }
+    expect(request.signal.aborted).toBe(true);
+    expect(request.stopped).toBe(true);
+    pending.resolve(Response.json({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
+    await refresh;
+    if (retirement !== "provider disposal")
+      expect(workspace.selectedNodeData()).toMatchObject({ schema_revision: "canonical", title: "one" });
+  });
+}
