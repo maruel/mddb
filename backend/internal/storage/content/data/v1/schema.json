@@ -1,0 +1,562 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "DataRecord": {
+      "type": "object",
+      "description": "DataRecord represents a record in a table.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "data": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "modified": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "Filter": {
+      "type": "object",
+      "description": "Filter defines a condition for filtering records.",
+      "properties": {
+        "and": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Compound filters (mutually exclusive with Property/Operator/Value)",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterOp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "or": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {}
+      }
+    },
+    "FilterOp": {
+      "type": "string",
+      "enum": [
+        "equals",
+        "not_equals",
+        "contains",
+        "not_contains",
+        "starts_with",
+        "ends_with",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "is_empty",
+        "is_not_empty"
+      ],
+      "description": "FilterOp defines the comparison operator for a filter.\n\n- `equals`: FilterOpEquals matches if value equals the filter value.\n- `not_equals`: FilterOpNotEquals matches if value does not equal the filter value.\n- `contains`: FilterOpContains matches if value contains the filter value (text).\n- `not_contains`: FilterOpNotContains matches if value does not contain the filter value.\n- `starts_with`: FilterOpStartsWith matches if value starts with the filter value.\n- `ends_with`: FilterOpEndsWith matches if value ends with the filter value.\n- `gt`: FilterOpGreaterThan matches if value is greater than the filter value.\n- `lt`: FilterOpLessThan matches if value is less than the filter value.\n- `gte`: FilterOpGreaterEqual matches if value is greater than or equal to the filter value.\n- `lte`: FilterOpLessEqual matches if value is less than or equal to the filter value.\n- `is_empty`: FilterOpIsEmpty matches if value is empty/null.\n- `is_not_empty`: FilterOpIsNotEmpty matches if value is not empty/null."
+    },
+    "FormulaConfig": {
+      "type": "object",
+      "description": "FormulaConfig defines a computed property expression.",
+      "properties": {
+        "expression": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Expression is the formula expression (stored for reference, not evaluated)."
+        }
+      }
+    },
+    "Group": {
+      "type": "object",
+      "description": "Group defines how to group records by a property.",
+      "properties": {
+        "hidden": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {}
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Property": {
+      "type": "object",
+      "description": "Property represents a table column with its configuration.",
+      "properties": {
+        "formula_config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FormulaConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "options": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Options contains the allowed values for select and multi_select properties.\nEach option has an ID (used in storage), name (display), and optional color.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SelectOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "relation_config": {
+          "description": "Type-specific configuration for relational properties.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RelationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "rollup_config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RollupConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PropertyType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PropertyType": {
+      "type": "string",
+      "enum": [
+        "text",
+        "markdown",
+        "number",
+        "checkbox",
+        "date",
+        "select",
+        "multi_select",
+        "user",
+        "url",
+        "email",
+        "phone",
+        "relation",
+        "rollup",
+        "formula"
+      ],
+      "description": "PropertyType represents the type of a table property.\n\n- `text`: PropertyTypeText stores plain text values.\n- `markdown`: PropertyTypeMarkdown stores inline markdown (bold, italic, links, code).\n- `number`: PropertyTypeNumber stores numeric values (integer or float).\n- `checkbox`: PropertyTypeCheckbox stores boolean values.\n- `date`: PropertyTypeDate stores ISO8601 date strings.\n- `select`: PropertyTypeSelect stores a single selection from predefined options.\n- `multi_select`: PropertyTypeMultiSelect stores multiple selections from predefined options.\n- `user`: PropertyTypeUser stores a reference to a workspace member by user ID.\n- `url`: PropertyTypeURL stores URLs with validation.\n- `email`: PropertyTypeEmail stores email addresses with validation.\n- `phone`: PropertyTypePhone stores phone numbers with validation.\n- `relation`: PropertyTypeRelation links to records in another table.\n- `rollup`: PropertyTypeRollup aggregates values from related records.\n- `formula`: PropertyTypeFormula computes a value from other properties."
+    },
+    "RelationConfig": {
+      "type": "object",
+      "description": "RelationConfig defines the target and behavior of a relation property.",
+      "properties": {
+        "dual_property_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "DualPropertyName is the name of the corresponding property in the target table."
+        },
+        "is_dual_link": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "IsDualLink indicates if this is a bidirectional relation."
+        },
+        "target_node_id": {
+          "description": "TargetNodeID is the node (table) that this relation points to.",
+          "allOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9A-Va-v]{0,13}$"
+            }
+          ]
+        }
+      }
+    },
+    "RollupAggregation": {
+      "type": "string",
+      "enum": [
+        "count",
+        "count_values",
+        "sum",
+        "average",
+        "min",
+        "max",
+        "show_all"
+      ],
+      "description": "RollupAggregation defines the aggregation function for rollup properties.\n\n- `count`: RollupCount counts the number of related records.\n- `count_values`: RollupCountValues counts non-empty values.\n- `sum`: RollupSum sums numeric values.\n- `average`: RollupAverage calculates the average of numeric values.\n- `min`: RollupMin finds the minimum value.\n- `max`: RollupMax finds the maximum value.\n- `show_all`: RollupShowAll shows all values as a list."
+    },
+    "RollupConfig": {
+      "type": "object",
+      "description": "RollupConfig defines how to aggregate values from related records.",
+      "properties": {
+        "aggregation": {
+          "description": "Aggregation is the aggregation function to apply.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RollupAggregation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relation_property": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "RelationProperty is the name of the relation property to traverse."
+        },
+        "target_property": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "TargetProperty is the property in the related table to aggregate."
+        }
+      }
+    },
+    "SelectOption": {
+      "type": "object",
+      "description": "SelectOption represents an option for select/multi_select properties.",
+      "properties": {
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Sort": {
+      "type": "object",
+      "description": "Sort defines the sort order for a property.",
+      "properties": {
+        "direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SortDir"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "SortDir": {
+      "type": "string",
+      "enum": [
+        "asc",
+        "desc"
+      ],
+      "description": "SortDir defines the sort direction.\n\n- `asc`: SortAsc sorts in ascending order (A-Z, 0-9, oldest-newest).\n- `desc`: SortDesc sorts in descending order (Z-A, 9-0, newest-oldest)."
+    },
+    "Table": {
+      "type": "object",
+      "description": "Table is metadata.json, which defines a table. The store writes every key, and\nomits Created only when it rewrites a table whose file had none; the Notion\nimporter writes only Views. Fields follow key order, so the encoding matches\nthe map the store wrote before this type existed, byte for byte.",
+      "properties": {
+        "created": {
+          "description": "Created keeps its stored bytes through rewrites, so an unchanged schema\ndoes not grow past a quota; earlier releases wrote other widths.",
+          "allOf": [
+            {}
+          ]
+        },
+        "modified": {},
+        "properties": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Property"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "views": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/View"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "View": {
+      "type": "object",
+      "description": "View represents a saved table view configuration.",
+      "properties": {
+        "columns": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Display configuration",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ViewColumn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "default": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Data shaping",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "groups": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Group"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sorts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sort"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ViewColumn": {
+      "type": "object",
+      "description": "ViewColumn defines the visibility and width of a property column.",
+      "properties": {
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "ViewType": {
+      "type": "string",
+      "enum": [
+        "table",
+        "board",
+        "gallery",
+        "list",
+        "calendar"
+      ],
+      "description": "ViewType defines the layout type for a view.\n\n- `table`: ViewTypeTable displays records in a spreadsheet-like table.\n- `board`: ViewTypeBoard displays records in a kanban board grouped by a property.\n- `gallery`: ViewTypeGallery displays records as cards in a grid.\n- `list`: ViewTypeList displays records in a simple list.\n- `calendar`: ViewTypeCalendar displays records on a calendar by date property."
+    }
+  }
+}

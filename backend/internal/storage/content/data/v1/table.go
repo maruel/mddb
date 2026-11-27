@@ -4,10 +4,12 @@ package v1
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
+	"reflect"
 	"slices"
 	"time"
 
+	"github.com/maruel/apisdkgen/apispec"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
@@ -64,7 +66,8 @@ func (t Timestamp) MarshalJSON() ([]byte, error) {
 	return t, nil
 }
 
-// UnmarshalJSON keeps the stored bytes; JSON null is no timestamp.
+// UnmarshalJSON keeps the stored bytes of any JSON value; JSON null is no
+// timestamp.
 func (t *Timestamp) UnmarshalJSON(b []byte) error {
 	if bytes.Equal(b, []byte("null")) {
 		*t = nil
@@ -73,3 +76,10 @@ func (t *Timestamp) UnmarshalJSON(b []byte) error {
 	*t = slices.Clone(b)
 	return nil
 }
+
+// TimestampSchema is the storage schema entry of Timestamp. UnmarshalJSON
+// keeps any JSON value and Time reads what it recognizes, so the schema admits
+// every value.
+//
+// Immutable.
+var TimestampSchema = apispec.SpecialType{Type: reflect.TypeFor[Timestamp](), JSONSchema: `{}`}

@@ -57,6 +57,44 @@ func TestServerConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("LoadReleasedSettings", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		want := storagev1.ServerConfig{
+			JWTSecret:  bytes.Repeat([]byte{0xfb}, 32),
+			SMTP:       storagev1.SMTPConfig{Host: "smtp.example.com", Port: 587, Username: "mddb", Password: "secret", From: "mddb@example.com"},
+			VAPID:      storagev1.VAPIDConfig{PublicKey: "public", PrivateKey: "private"},
+			Quotas:     DefaultServerQuotas(false),
+			RateLimits: DefaultRateLimits(),
+		}
+		// Released binaries wrote settings.json with this encoding/json v1 call.
+		data, err := json.MarshalIndent(&want, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, '\n')
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadServerConfig(dir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, &want) {
+			t.Fatalf("LoadServerConfig(v1 output) = %+v, want %+v", got, &want)
+		}
+		if err := SaveServerConfig(got, dir); err != nil {
+			t.Fatal(err)
+		}
+		rewritten, err := os.ReadFile(filepath.Join(dir, "settings.json")) //nolint:gosec // G304: isolated test settings file.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(rewritten, data) {
+			t.Fatalf("rewrite changed settings.json:\n%s\nwant:\n%s", rewritten, data)
+		}
+	})
+
 	t.Run("LoadWritesSettingsFile", func(t *testing.T) {
 		t.Parallel()
 		// The config directory may not exist yet on a fresh instance.

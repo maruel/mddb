@@ -11,7 +11,7 @@ type View struct {
 	ID      ksid.ID  `json:"id" jsonschema:"description=Unique view identifier"`
 	Name    string   `json:"name" jsonschema:"description=View display name"`
 	Type    ViewType `json:"type" jsonschema:"description=View layout type (table/board/gallery/list/calendar)"`
-	Default bool     `json:"default,omitempty" jsonschema:"description=Whether this is the default view"`
+	Default bool     `json:"default,omitzero" jsonschema:"description=Whether this is the default view"`
 
 	// Display configuration
 	Columns []ViewColumn `json:"columns,omitempty" jsonschema:"description=Column visibility and ordering"`
@@ -57,7 +57,7 @@ const (
 // ViewColumn defines the visibility and width of a property column.
 type ViewColumn struct {
 	Property string `json:"property" jsonschema:"description=Property name to display"`
-	Width    int    `json:"width,omitempty" jsonschema:"description=Column width in pixels"`
+	Width    int    `json:"width,omitzero" jsonschema:"description=Column width in pixels"`
 	Visible  bool   `json:"visible" jsonschema:"description=Whether the column is visible"`
 }
 
@@ -65,7 +65,7 @@ type ViewColumn struct {
 type Filter struct {
 	Property string   `json:"property,omitempty" jsonschema:"description=Property name to filter on"`
 	Operator FilterOp `json:"operator,omitempty" jsonschema:"description=Filter operator"`
-	Value    any      `json:"value,omitempty" jsonschema:"description=Value to compare against"`
+	Value    any      `json:"value,omitzero" jsonschema:"description=Value to compare against"`
 
 	// Compound filters (mutually exclusive with Property/Operator/Value)
 	And []Filter `json:"and,omitempty" jsonschema:"description=All conditions must match (AND)"`

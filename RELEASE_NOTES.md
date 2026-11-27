@@ -16,6 +16,8 @@
 - The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from mddb, upgrade the standalone Go Mode gateway before upgrading mddb. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
 - Before upgrading, check that the mddb service account can read every workspace and that the data directory contains no symbolic links. An unreadable workspace prevents startup. A storage measurement failure during operation shuts the server down.
+- mddb reads the JSON files in workspaces, the data directory, and the config directory more strictly. A member name must match the case mddb writes and appear once per object; mddb used to accept another case and keep the last duplicate. Before upgrading, check files that you edit by hand or receive through Git sync.
+- The first rewrite of a table after the upgrade can change lines whose content did not change: `<`, `>`, `&`, U+2028, and U+2029 are no longer escaped, and an empty value written as `null` becomes `[]` or `{}`.
 
 ## Documentation updates
 
@@ -25,3 +27,4 @@
 - In `docs.mddb.app/guide/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `docs.mddb.app/guide/voice.md`, document the v2 upgrade and the I-JSON requirement for voice messages.
 - In `guide/running.md`, add the data-directory permissions and symbolic-link checks to the upgrade instructions, including the startup and runtime behavior when storage cannot be measured.
+- In `guide/github-sync.md`, state that pulled `metadata.json` and `data.jsonl` files need case-sensitive, unique member names and valid UTF-8, as the workspace `AGENTS.md` describes.

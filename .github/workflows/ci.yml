@@ -22,7 +22,7 @@ jobs:
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
-        # The SDK check compares with the previous release tag.
+        # The SDK and storage schema checks compare with the previous release tag.
         with:
           fetch-depth: 0
       # Setup

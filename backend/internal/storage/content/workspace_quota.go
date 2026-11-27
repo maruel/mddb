@@ -3,7 +3,8 @@
 package content
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -78,7 +79,7 @@ type ImportedAsset struct {
 type ImportedTable struct {
 	// Properties is the JSON array of columns stored in the JSONL header; nil
 	// omits it.
-	Properties json.RawMessage
+	Properties jsontext.Value
 	Records    []*contentv1.DataRecord
 }
 
@@ -113,11 +114,11 @@ func storedFile(name string) (size int64, exists bool, err error) {
 }
 
 // countColumns counts the columns of a JSONL header's properties array.
-func countColumns(props json.RawMessage) (int, error) {
+func countColumns(props jsontext.Value) (int, error) {
 	if len(props) == 0 {
 		return 0, nil
 	}
-	var columns []json.RawMessage
+	var columns []jsontext.Value
 	if err := json.Unmarshal(props, &columns); err != nil {
 		return 0, fmt.Errorf("decode table properties: %w", err)
 	}

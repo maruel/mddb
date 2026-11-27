@@ -6,7 +6,8 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -80,7 +81,7 @@ func SaveServerConfig(c *storagev1.ServerConfig, cfgDir string) (err error) {
 		return fmt.Errorf("invalid config: %w", err)
 	}
 
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := json.Marshal(c, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}

@@ -5,10 +5,14 @@
 package v1
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"reflect"
+	"strconv"
 	"time"
 
+	"github.com/maruel/apisdkgen/apispec"
 	"github.com/maruel/ksid"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
@@ -16,49 +20,9 @@ import (
 // DataRecord represents a record in a table.
 type DataRecord struct {
 	ID       ksid.ID        `json:"id" jsonschema:"description=Unique record identifier"`
-	Data     map[string]any `json:"data" jsonschema:"description=Record field values keyed by property name"`
+	Data     RecordData     `json:"data" jsonschema:"description=Record field values keyed by property name"`
 	Created  storagev1.Time `json:"created" jsonschema:"description=Record creation timestamp"`
 	Modified storagev1.Time `json:"modified" jsonschema:"description=Last modification timestamp"`
-}
-
-// UnmarshalJSON preserves integer values that cannot round-trip through float64.
-// Integers within float64's exact range retain its normal JSON representation.
-// Persisted values, returned revisions and subsequent CAS reads therefore agree.
-func (r *DataRecord) UnmarshalJSON(data []byte) error {
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber()
-	if err := d.Decode((*recordJSON)(r)); err != nil {
-		return err
-	}
-	_, err := decodeRecordNumbers(r.Data)
-	return err
-}
-
-func decodeRecordNumbers(value any) (any, error) {
-	switch v := value.(type) {
-	case json.Number:
-		if i, err := v.Int64(); err == nil && (i < -(1<<53) || i > 1<<53) {
-			return i, nil
-		}
-		return v.Float64()
-	case map[string]any:
-		for k, item := range v {
-			n, err := decodeRecordNumbers(item)
-			if err != nil {
-				return nil, err
-			}
-			v[k] = n
-		}
-	case []any:
-		for i, item := range v {
-			n, err := decodeRecordNumbers(item)
-			if err != nil {
-				return nil, err
-			}
-			v[i] = n
-		}
-	}
-	return value, nil
 }
 
 // Clone returns a deep copy of the DataRecord.
@@ -189,4 +153,40 @@ func (r *DataRecord) SetTime(name string, t time.Time) {
 	r.SetValue(name, float64(t.Unix()))
 }
 
-type recordJSON DataRecord
+// RecordData holds the field values of a record keyed by property name.
+type RecordData map[string]any
+
+// UnmarshalJSONFrom decodes a JSON object, or null as nil, and preserves
+// integer values that cannot round-trip through float64 as int64. Other
+// numbers are float64, as encoding/json/v2 decodes them into any. Persisted
+// values, returned revisions and subsequent CAS reads therefore agree.
+func (d *RecordData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return json.UnmarshalDecode(dec, (*map[string]any)(d), json.WithUnmarshalers(json.UnmarshalFromFunc(decodeRecordNumber)))
+}
+
+// RecordDataSchema is the storage schema entry of RecordData: what
+// UnmarshalJSONFrom accepts.
+//
+// Immutable.
+var RecordDataSchema = apispec.SpecialType{Type: reflect.TypeFor[RecordData](), JSONSchema: `{"type":["object","null"]}`}
+
+// decodeRecordNumber decodes a JSON number held in a RecordData value.
+func decodeRecordNumber(dec *jsontext.Decoder, v *any) error {
+	if dec.PeekKind() != '0' {
+		return errors.ErrUnsupported
+	}
+	tok, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	if i, err := strconv.ParseInt(tok.String(), 10, 64); err == nil && (i < -(1<<53) || i > 1<<53) {
+		*v = i
+		return nil
+	}
+	f, err := strconv.ParseFloat(tok.String(), 64)
+	if err != nil {
+		return err
+	}
+	*v = f
+	return nil
+}

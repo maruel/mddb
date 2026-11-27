@@ -28,7 +28,7 @@ help:
 	@echo 'mddb - Markdown Document & Table System'
 	@echo ''
 	@echo 'Available targets:'
-	@printf '  %-24s - %s\n' 'make fix' 'Apply every autofix and regenerate the SDK and file index'
+	@printf '  %-24s - %s\n' 'make fix' 'Apply every autofix and regenerate the SDK, storage schemas, and file index'
 	@printf '  %-24s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
 	@printf '  %-24s - %s\n' 'make test' 'Run unit tests'
 	@printf '  %-24s - %s\n' 'make test-e2e' 'Run Playwright e2e tests (slow, parallel); FILES=e2e/x.spec.ts[:LINE] runs only those'
@@ -108,8 +108,8 @@ coverage: $(FRONTEND_STAMP)
 		'$(FRONTEND_TEST) --experimental-test-coverage $(FRONTEND_TEST_FILES)'
 
 verify: custom-gcl $(FRONTEND_STAMP)
-	@./scripts/run-concurrently.sh sdk,workflows,go,js,ts,eslint,python,shell,misc \
-		'cd ./backend/internal/server && go run ../cmd/gen-api-sdk -check' \
+	@./scripts/run-concurrently.sh contracts,workflows,go,js,ts,eslint,python,shell,misc \
+		'cd ./backend/internal/server && go run ../cmd/gen-contracts -check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
 		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \
@@ -119,8 +119,8 @@ verify: custom-gcl $(FRONTEND_STAMP)
 		'files=$$(git ls-files "*.sh" "scripts/hooks/*"); [ -z "$$files" ] || go tool shfmt -d $$files' \
 		'uv run --locked python scripts/lint_binaries.py && uv run --locked python scripts/update_agents_file_index.py --check'
 
-# Regenerate the SDK, apply every autofix, then refresh the generated file
-# index. Order matters:
+# Regenerate the SDK and storage schemas, apply every autofix, then refresh the
+# generated file index. Order matters:
 # the stylelint fixer runs last because its cascade-sensitive rewrites must not
 # be undone by another formatter, and the index refresh runs after fixes so the
 # index matches the fixed tree. Does not re-check; run verify for that.

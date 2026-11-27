@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -103,7 +104,7 @@ func (h *deviceLoginHost) Audit(_ context.Context, event *devicelogin.AuditEvent
 	// Go Mode audits decisions and creation before exposing credentials.
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	data, err := json.Marshal(serverv1.DeviceLoginAudit{
+	data, err := jsonv2.Marshal(serverv1.DeviceLoginAudit{
 		RequestID: event.RequestID, SessionID: event.SessionID, Kind: event.Kind,
 		Subject: id.String(), Approved: event.Approved, IP: event.IP,
 		UserAgent: event.UserAgent, RequestedAt: event.CreatedAt, DecidedAt: time.Now().UTC(),

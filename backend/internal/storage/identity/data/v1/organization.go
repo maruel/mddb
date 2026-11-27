@@ -83,7 +83,7 @@ type GitRemote struct {
 	Type           string         `json:"type,omitempty" jsonschema:"description=Remote type (github/gitlab/custom)"`
 	AuthType       string         `json:"auth_type,omitempty" jsonschema:"description=Authentication method (token/ssh/github_app)"`
 	Token          string         `json:"token,omitempty" jsonschema:"description=Authentication token"`
-	InstallationID int64          `json:"installation_id,omitempty" jsonschema:"description=GitHub App installation ID"`
+	InstallationID int64          `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
 	RepoOwner      string         `json:"repo_owner,omitempty" jsonschema:"description=Repository owner (org or user)"`
 	RepoName       string         `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
 	Branch         string         `json:"branch,omitempty" jsonschema:"description=Branch to sync"`

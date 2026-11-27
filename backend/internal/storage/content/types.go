@@ -5,7 +5,7 @@ package content
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
@@ -87,7 +87,7 @@ func CanonicalRecord(record *contentv1.DataRecord) (*contentv1.DataRecord, error
 		case nil, string, bool, float64:
 			canonical.Data[key] = v
 		case int64:
-			// Match UnmarshalJSON: only integers beyond float64's exact range stay int64.
+			// Match RecordData decoding: only integers beyond float64's exact range stay int64.
 			if v < -(1<<53) || v > 1<<53 {
 				canonical.Data[key] = v
 			} else {
@@ -110,7 +110,7 @@ func CanonicalRecord(record *contentv1.DataRecord) (*contentv1.DataRecord, error
 
 // RecordRevision hashes the canonical JSON representation of a record.
 func RecordRevision(record *contentv1.DataRecord) (string, error) {
-	data, err := json.Marshal(record)
+	data, err := json.Marshal(record, json.Deterministic(true))
 	if err != nil {
 		return "", fmt.Errorf("encode record revision: %w", err)
 	}

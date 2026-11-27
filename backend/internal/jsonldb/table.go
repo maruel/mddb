@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -61,7 +62,9 @@ type TableObserver[T Row[T]] interface {
 // Delete) are atomic and immediately persisted to disk.
 //
 // The JSONL file format uses the first line as a schema header containing version
-// and column definitions. Subsequent lines are JSON-encoded rows.
+// and column definitions. Subsequent lines are JSON-encoded rows. Lines are read
+// and written with encoding/json/v2; writes sort map keys, so an unchanged row
+// keeps its bytes when the file is rewritten.
 //
 // Rows are stored in insertion order and indexed by ID for O(1) lookups.
 // All returned rows are clones to prevent accidental mutation of cached data.
@@ -141,7 +144,7 @@ func (t *Table[T]) Len() int {
 
 // Properties returns the application-specific schema properties stored in the header.
 // Returns nil if no properties are set.
-func (t *Table[T]) Properties() json.RawMessage {
+func (t *Table[T]) Properties() jsontext.Value {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return slices.Clone(t.schema.Properties)
@@ -152,7 +155,7 @@ func (t *Table[T]) Properties() json.RawMessage {
 // keeps the previous snapshot and removes staging. Observers see every previous row deleted, then
 // every new row appended. A blob cleanup error describes the already persisted
 // replacement.
-func (t *Table[T]) Replace(props json.RawMessage, rows []T) error {
+func (t *Table[T]) Replace(props jsontext.Value, rows []T) error {
 	next := slices.Clone(rows)
 	for _, row := range next {
 		if err := row.Validate(); err != nil {
@@ -357,6 +360,12 @@ func (t *Table[T]) UpdateFunc(update func(row T) bool) (int, error) {
 }
 
 // trackBlobRefsLocked increments the refcount for all blobs in the row. Caller must hold t.mu.
+//
+// TODO: no production row type holds a Blob yet; the subsystem is reserved for
+// planned inline images and similar data. This hook, untrackBlobRefsLocked,
+// and injectBlobStoreLocked still walk every row by reflection on each load
+// and table write. Keep them until a persisted type reaches Blob; see the TODO
+// on Blob.MarshalJSON for the codec work that case needs.
 func (t *Table[T]) trackBlobRefsLocked(row T) {
 	for _, blob := range blobFields(row) {
 		if !blob.IsZero() {
@@ -643,7 +652,7 @@ func (t *Table[T]) Append(row T) (err error) {
 			t.byID[t.rows[i].GetID()] = i
 		}
 	} else {
-		data, marshalErr := json.Marshal(row)
+		data, marshalErr := json.Marshal(row, json.Deterministic(true))
 		if marshalErr != nil {
 			return fmt.Errorf("failed to marshal row: %w", marshalErr)
 		}
@@ -747,7 +756,7 @@ func (t *Table[T]) writeLocked(f *os.File) error {
 
 	// Write rows
 	for _, row := range t.rows {
-		data, err := json.Marshal(row)
+		data, err := json.Marshal(row, json.Deterministic(true))
 		if err != nil {
 			return fmt.Errorf("failed to marshal row: %w", err)
 		}

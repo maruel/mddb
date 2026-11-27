@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Filter": {
+      "type": "object",
+      "properties": {
+        "and": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterOp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "or": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {}
+      }
+    },
+    "FilterOp": {
+      "type": "string"
+    },
+    "Group": {
+      "type": "object",
+      "properties": {
+        "hidden": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {}
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "IDMapping": {
+      "type": "object",
+      "description": "IDMapping stores the Notion ID to mddb ID mapping for incremental imports.\nIt lives in notion_id_mapping.json in the workspace directory. A rerun\nreuses the mapped IDs, so references between nodes stay valid, and rewrites\nnodes.jsonl and each table's data.jsonl.",
+      "properties": {
+        "ids": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Notion ID -> mddb ID",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9A-Va-v]{0,13}$"
+          }
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "NodeEntry": {
+      "type": "object",
+      "description": "NodeEntry is a manifest entry for a node (stored in nodes.jsonl).",
+      "properties": {
+        "cover": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "modified": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Sort": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SortDir"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "SortDir": {
+      "type": "string"
+    },
+    "TableMetadata": {
+      "type": "object",
+      "description": "TableMetadata is the views-only metadata.json the importer writes; the store reads it\nas content/data/v1 Table.",
+      "properties": {
+        "views": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/View"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "View": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ViewColumn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "default": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "groups": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Group"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sorts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sort"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ViewColumn": {
+      "type": "object",
+      "properties": {
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "ViewType": {
+      "type": "string"
+    }
+  }
+}

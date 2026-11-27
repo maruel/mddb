@@ -3,7 +3,8 @@
 package content
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
+	"fmt"
 	"math"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 )
 
 func TestDataRecord(t *testing.T) {
-	t.Run("UnmarshalJSON keeps produced floating point revisions stable", func(t *testing.T) {
+	t.Run("decoding keeps produced floating point revisions stable", func(t *testing.T) {
 		for _, value := range []float64{0, -1.25, math.MaxFloat64, math.SmallestNonzeroFloat64, 1e18, 1e30} {
 			record := &contentv1.DataRecord{ID: ksid.ID(1), Data: map[string]any{"number": value}}
 			data, err := json.Marshal(record)
@@ -39,7 +40,7 @@ func TestDataRecord(t *testing.T) {
 			}
 		}
 	})
-	t.Run("UnmarshalJSON preserves large signed integer revisions", func(t *testing.T) {
+	t.Run("decoding preserves large signed integer revisions", func(t *testing.T) {
 		for _, value := range []int64{9007199254740993, -9007199254740993, math.MaxInt64, math.MinInt64, 1000000000000000128} {
 			record := &contentv1.DataRecord{ID: ksid.ID(1), Data: map[string]any{"number": value, "nested": []any{value}}}
 			data, err := json.Marshal(record)
@@ -144,5 +145,24 @@ func TestDataRecord(t *testing.T) {
 				t.Error("Validate() expected error for zero ID")
 			}
 		})
+	})
+}
+
+func TestRecordRevision(t *testing.T) {
+	t.Run("map keys do not change the revision", func(t *testing.T) {
+		data := contentv1.RecordData{}
+		for i := range 32 {
+			data[fmt.Sprintf("p%02d", i)] = map[string]any{"x": float64(i), "y": "v"}
+		}
+		record := &contentv1.DataRecord{ID: ksid.ID(2), Data: data}
+		want, err := RecordRevision(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 10 {
+			if got, err := RecordRevision(record); err != nil || got != want {
+				t.Fatalf("RecordRevision() = %s, %v, want %s", got, err, want)
+			}
+		}
 	})
 }

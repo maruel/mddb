@@ -18,7 +18,7 @@ type Session struct {
 	Created     storagev1.Time `json:"created" jsonschema:"description=Session creation timestamp"`
 	LastUsed    storagev1.Time `json:"last_used" jsonschema:"description=Last activity timestamp"`
 	ExpiresAt   storagev1.Time `json:"expires_at" jsonschema:"description=Session expiration timestamp"`
-	RevokedAt   storagev1.Time `json:"revoked_at,omitempty" jsonschema:"description=Revocation timestamp if revoked"`
+	RevokedAt   storagev1.Time `json:"revoked_at,omitzero" jsonschema:"description=Revocation timestamp if revoked"`
 }
 
 // Clone returns a deep copy of the session.

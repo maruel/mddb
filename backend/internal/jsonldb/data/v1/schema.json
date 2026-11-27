@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Column": {
+      "type": "object",
+      "description": "Column represents a table column in storage.",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ColumnType": {
+      "type": "string",
+      "enum": [
+        "text",
+        "number",
+        "bool",
+        "date",
+        "blob",
+        "blob_ref",
+        "jsonb"
+      ],
+      "description": "ColumnType represents the type of a table column.\n\n- `blob_ref`: content-addressed external blob"
+    },
+    "SchemaHeader": {
+      "type": "object",
+      "description": "SchemaHeader is the first row of a JSONL data file containing schema and metadata.\nUsed by Table[T] for generic schema storage.",
+      "properties": {
+        "columns": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Column"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "properties": {
+          "description": "Properties stores application-specific schema for map fields (e.g., DataRecord.Data).\njsonldb treats this as opaque; the application interprets it.",
+          "allOf": [
+            {}
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

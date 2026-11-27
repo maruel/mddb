@@ -9,7 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -1021,20 +1021,15 @@ func readManifestTitles(name string) (titles map[ksid.ID]string, bad int, err er
 	}
 }
 
-func tableMetadataRevision(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
+// tableSchemaRevision hashes properties as metadata.json persists them; nil and
+// empty are equal.
 func tableSchemaRevision(properties []contentv1.Property) (string, error) {
-	if len(properties) == 0 {
-		properties = nil
-	}
 	data, err := json.Marshal(properties)
 	if err != nil {
 		return "", fmt.Errorf("encode table schema revision: %w", err)
 	}
-	return tableMetadataRevision(data), nil
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // tableChanges compares title and schema as metadata.json persists them. The file omits empty
@@ -1052,16 +1047,14 @@ func tableChanges(before, after *Node) (NodeChanges, error) {
 	return NodeChanges{Title: before.Title != after.Title, Schema: props || views}, nil
 }
 
-// persistedDiffer reports whether a and b have different JSON encodings; nil and empty are equal.
+// persistedDiffer reports whether a and b have different JSON encodings; encoding/json/v2
+// writes nil and empty alike.
 func persistedDiffer[T any](a, b []T) (bool, error) {
-	if len(a) == 0 && len(b) == 0 {
-		return false, nil
-	}
-	ea, err := json.Marshal(a)
+	ea, err := json.Marshal(a, json.Deterministic(true))
 	if err != nil {
 		return false, fmt.Errorf("encode table schema: %w", err)
 	}
-	eb, err := json.Marshal(b)
+	eb, err := json.Marshal(b, json.Deterministic(true))
 	if err != nil {
 		return false, fmt.Errorf("encode table schema: %w", err)
 	}
@@ -1143,11 +1136,9 @@ func checkTableMetadataVersion(v string) error {
 
 // marshalTableMetadata encodes metadata.json for every table writer, so a rewrite keeps the
 // layout and quota admission sees only content growth. A nil created is omitted, as are
-// empty views: readers treat a missing key as no views. No properties is always [].
+// empty views: readers treat a missing key as no views. No properties is always []. Map keys
+// in view filter values are sorted, so an unchanged table keeps its bytes.
 func marshalTableMetadata(title string, created contentv1.Timestamp, modified storagev1.Time, properties []contentv1.Property, views []contentv1.View) ([]byte, error) {
-	if properties == nil {
-		properties = []contentv1.Property{}
-	}
 	data, err := json.Marshal(&contentv1.Table{
 		Created:    created,
 		Modified:   contentv1.NewTimestamp(modified),
@@ -1155,7 +1146,7 @@ func marshalTableMetadata(title string, created contentv1.Timestamp, modified st
 		Title:      title,
 		Version:    contentv1.TableVersion,
 		Views:      views,
-	})
+	}, json.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal metadata: %w", err)
 	}

@@ -17,8 +17,8 @@ type WorkspaceInvitation struct {
 	InvitedBy   ksid.ID        `json:"invited_by" jsonschema:"description=User ID who created the invitation"`
 	ExpiresAt   storagev1.Time `json:"expires_at" jsonschema:"description=Invitation expiration timestamp"`
 	Created     storagev1.Time `json:"created" jsonschema:"description=Invitation creation timestamp"`
-	ClaimedBy   ksid.ID        `json:"claimed_by,omitempty" jsonschema:"description=Account durably bound before membership creation"`
-	AcceptedAt  storagev1.Time `json:"accepted_at,omitempty" jsonschema:"description=Completed acceptance time"`
+	ClaimedBy   ksid.ID        `json:"claimed_by,omitzero" jsonschema:"description=Account durably bound before membership creation"`
+	AcceptedAt  storagev1.Time `json:"accepted_at,omitzero" jsonschema:"description=Completed acceptance time"`
 }
 
 // Clone returns a copy of the WorkspaceInvitation.

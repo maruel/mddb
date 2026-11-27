@@ -5,7 +5,7 @@
 // It also serves the embedded SolidJS frontend.
 package server
 
-//go:generate go run ../cmd/gen-api-sdk
+//go:generate go run ../cmd/gen-contracts
 
 import (
 	"context"

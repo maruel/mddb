@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Debug": {
+      "type": "object",
+      "description": "Debug is the [debug] table.",
+      "properties": {
+        "log_level": {
+          "type": "string"
+        }
+      }
+    },
+    "File": {
+      "type": "object",
+      "description": "File mirrors the config.toml file layout.",
+      "properties": {
+        "auto_update": {
+          "type": "string"
+        },
+        "debug": {
+          "$ref": "#/$defs/Debug"
+        },
+        "github": {
+          "$ref": "#/$defs/GitHub"
+        },
+        "oauth": {
+          "$ref": "#/$defs/OAuth"
+        },
+        "server": {
+          "$ref": "#/$defs/Server"
+        },
+        "voice-gateway": {
+          "$ref": "#/$defs/VoiceGateway"
+        }
+      }
+    },
+    "GitHub": {
+      "type": "object",
+      "description": "GitHub is the [github] table.",
+      "properties": {
+        "app": {
+          "$ref": "#/$defs/GitHubApp"
+        }
+      }
+    },
+    "GitHubApp": {
+      "type": "object",
+      "description": "GitHubApp is the [github.app] table.",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "private_key_file": {
+          "type": "string"
+        },
+        "webhook_secret": {
+          "type": "string"
+        }
+      }
+    },
+    "OAuth": {
+      "type": "object",
+      "description": "OAuth is the [oauth] table.",
+      "properties": {
+        "github": {
+          "$ref": "#/$defs/OAuthProvider"
+        },
+        "google": {
+          "$ref": "#/$defs/OAuthProvider"
+        },
+        "microsoft": {
+          "$ref": "#/$defs/OAuthProvider"
+        }
+      }
+    },
+    "OAuthProvider": {
+      "type": "object",
+      "description": "OAuthProvider holds one [oauth.<provider>] block.",
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        }
+      }
+    },
+    "Server": {
+      "type": "object",
+      "description": "Server is the [server] table.",
+      "properties": {
+        "allow_origins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "base_url": {
+          "type": "string"
+        },
+        "data_dir": {
+          "type": "string"
+        },
+        "geo_db": {
+          "type": "string"
+        },
+        "http": {
+          "type": "string"
+        },
+        "trusted_proxies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "VoiceGateway": {
+      "type": "object",
+      "description": "VoiceGateway is the [voice-gateway] table. It embeds Go Mode's published WebRTC\nfragment, whose keys sit directly in this table.",
+      "properties": {
+        "disable_upnp": {
+          "type": "boolean"
+        },
+        "instance_id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/VoiceGatewayMode"
+        },
+        "signing_private_key_pem": {
+          "type": "string"
+        },
+        "stun_servers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "token_mode": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "webrtc_udp_port": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "VoiceGatewayMode": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "embedded",
+        "external"
+      ],
+      "description": "VoiceGatewayMode selects the host transport without consulting provider credentials."
+    }
+  }
+}

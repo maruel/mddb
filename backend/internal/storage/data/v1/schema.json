@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "RateLimits": {
+      "type": "object",
+      "description": "RateLimits defines rate limiting configuration (requests per minute).",
+      "properties": {
+        "auth_rate_per_min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "AuthRatePerMin limits authentication attempts (login, register, OAuth).\n0 means unlimited."
+        },
+        "read_auth_rate_per_min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "ReadAuthRatePerMin limits authenticated read operations.\n0 means unlimited."
+        },
+        "read_unauth_rate_per_min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "ReadUnauthRatePerMin limits unauthenticated read operations.\n0 means unlimited."
+        },
+        "write_rate_per_min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "WriteRatePerMin limits write operations (POST/DELETE).\n0 means unlimited."
+        }
+      }
+    },
+    "SMTPConfig": {
+      "type": "object",
+      "description": "SMTPConfig holds the SMTP settings in settings.json.",
+      "properties": {
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ServerConfig": {
+      "type": "object",
+      "description": "ServerConfig stores all server-wide settings.\nLoaded from settings.json in the config directory, created with defaults if\nmissing.",
+      "properties": {
+        "jwt_secret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "contentEncoding": "base64",
+          "description": "JWTSecret is the secret used to sign JWT tokens.\nAuto-generated if empty on first load."
+        },
+        "quotas": {
+          "description": "Quotas defines server-wide resource limits.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServerQuotas"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rate_limits": {
+          "description": "RateLimits defines rate limiting configuration.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLimits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "smtp": {
+          "description": "SMTP holds email configuration. Empty host disables email features.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SMTPConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vapid": {
+          "description": "VAPID holds the Web Push VAPID key pair. Auto-generated if empty on first load.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VAPIDConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ServerQuotas": {
+      "type": "object",
+      "description": "ServerQuotas defines server-wide resource limits.\nResourceQuotas fields are shared with org and workspace layers;\nthe effective quota is min(server, org, workspace) per field.\nOther capacity fields use 0 for unlimited and never accept -1. Notification\nlimits instead control retention, not admission; zero disables that cleanup.",
+      "properties": {
+        "max_asset_size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxAssetSizeBytes limits the size of a single uploaded asset file."
+        },
+        "max_columns_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxColumnsPerTable limits properties/columns per table."
+        },
+        "max_egress_bandwidth_bps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxEgressBandwidthBps limits total egress bandwidth in bytes per second.\n0 means unlimited."
+        },
+        "max_notifications_per_user": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxNotificationsPerUser caps notifications per user. Oldest are deleted when exceeded.\n0 means unlimited."
+        },
+        "max_organizations": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxOrganizations limits total organizations on the server."
+        },
+        "max_pages": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxPages limits the number of pages per workspace."
+        },
+        "max_records_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxRecordsPerTable limits records per table."
+        },
+        "max_request_body_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxRequestBodyBytes limits the size of any single HTTP request body."
+        },
+        "max_sessions_per_user": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxSessionsPerUser limits active sessions per user. A sign-in at the\nlimit revokes the least recently used session."
+        },
+        "max_storage_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxStorageBytes limits current logical content bytes per workspace, including\nserialized headers, schemas, records, and retained assets. Git history,\nadministrative settings, and temporary staging are not logical content."
+        },
+        "max_tables_per_workspace": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxTablesPerWorkspace limits tables within a single workspace."
+        },
+        "max_total_storage_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxTotalStorageBytes limits logical content bytes across all workspaces.\nGit history and temporary disk capacity have a separate physical policy."
+        },
+        "max_users": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxUsers limits total users on the server."
+        },
+        "max_workspaces": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "MaxWorkspaces limits total workspaces on the server."
+        },
+        "notification_retention_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "NotificationRetentionDays is how many days to keep notifications before GC.\n0 means no age-based deletion."
+        }
+      }
+    },
+    "VAPIDConfig": {
+      "type": "object",
+      "description": "VAPIDConfig holds the ECDSA P-256 key pair for Web Push (RFC 8030).\nKeys are base64url-encoded. Generated once on first boot if missing.",
+      "properties": {
+        "vapid_private_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vapid_public_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

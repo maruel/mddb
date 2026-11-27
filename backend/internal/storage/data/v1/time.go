@@ -5,10 +5,13 @@
 package v1
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"math"
+	"reflect"
 	"strconv"
 	"time"
+
+	"github.com/maruel/apisdkgen/apispec"
 )
 
 // Time is a JSON encoded unix timestamp in 1ms units.
@@ -60,7 +63,8 @@ func (t Time) MarshalJSON() ([]byte, error) {
 	return append(b, '.', byte('0'+ms/100), byte('0'+ms/10%10), byte('0'+ms%10)), nil
 }
 
-// UnmarshalJSON decodes JSON numbers as unix timestamps, converting float64 to int64 by rounding.
+// UnmarshalJSON decodes a JSON number of seconds, rounded to milliseconds, and
+// null as zero.
 func (t *Time) UnmarshalJSON(b []byte) error {
 	var f float64
 	if err := json.Unmarshal(b, &f); err != nil {
@@ -69,3 +73,8 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	*t = Time(math.Round(f * 1000))
 	return nil
 }
+
+// TimeSchema is the storage schema entry of Time: what UnmarshalJSON accepts.
+//
+// Immutable.
+var TimeSchema = apispec.SpecialType{Type: reflect.TypeFor[Time](), JSONSchema: `{"type":["number","null"]}`}

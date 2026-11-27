@@ -65,7 +65,7 @@ type SelectOption struct {
 type Property struct {
 	Name     string       `json:"name" jsonschema:"description=Property name (column header)"`
 	Type     PropertyType `json:"type" jsonschema:"description=Property type (text/number/select/etc)"`
-	Required bool         `json:"required,omitempty" jsonschema:"description=Whether this property is required"`
+	Required bool         `json:"required,omitzero" jsonschema:"description=Whether this property is required"`
 
 	// Options contains the allowed values for select and multi_select properties.
 	// Each option has an ID (used in storage), name (display), and optional color.
@@ -82,7 +82,7 @@ type RelationConfig struct {
 	// TargetNodeID is the node (table) that this relation points to.
 	TargetNodeID ksid.ID `json:"target_node_id" jsonschema:"description=Target table node ID"`
 	// IsDualLink indicates if this is a bidirectional relation.
-	IsDualLink bool `json:"is_dual_link,omitempty" jsonschema:"description=Whether this is a bidirectional relation"`
+	IsDualLink bool `json:"is_dual_link,omitzero" jsonschema:"description=Whether this is a bidirectional relation"`
 	// DualPropertyName is the name of the corresponding property in the target table.
 	DualPropertyName string `json:"dual_property_name,omitempty" jsonschema:"description=Name of the dual property in target table"`
 }

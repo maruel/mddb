@@ -44,7 +44,7 @@ type Notification struct {
 	Title      string           `json:"title"`
 	Body       string           `json:"body,omitempty"`
 	ResourceID string           `json:"resource_id,omitempty"`
-	ActorID    ksid.ID          `json:"actor_id,omitempty"`
+	ActorID    ksid.ID          `json:"actor_id,omitzero"`
 	Read       bool             `json:"read"`
 	Created    storagev1.Time   `json:"created"`
 }

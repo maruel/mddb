@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"math"
 	"testing"
 )
@@ -47,8 +47,9 @@ func TestTime(t *testing.T) {
 			{"1763844580.1", 1_763_844_580_100},
 			{"1763844580", 1_763_844_580_000},
 			{"1763844580.123", 1_763_844_580_123},
+			{"null", 0},
 		} {
-			var got Time
+			got := Time(1)
 			if err := json.Unmarshal([]byte(tc.in), &got); err != nil {
 				t.Fatal(err)
 			}

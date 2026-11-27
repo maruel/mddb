@@ -4,7 +4,8 @@ package notion
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"math"
@@ -86,7 +87,7 @@ func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownCont
 	}
 	if node.Type == content.NodeTypeTable || node.Type == content.NodeTypeHybrid {
 		if len(node.Views) > 0 {
-			data, err := json.MarshalIndent(notionv1.TableMetadata{Views: node.Views}, "", "  ")
+			data, err := json.Marshal(notionv1.TableMetadata{Views: node.Views}, jsontext.WithIndent("  "), json.Deterministic(true))
 			if err != nil {
 				return fmt.Errorf("failed to marshal metadata: %w", err)
 			}
@@ -249,7 +250,7 @@ func (w *Writer) SaveIDMapping(ids map[string]ksid.ID) error {
 		IDs:     ids,
 	}
 
-	data, err := json.MarshalIndent(mapping, "", "  ")
+	data, err := json.Marshal(mapping, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal ID mapping: %w", err)
 	}

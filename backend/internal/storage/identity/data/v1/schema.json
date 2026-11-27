@@ -1,0 +1,1113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ChannelSet": {
+      "type": "object",
+      "description": "ChannelSet indicates which delivery channels are enabled for a notification type.",
+      "properties": {
+        "email": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "web": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "EmailVerification": {
+      "type": "object",
+      "description": "EmailVerification represents a pending email verification.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "GitRemote": {
+      "type": "object",
+      "description": "GitRemote represents the single remote repository configuration for a workspace.",
+      "properties": {
+        "auth_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "installation_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "last_sync": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "last_sync_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sync_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Notification": {
+      "type": "object",
+      "description": "Notification represents an in-app notification for a user.",
+      "properties": {
+        "actor_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "body": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "read": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "resource_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotificationType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "NotificationPreferences": {
+      "type": "object",
+      "description": "NotificationPreferences holds per-type channel overrides.",
+      "properties": {
+        "overrides": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChannelSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/NotificationType"
+          }
+        }
+      }
+    },
+    "NotificationType": {
+      "type": "string",
+      "enum": [
+        "org_invite",
+        "ws_invite",
+        "member_joined",
+        "member_removed",
+        "page_mention",
+        "page_edited"
+      ],
+      "description": "NotificationType represents a category of notification.\n\n- `org_invite`: NotifOrgInvite is sent when a user is invited to an organization.\n- `ws_invite`: NotifWSInvite is sent when a user is invited to a workspace.\n- `member_joined`: NotifMemberJoined is sent when a new member joins an org/workspace.\n- `member_removed`: NotifMemberRemoved is sent when a member is removed from an org/workspace.\n- `page_mention`: NotifPageMention is sent when someone @-mentions you in a page.\n- `page_edited`: NotifPageEdited is sent when a page you follow is edited."
+    },
+    "OAuthIdentity": {
+      "type": "object",
+      "description": "OAuthIdentity represents a link between a local user and an OAuth2 provider.",
+      "properties": {
+        "avatar_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_login": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OAuthProvider"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "OAuthProvider": {
+      "type": "string",
+      "enum": [
+        "google",
+        "microsoft",
+        "github"
+      ],
+      "description": "OAuthProvider represents a supported OAuth2 provider.\n\n- `google`: OAuthProviderGoogle represents Google OAuth.\n- `microsoft`: OAuthProviderMicrosoft represents Microsoft OAuth.\n- `github`: OAuthProviderGitHub represents GitHub OAuth."
+    },
+    "Organization": {
+      "type": "object",
+      "description": "Organization represents a billing and administrative entity.\nIt contains workspaces and manages organization-level settings and quotas.",
+      "properties": {
+        "billing_email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quotas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrganizationQuotas"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrganizationSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "OrganizationInvitation": {
+      "type": "object",
+      "description": "OrganizationInvitation represents an invitation for a user to join an organization.",
+      "properties": {
+        "accepted_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "claimed_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "invited_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "organization_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrganizationRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "OrganizationMembership": {
+      "type": "object",
+      "description": "OrganizationMembership represents a user's relationship with an organization.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "organization_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrganizationRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "OrganizationQuotas": {
+      "type": "object",
+      "description": "OrganizationQuotas defines limits for an organization.\nResourceQuotas fields apply per workspace: -1 inherits, 0 blocks the resource,\nand positive values tighten the server ceiling. Organization count and pooled\nstorage fields must be positive and do not inherit.",
+      "properties": {
+        "max_asset_size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_columns_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_members_per_org": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_members_per_workspace": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_pages": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_records_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_storage_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_tables_per_workspace": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_total_storage_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_workspaces_per_org": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "OrganizationRole": {
+      "type": "string",
+      "enum": [
+        "org:owner",
+        "org:admin",
+        "org:member"
+      ],
+      "description": "OrganizationRole defines the role of a user within an organization.\n\n- `org:owner`: OrgRoleOwner has full control including billing.\n- `org:admin`: OrgRoleAdmin can manage workspaces and members.\n- `org:member`: OrgRoleMember can only access granted workspaces."
+    },
+    "OrganizationSettings": {
+      "type": "object",
+      "description": "OrganizationSettings represents organization-wide settings.",
+      "properties": {
+        "default_workspace_quotas": {
+          "description": "Defaults for new workspaces",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceQuotas"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PushSubscription": {
+      "type": "object",
+      "description": "PushSubscription stores a Web Push subscription for a user.",
+      "properties": {
+        "auth": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "endpoint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "p256dh": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "ResourceQuotas": {
+      "type": "object",
+      "properties": {
+        "max_asset_size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_columns_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_pages": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_records_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_storage_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_tables_per_workspace": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "description": "Session represents an active user session.",
+      "properties": {
+        "country_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "device_info": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "ip_address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_used": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "revoked_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "token_hash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "StoredUser": {
+      "type": "object",
+      "description": "StoredUser is a users.jsonl row: the user and its password hash.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email_verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "is_global_admin": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "modified": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oauth_identities": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OAuthIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "password_hash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quotas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserQuota"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "UserQuota": {
+      "type": "object",
+      "description": "UserQuota defines limits for a user.",
+      "properties": {
+        "max_organizations": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "UserSettings": {
+      "type": "object",
+      "description": "UserSettings represents global user preferences.",
+      "properties": {
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_active_workspaces": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9A-Va-v]{0,13}$"
+          }
+        },
+        "notification_prefs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotificationPreferences"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "theme": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Workspace": {
+      "type": "object",
+      "description": "Workspace represents an isolated content container within an organization.\nEach workspace has its own pages, tables, assets, and git remote.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "git_remote": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitRemote"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "organization_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "quotas": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceQuotas"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WorkspaceInvitation": {
+      "type": "object",
+      "description": "WorkspaceInvitation represents an invitation for a user to join a workspace.",
+      "properties": {
+        "accepted_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "claimed_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "invited_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "WorkspaceMembership": {
+      "type": "object",
+      "description": "WorkspaceMembership represents a user's relationship with a workspace.",
+      "properties": {
+        "created": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceMembershipSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        },
+        "workspace_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Va-v]{0,13}$"
+        }
+      }
+    },
+    "WorkspaceMembershipSettings": {
+      "type": "object",
+      "description": "WorkspaceMembershipSettings represents user preferences within a specific workspace.",
+      "properties": {
+        "notifications": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "WorkspaceRole": {
+      "type": "string",
+      "enum": [
+        "ws:admin",
+        "ws:editor",
+        "ws:viewer"
+      ],
+      "description": "WorkspaceRole defines the permissions for a user within a workspace.\n\n- `ws:admin`: WSRoleAdmin has full workspace control.\n- `ws:editor`: WSRoleEditor can create and modify content.\n- `ws:viewer`: WSRoleViewer can only read content."
+    },
+    "WorkspaceSettings": {
+      "type": "object",
+      "description": "WorkspaceSettings represents workspace-wide settings.",
+      "properties": {
+        "allowed_domains": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "git_auto_push": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "public_access": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

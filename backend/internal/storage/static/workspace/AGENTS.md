@@ -41,6 +41,8 @@ page or a `metadata.json` title takes its title from the Notion import manifest,
 - Lines 2+: Data rows (one JSON object per line). `data` maps each property name to its value.
 
 This file format is meant to be trivial to process with python, nodejs or whatever tool at your disposal.
+Member names are case-sensitive and must be unique within each object, and strings must be valid UTF-8; mddb
+cannot read a file or line that breaks these rules.
 
 Example `data.jsonl`:
 ```

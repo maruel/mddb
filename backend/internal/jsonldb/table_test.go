@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +41,27 @@ func (r *testRow) GetID() ksid.ID {
 }
 
 func (r *testRow) Validate() error {
+	return nil
+}
+
+// mapRow is a row type holding a map, whose keys encoding/json/v2 writes in
+// random order unless told otherwise.
+type mapRow struct {
+	ID     int            `json:"id"`
+	Values map[string]int `json:"values"`
+}
+
+func (r *mapRow) Clone() *mapRow {
+	c := *r
+	c.Values = maps.Clone(r.Values)
+	return &c
+}
+
+func (r *mapRow) GetID() ksid.ID {
+	return ksid.ID(r.ID) //nolint:gosec // test code with small integers
+}
+
+func (r *mapRow) Validate() error {
 	return nil
 }
 
@@ -1667,6 +1690,38 @@ not valid json
 	})
 
 	t.Run("OnDiskFormat", func(t *testing.T) {
+		t.Run("map keys keep their order across rewrites", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "test.jsonl")
+			table, err := NewTable[*mapRow](path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := &mapRow{ID: 1, Values: map[string]int{}}
+			for i := range 32 {
+				row.Values[string(rune('a'+i%26))+strconv.Itoa(i)] = i
+			}
+			// encoding/json v1 sorts map keys, as released binaries wrote rows.
+			want, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := table.Append(row); err != nil {
+				t.Fatal(err)
+			}
+			for i := range 5 {
+				content, err := os.ReadFile(path) //nolint:gosec // G304: path is controlled by test
+				if err != nil {
+					t.Fatal(err)
+				}
+				if lines := bytes.Split(content, []byte{'\n'}); len(lines) < 2 || !bytes.Equal(lines[1], want) {
+					t.Fatalf("write %d: row line %q, want %s", i, lines, want)
+				}
+				// Update rewrites the whole file.
+				if _, err := table.Update(row); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 		t.Run("schema header columns", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*testRow](path)

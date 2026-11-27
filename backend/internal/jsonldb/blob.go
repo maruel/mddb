@@ -82,6 +82,16 @@ func (b *Blob) Clone() Blob {
 }
 
 // MarshalJSON implements json.Marshaler. Only the ref is serialized.
+//
+// TODO: no production row type holds a Blob yet; the subsystem is reserved for
+// planned inline images and similar data. MarshalJSON and UnmarshalJSON still
+// use encoding/json v1, while every storage reader and writer uses
+// encoding/json/v2 and each data/vN package publishes a schema of its rows.
+// When a persisted type first reaches Blob, move both codecs to v2 and give
+// Blob a SpecialTypes entry in that package's Storage, or drop the codecs so
+// Blob encodes as the object {"ref": ...} instead of today's bare string;
+// storage schema generation fails until one is done. The refcount hooks in
+// table.go are the other part of this subsystem.
 func (b *Blob) MarshalJSON() ([]byte, error) {
 	if b.IsZero() {
 		return []byte("null"), nil

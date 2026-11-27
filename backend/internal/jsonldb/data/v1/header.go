@@ -5,7 +5,7 @@
 package v1
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strings"
@@ -40,7 +40,7 @@ const (
 type Column struct {
 	Name        string     `json:"name"`
 	Type        ColumnType `json:"type"`
-	Required    bool       `json:"required,omitempty"`
+	Required    bool       `json:"required,omitzero"`
 	Description string     `json:"description,omitempty"`
 }
 
@@ -51,7 +51,7 @@ type SchemaHeader struct {
 	Columns []Column `json:"columns"`
 	// Properties stores application-specific schema for map fields (e.g., DataRecord.Data).
 	// jsonldb treats this as opaque; the application interprets it.
-	Properties json.RawMessage `json:"properties,omitempty"`
+	Properties jsontext.Value `json:"properties,omitempty"`
 }
 
 // Validate checks that the schema header is well-formed.

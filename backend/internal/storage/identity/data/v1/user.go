@@ -11,9 +11,9 @@ import (
 type User struct {
 	ID              ksid.ID         `json:"id" jsonschema:"description=Unique user identifier"`
 	Email           string          `json:"email" jsonschema:"description=User email address"`
-	EmailVerified   bool            `json:"email_verified,omitempty" jsonschema:"description=Whether the email has been verified"`
+	EmailVerified   bool            `json:"email_verified,omitzero" jsonschema:"description=Whether the email has been verified"`
 	Name            string          `json:"name" jsonschema:"description=User display name"`
-	IsGlobalAdmin   bool            `json:"is_global_admin,omitempty" jsonschema:"description=Whether user has server-wide administrative access"`
+	IsGlobalAdmin   bool            `json:"is_global_admin,omitzero" jsonschema:"description=Whether user has server-wide administrative access"`
 	OAuthIdentities []OAuthIdentity `json:"oauth_identities,omitempty" jsonschema:"description=Linked OAuth provider accounts"`
 	Quotas          UserQuota       `json:"quotas" jsonschema:"description=Resource limits for the user"`
 	Settings        UserSettings    `json:"settings" jsonschema:"description=Global user preferences"`

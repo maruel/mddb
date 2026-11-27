@@ -31,7 +31,7 @@ type TableMetadata struct {
 // NodeEntry is a manifest entry for a node (stored in nodes.jsonl).
 type NodeEntry struct {
 	ID       ksid.ID        `json:"id"`
-	ParentID ksid.ID        `json:"parent_id,omitempty"`
+	ParentID ksid.ID        `json:"parent_id,omitzero"`
 	Title    string         `json:"title"`
 	Type     string         `json:"type"`
 	Icon     string         `json:"icon,omitempty"`
