@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -96,17 +97,6 @@ func (b *lifecycleVoiceBridge) Close(id string) {
 	}
 }
 
-func admitVoiceAt(g *voiceGateway, id ksid.ID, now time.Time) bool {
-	_, ok := admitVoiceWait(g, id, now)
-	return ok
-}
-
-func admitVoiceWait(g *voiceGateway, id ksid.ID, now time.Time) (time.Duration, bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.admitLocked(id, now)
-}
-
 func admitVoice(g *voiceGateway, id ksid.ID) bool {
 	_, ok := g.admit(id)
 	return ok
@@ -143,20 +133,19 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("admission", func(t *testing.T) {
 		t.Parallel()
 		g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
-		now := time.Unix(1000, 0)
 		for i := 1; i <= voiceMaxGlobal; i++ {
-			if !admitVoiceAt(g, ksid.ID(i), now) {
+			if !admitVoice(g, ksid.ID(i)) {
 				t.Fatalf("user %d denied before global cap", i)
 			}
 		}
-		if admitVoiceAt(g, ksid.ID(voiceMaxGlobal+1), now) {
+		if admitVoice(g, ksid.ID(voiceMaxGlobal+1)) {
 			t.Fatal("global cap admitted another session")
 		}
-		if admitVoiceAt(g, 1, now) {
+		if admitVoice(g, 1) {
 			t.Fatal("per-user cap admitted another session")
 		}
 		g.release(1)
-		if !admitVoiceAt(g, ksid.ID(voiceMaxGlobal+1), now) {
+		if !admitVoice(g, ksid.ID(voiceMaxGlobal+1)) {
 			t.Fatal("global slot was not released")
 		}
 		for i := 2; i <= voiceMaxGlobal+1; i++ {
@@ -242,42 +231,46 @@ func TestVoiceGateway(t *testing.T) {
 		g.Close("session-2")
 	})
 
-	t.Run("rolling minute", func(t *testing.T) {
+	t.Run("offer rates", func(t *testing.T) {
 		t.Parallel()
-		now := time.Unix(1000, 0)
 		t.Run("per user", func(t *testing.T) {
-			g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
-			for range voiceOffersUser {
-				if !admitVoiceAt(g, 1, now) {
-					t.Fatal("offer denied before per-user minute cap")
+			synctest.Test(t, func(t *testing.T) {
+				g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+				for range voiceOffersUser {
+					if !admitVoice(g, 1) {
+						t.Fatal("offer denied within the per-user burst")
+					}
+					g.release(1)
 				}
-				g.release(1)
-			}
-			if wait, ok := admitVoiceWait(g, 1, now.Add(time.Minute-time.Nanosecond)); ok || wait != time.Nanosecond {
-				t.Fatalf("got wait %v, ok %v; want a rejection until the oldest offer leaves the minute", wait, ok)
-			}
-			if !admitVoiceAt(g, 1, now.Add(time.Minute)) {
-				t.Fatal("offer denied when per-user window expired")
-			}
-			g.release(1)
+				wait, ok := g.admit(1)
+				if ok || wait != time.Minute/voiceOffersUser {
+					t.Fatalf("got wait %v, ok %v; want a rejection until the next per-user offer", wait, ok)
+				}
+				time.Sleep(wait)
+				if !admitVoice(g, 1) {
+					t.Fatal("offer denied after the reported wait")
+				}
+			})
 		})
 		t.Run("global", func(t *testing.T) {
-			g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
-			for i := 1; i <= voiceOffersAll; i++ {
-				id := ksid.ID(i)
-				if !admitVoiceAt(g, id, now) {
-					t.Fatalf("offer %d denied before global minute cap", i)
+			synctest.Test(t, func(t *testing.T) {
+				g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+				for i := 1; i <= voiceOffersAll; i++ {
+					if !admitVoice(g, ksid.ID(i)) {
+						t.Fatalf("offer %d denied within the global burst", i)
+					}
+					g.release(ksid.ID(i))
 				}
-				g.release(id)
-			}
-			nextID := ksid.ID(voiceOffersAll + 1)
-			if wait, ok := admitVoiceWait(g, nextID, now.Add(time.Minute-time.Nanosecond)); ok || wait != time.Nanosecond {
-				t.Fatalf("got wait %v, ok %v; want a rejection until the oldest offer leaves the minute", wait, ok)
-			}
-			if !admitVoiceAt(g, nextID, now.Add(time.Minute)) {
-				t.Fatal("offer denied when global window expired")
-			}
-			g.release(nextID)
+				next := ksid.ID(voiceOffersAll + 1)
+				wait, ok := g.admit(next)
+				if ok || wait != time.Minute/voiceOffersAll {
+					t.Fatalf("got wait %v, ok %v; want a rejection until the next global offer", wait, ok)
+				}
+				time.Sleep(wait)
+				if !admitVoice(g, next) {
+					t.Fatal("offer denied after the reported wait")
+				}
+			})
 		})
 	})
 
@@ -285,9 +278,10 @@ func TestVoiceGateway(t *testing.T) {
 		t.Parallel()
 		bridge := &lifecycleVoiceBridge{sessions: make(map[string]struct{})}
 		g := newVoiceGateway(testlog.New(t), bridge)
-		now := time.Unix(1000, 0)
-		for i := range 10 {
-			if !admitVoiceAt(g, 1, now.Add(time.Duration(i)*time.Minute)) {
+		// Each hangup must free the user's session before the next offer; the offer rate allows
+		// voiceOffersUser of them at once.
+		for i := range voiceOffersUser {
+			if !admitVoice(g, 1) {
 				t.Fatalf("offer %d denied after previous media hangup", i)
 			}
 			r := &voiceReservation{gateway: g, owner: 1}

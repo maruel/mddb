@@ -46,6 +46,21 @@ it("retries a rate limit rejection after Retry-After but returns a quota rejecti
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it("returns a failed write at once but retries its rate limit rejection", async () => {
+  vi.useFakeTimers();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "1" } }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetch);
+
+  const pending = createAuthFetch()("/write", { method: "POST" });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await pending).status).toBe(503);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 describe("request cancellation", () => {
   it("cancels retry backoff before another transport attempt", async () => {
     vi.useFakeTimers();
@@ -93,7 +108,7 @@ describe("UI write request IDs", () => {
       expect(init?.credentials).toBe("same-origin");
       if (seen.length === 1) {
         attempted();
-        return new Response(null, { status: 503 });
+        return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
       }
       return Response.json({ modified: seen.length });
     });
@@ -128,7 +143,9 @@ describe("UI write request IDs", () => {
       method: "POST",
       headers: { "X-Request-ID": "gomode-operation" },
     });
-    expect(seen[0]!.get("X-Request-ID")).toBeNull();
+    const readID = seen[0]!.get("X-Request-ID");
+    expect(readID).toBeTruthy();
+    expect(isLocalWriteRequest(readID ?? undefined)).toBe(false);
     expect(seen[1]!.get("X-Request-ID")).toBe("gomode-operation");
     expect(isLocalWriteRequest("gomode-operation")).toBe(false);
   });

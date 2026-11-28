@@ -28,7 +28,8 @@ import (
 )
 
 // Embedded gateway admission: one active session per user and eight in total;
-// three new offers per minute per user and twenty in total. A new offer from
+// new offers at three a minute per user and twenty a minute in total, each
+// allowing its whole minute at once. A new offer from
 // the same user replaces that user's session when capacity allows. Sessions
 // end after voiceSessionTTL.
 const (
@@ -65,8 +66,8 @@ type voiceGateway struct {
 	pending      map[string]*voicePendingSession
 	activeByUser map[ksid.ID]int
 	inFlightUser map[ksid.ID]bool
-	offersByUser map[ksid.ID][]time.Time
-	globalOffers []time.Time
+	offersUser   *ratelimit.Limiter
+	offersAll    *ratelimit.Limiter
 	active       int
 	inFlight     int
 	tickets      map[string]voiceTextTicket
@@ -80,7 +81,8 @@ func newVoiceGateway(log *slog.Logger, bridge voicegateway.MediaBridge) *voiceGa
 		pending:      make(map[string]*voicePendingSession),
 		activeByUser: make(map[ksid.ID]int),
 		inFlightUser: make(map[ksid.ID]bool),
-		offersByUser: make(map[ksid.ID][]time.Time),
+		offersUser:   ratelimit.New(voiceOffersUser, time.Minute, voiceOffersUser),
+		offersAll:    ratelimit.New(voiceOffersAll, time.Minute, voiceOffersAll),
 		tickets:      make(map[string]voiceTextTicket),
 	}
 	// Both transports pass through mddb admission and ownership checks.
@@ -299,39 +301,21 @@ func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message
 	}
 }
 
-// admit reserves an offer for id. A rejection over an offer rate reports how long until its oldest
-// counted offer leaves the minute; a rejection at a concurrency limit reports 0, since no wait is known.
+// admit reserves an offer for id. A rejection over an offer rate reports when that rate allows the
+// next offer; a rejection at a concurrency limit reports 0, since no wait is known.
 func (g *voiceGateway) admit(id ksid.ID) (time.Duration, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.admitLocked(id, time.Now())
-}
-
-func (g *voiceGateway) admitLocked(id ksid.ID, now time.Time) (time.Duration, bool) {
 	if g.inFlightUser[id] || g.active+g.inFlight >= voiceMaxGlobal {
 		return 0, false
 	}
-	g.globalOffers = recentVoiceOffers(g.globalOffers, now)
-	for user, offers := range g.offersByUser {
-		offers = recentVoiceOffers(offers, now)
-		if len(offers) == 0 {
-			delete(g.offersByUser, user)
-		} else {
-			g.offersByUser[user] = offers
-		}
+	// The user's rate goes first, so a global rejection spends only that user's offer.
+	if r := g.offersUser.Allow(id.String()); !r.Allowed {
+		return r.RetryAfter, false
 	}
-	var wait time.Duration
-	if offers := g.offersByUser[id]; len(offers) >= voiceOffersUser {
-		wait = offers[0].Add(time.Minute).Sub(now)
+	if r := g.offersAll.Allow(""); !r.Allowed {
+		return r.RetryAfter, false
 	}
-	if len(g.globalOffers) >= voiceOffersAll {
-		wait = max(wait, g.globalOffers[0].Add(time.Minute).Sub(now))
-	}
-	if wait > 0 {
-		return wait, false
-	}
-	g.offersByUser[id] = append(g.offersByUser[id], now)
-	g.globalOffers = append(g.globalOffers, now)
 	g.inFlight++
 	g.inFlightUser[id] = true
 	return 0, true
@@ -343,14 +327,6 @@ func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
 	if wait > 0 {
 		ratelimit.SetRetryAfter(w.Header(), wait)
 	}
-}
-
-func recentVoiceOffers(offers []time.Time, now time.Time) []time.Time {
-	cutoff := now.Add(-time.Minute)
-	for len(offers) > 0 && !offers[0].After(cutoff) {
-		offers = offers[1:]
-	}
-	return offers
 }
 
 func (g *voiceGateway) release(id ksid.ID) {

@@ -123,7 +123,7 @@ describe("Auth", () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith("/api/v1/auth/browser/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
         body: JSON.stringify({ email: "test@example.com", password: "password123" }),
         signal: expect.any(AbortSignal),
       });
@@ -314,7 +314,7 @@ describe("Auth", () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith("/api/v1/auth/browser/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
         body: JSON.stringify({
           email: "new@example.com",
           password: "newpassword123",

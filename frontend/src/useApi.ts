@@ -9,18 +9,26 @@ export { APIError };
 const localWriteRequestIDs = new Set<string>();
 const MAX_LOCAL_WRITE_REQUESTS = 1024;
 
-/** Registers one UI write and attaches its echo-correlation ID to the headers. */
+/**
+ * Registers one UI write by its X-Request-ID, which also correlates its change events. A generated
+ * client call already carries one; a raw request, such as an upload, gets 16 random bytes in unpadded
+ * base64url, the generated clients' format.
+ */
 export function localWriteHeaders(input: HeadersInit | undefined): Headers {
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
-  );
+  const headers = new Headers(input);
+  let id = headers.get("X-Request-ID");
+  if (!id) {
+    id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    headers.set("X-Request-ID", id);
+  }
   localWriteRequestIDs.add(id);
   if (localWriteRequestIDs.size > MAX_LOCAL_WRITE_REQUESTS) {
     const oldest = localWriteRequestIDs.values().next().value;
     if (oldest !== undefined) localWriteRequestIDs.delete(oldest);
   }
-  const headers = new Headers(input);
-  headers.set("X-Request-ID", id);
   return headers;
 }
 
@@ -40,12 +48,21 @@ const RETRY_CONFIG = {
 };
 
 /**
- * Retries a server error, and a 429 only when it says when to retry: rate limit rejections carry
- * Retry-After, while a quota rejection has none and fails again until the quota changes.
+ * Retries a 429 only when it says when to retry: rate limit rejections carry Retry-After, while a
+ * quota rejection has none and fails again until the quota changes. A read also retries a server
+ * error. A write does not, since a server error can follow a committed write; a 429 refuses the write
+ * before it runs.
+ *
+ * TODO: generated client writes carry an Idempotency-Key, but the backend does not yet replay a
+ * retried key, so resending a write after a 502 or 504 could run it twice. Once the authenticated
+ * wrappers in backend/internal/server/handler_wrapper.go replay by key, retry a keyed write's server
+ * error too. The idempotency branch in the local gomode, mddb, and caic checkouts holds a
+ * tested implementation: gomode httpserver/idempotency, its wiring, and a test that a retried page
+ * create makes one page.
  */
-function isRetryable(response: Response): boolean {
+function isRetryable(response: Response, method: string): boolean {
   if (response.status === 429) return response.headers.has("Retry-After");
-  return response.status >= 500 && response.status < 600;
+  return (method === "GET" || method === "HEAD") && response.status >= 500 && response.status < 600;
 }
 
 /** Parses Retry-After header value (seconds or HTTP date) */
@@ -74,16 +91,17 @@ function getRetryDelay(attempt: number, retryAfterMs: number | null): number {
   return Math.min(delay, RETRY_CONFIG.maxDelayMs);
 }
 
-/** Wraps a fetch function with retry logic for rate limit and 5xx errors */
+/** Wraps a fetch function with retries for rate limits and failed reads */
 function withRetry(fetchFn: FetchFn): FetchFn {
   return async (url: string, init?: RequestInit): Promise<Response> => {
     const signal = init?.signal;
+    const method = (init?.method ?? "GET").toUpperCase();
     let attempt = 0;
     for (;;) {
       signal?.throwIfAborted();
       const response = await fetchFn(url, init);
       signal?.throwIfAborted();
-      if (!isRetryable(response) || attempt >= RETRY_CONFIG.maxRetries) {
+      if (!isRetryable(response, method) || attempt >= RETRY_CONFIG.maxRetries) {
         return response;
       }
       const retryAfterMs = parseRetryAfter(response.headers.get("Retry-After"));

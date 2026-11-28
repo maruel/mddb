@@ -174,10 +174,8 @@ test.describe("Page CRUD Operations", () => {
     await page.route(`**/nodes/${pageData.id}/page`, async (route) => {
       if (route.request().method() === "POST") {
         attempts++;
-        // Exercise retry exhaustion with no server-requested delay between responses.
         await route.fulfill({
           status: 500,
-          headers: { "Retry-After": "0" },
           json: { error: { code: "INTERNAL_ERROR", message: "save failed" } },
         });
         return;
@@ -194,7 +192,8 @@ test.describe("Page CRUD Operations", () => {
     await expect(feedback).toHaveCSS("position", "fixed");
     await expect(page.locator('[class*="saveErrorIndicator"]')).toContainText("Auto-save failed");
     await expect(page.getByRole("button", { name: "Copy draft", exact: true })).toBeVisible();
-    expect(attempts).toBe(4);
+    // A write that fails with a server error may have committed, so the client does not resend it.
+    expect(attempts).toBe(1);
   });
 });
 
