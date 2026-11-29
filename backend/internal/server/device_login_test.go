@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -423,6 +424,26 @@ func TestDeviceLogin(t *testing.T) {
 		if w := post(h, "approve", `{"user_code":"`+code.UserCode+`","approve":true}`, auth.Token, d.CSRFToken); w.Code != 401 {
 			t.Fatalf("revoked approver %d", w.Code)
 		}
+	})
+	t.Run("approver revoked before poll", func(t *testing.T) {
+		env, h, _, auth := setup(t)
+		code := start(t, h)
+		d := lookup(t, h, code.UserCode, auth.Token)
+		if w := post(h, "approve", `{"user_code":"`+code.UserCode+`","approve":true}`, auth.Token, d.CSRFToken); w.Code != 200 {
+			t.Fatalf("approve %d: %s", w.Code, w.Body)
+		}
+		if err := env.services.Session.Revoke(auth.User.SessionID); err != nil {
+			t.Fatal(err)
+		}
+		before := len(slices.Collect(env.services.Session.GetByUserID(auth.User.ID)))
+		afterPollInterval(t, func(t *testing.T) {
+			if w := post(h, "poll", `{"device_code":"`+code.DeviceCode+`"}`, "", ""); w.Code != 403 || !strings.Contains(w.Body.String(), "access_denied") {
+				t.Fatalf("poll after the approver's revocation %d: %s", w.Code, w.Body)
+			}
+			if after := len(slices.Collect(env.services.Session.GetByUserID(auth.User.ID))); after != before {
+				t.Fatalf("sessions %d -> %d, want no issued session", before, after)
+			}
+		})
 	})
 	t.Run("feature off", func(t *testing.T) {
 		env, _, _, _ := setup(t)

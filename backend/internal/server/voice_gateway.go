@@ -32,6 +32,14 @@ import (
 // allowing its whole minute at once. A new offer from
 // the same user replaces that user's session when capacity allows. Sessions
 // end after voiceSessionTTL.
+//
+// TODO: a session outlives the login that offered it. Revoking or expiring
+// that login, or removing the user's workspace access, leaves the model
+// session running until voiceSessionTTL; its workspace tool calls are refused,
+// because every MCP POST reauthenticates, but the conversation continues and
+// can repeat earlier tool results. Bind each session to its offering login
+// with SessionService.Context, as workspace SSE and MCP streams do, and decide
+// whether membership loss ends it too.
 const (
 	voiceMaxPerUser = 1
 	voiceMaxGlobal  = 8

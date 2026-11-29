@@ -1,9 +1,8 @@
-// Streams workspace events and observable heartbeat frames to connected clients.
+// Streams workspace events to a client while its login, membership and role stay as admitted.
 
 package handlers
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -27,9 +26,33 @@ type SSEHandler struct {
 // ServeHTTP streams SSE events for a workspace to an authenticated client.
 // Browser EventSource authenticates with the host session cookie; API clients
 // may supply an Authorization header. Credentials never travel in query strings.
+//
+// Frames: "server" carries the binary revision once at connect, "heartbeat"
+// follows every sseKeepAliveInterval of silence, "workspace" carries a
+// dto.WorkspaceEvent, and "access" is the last frame of a stream the server
+// ended because the access it was admitted with changed.
+//
+// Revocation contract. Admission binds a stream to its login session, its
+// workspace and the user's effective role there; switching the account's
+// active workspace or signing in again never retargets it. Login revocation,
+// expiry, row removal or credential replacement ends the stream at once
+// through SessionService.Context. Removing the workspace or organization
+// membership, or changing the effective role, takes effect at the stream's next
+// delivery: before it writes each workspace event and each heartbeat, the stream
+// rereads the memberships, and after a read that observes the change it writes
+// no workspace event. An event whose read completed before a concurrent change
+// can still be written, so at most that frame follows the change; an idle
+// stream observes the change within one heartbeat interval. A response already
+// being written completes.
+//
+// When the server ends a stream for any of these reasons while the client is
+// still connected, it writes "access". The client re-reads its identity before
+// reconnecting: a reconnect admits only the access that remains, and a changed
+// role reconnects with the new role.
 func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	user := reqctx.User(r.Context())
-	if user == nil {
+	session := reqctx.Session(r.Context())
+	if user == nil || session == nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -40,9 +63,22 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid workspace ID", http.StatusBadRequest)
 		return
 	}
+	role, apiErr := h.Svc.EffectiveWorkspaceRole(user, wsID)
+	if apiErr != nil {
+		http.Error(w, apiErr.Error(), apiErr.StatusCode())
+		return
+	}
+	authorized := func() bool {
+		current, err := h.Svc.EffectiveWorkspaceRole(user, wsID)
+		return err == nil && current == role
+	}
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
+	ctx, release, err := h.Svc.Session.Context(r.Context(), session)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	defer release()
 	events, err := h.Svc.Broker.Subscribe(ctx, wsID, user.ID, &workspacefeed.EventInterest{All: true})
 	if errors.Is(err, workspacefeed.ErrTooManyConnections) {
 		slog.WarnContext(r.Context(), "SSE subscribe failed", "ws", wsID, "user", user.ID, "err", err)
@@ -59,6 +95,14 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Every write is deadline-bounded so a client that stops reading cannot pin
 	// this handler and its subscription.
 	stream := sse.New(w)
+	revoked := func() {
+		if r.Context().Err() != nil {
+			return
+		}
+		if err := stream.Writef("event: access\ndata: {}\n\n"); err == nil {
+			_ = stream.Flush()
+		}
+	}
 
 	// Send server revision on connect so clients can detect binary upgrades.
 	if err := stream.Writef("event: server\ndata: {\"revision\":%q}\n\n", h.Cfg.Revision); err != nil {
@@ -74,9 +118,15 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			revoked()
 			return
 		case change, ok := <-events.Events:
 			if !ok {
+				revoked()
+				return
+			}
+			if !authorized() {
+				revoked()
 				return
 			}
 			msg, err := change.SSE()
@@ -91,6 +141,10 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-ticker.C:
+			if !authorized() {
+				revoked()
+				return
+			}
 			if err := stream.Writef("event: heartbeat\ndata: {}\n\n"); err != nil {
 				return
 			}

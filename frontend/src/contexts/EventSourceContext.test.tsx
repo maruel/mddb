@@ -1,4 +1,4 @@
-// Tests workspace event delivery and SSE connection recovery.
+// Tests workspace event delivery, SSE connection recovery, and identity refresh after access changes.
 
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
@@ -215,6 +215,34 @@ describe("EventSourceProvider", () => {
       expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
     });
   }
+
+  it("re-reads the identity before reconnecting a stream ended for access", async () => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    let refreshed = () => {};
+    const refreshUser = vi.fn(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    render(() => (
+      <AuthContext.Provider value={{ ...authValue, refreshUser }}>
+        <EventSourceProvider>
+          <ConnectionStatus />
+          <LatestEvent />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    const revoked = MockEventSource.instances[0]!;
+    revoked.open();
+    revoked.listeners.get("access")?.(new MessageEvent("access", { data: "{}" }));
+    expect(revoked.close).toHaveBeenCalledOnce();
+    expect(refreshUser).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("connection-status")).toHaveTextContent("Reconnecting");
+    // Native retry is closed: nothing reconnects until the identity is known.
+    revoked.workspace("user-2", null);
+    expect(screen.getByTestId("latest-event")).toHaveTextContent("0");
+    expect(MockEventSource.instances).toHaveLength(1);
+    refreshed();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(MockEventSource.instances).toHaveLength(2);
+  });
 
   it("delivers edits from the same account as well as other users", () => {
     vi.stubGlobal("EventSource", MockEventSource);

@@ -56,17 +56,30 @@ func (h *deviceLoginHost) Identify(r *http.Request) (string, error) {
 	return u.ID.String() + "\x00" + sid.String(), nil
 }
 
+// Eligible admits a lookup, a decision and the issuance of an approved
+// session only while the approving login is active. Revoking or expiring that
+// login before the display polls withdraws its approval: no credential is
+// issued after the revocation. An issued session is independent of it.
 func (h *deviceLoginHost) Eligible(_ context.Context, subject string) error {
-	id, err := deviceApproverUserID(subject)
+	id, sid, err := deviceApprover(subject)
 	if err != nil {
 		return err
 	}
-	_, err = h.services.User.Get(id)
-	return err
+	if _, err := h.services.User.Get(id); err != nil {
+		return err
+	}
+	session, err := h.services.Session.Get(sid)
+	if err != nil {
+		return err
+	}
+	if session.UserID != id || !session.RevokedAt.IsZero() || !session.ExpiresAt.AsTime().After(time.Now()) {
+		return errSessionRevoked
+	}
+	return nil
 }
 
 func (h *deviceLoginHost) CreateSession(r *http.Request, subject string) (devicelogin.Session, error) {
-	id, err := deviceApproverUserID(subject)
+	id, _, err := deviceApprover(subject)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +96,7 @@ func (h *deviceLoginHost) CreateSession(r *http.Request, subject string) (device
 }
 
 func (h *deviceLoginHost) Audit(_ context.Context, event *devicelogin.AuditEvent) error {
-	id, err := deviceApproverUserID(event.Subject)
+	id, _, err := deviceApprover(event.Subject)
 	if err != nil {
 		return err
 	}
@@ -134,11 +147,17 @@ func (s *deviceSession) Revoke(ctx context.Context) error {
 	return s.services.Session.Revoke(s.id)
 }
 
-// deviceApproverUserID decodes the host account and audit identity from the session-bound subject.
-func deviceApproverUserID(subject string) (ksid.ID, error) {
+// deviceApprover decodes the host account and its approving login from the session-bound subject.
+func deviceApprover(subject string) (user, session ksid.ID, err error) {
 	id, sid, ok := strings.Cut(subject, "\x00")
 	if !ok || sid == "" {
-		return 0, errors.New("invalid approving session")
+		return 0, 0, errors.New("invalid approving session")
 	}
-	return ksid.Parse(id)
+	if user, err = ksid.Parse(id); err != nil {
+		return 0, 0, err
+	}
+	if session, err = ksid.Parse(sid); err != nil {
+		return 0, 0, err
+	}
+	return user, session, nil
 }

@@ -1,4 +1,4 @@
-// Tests SSE event streaming, heartbeats, write bounds, and the connection cap.
+// Tests workspace event frames, heartbeats, write bounds, the connection cap, and the end of streams whose access changed.
 
 package handlers
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/mddb/backend/internal/storage/identity"
+	"golang.org/x/crypto/bcrypt"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -37,94 +40,56 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("invalid workspace ID", func(t *testing.T) {
-			h := &SSEHandler{
-				Svc: &Services{Broker: sse.NewBroker()},
-			}
-			user := &identityv1.User{ID: ksid.NewID(), Name: "test", Email: "t@t.com"}
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/!/events", http.NoBody)
+			f := newSSEFixture(t)
+			r := f.request(t.Context())
 			r.SetPathValue("wsID", "!")
-			r = r.WithContext(reqctx.WithUser(r.Context(), user))
 			w := httptest.NewRecorder()
-			h.ServeHTTP(w, r)
+			f.handler.ServeHTTP(w, r)
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("want 400, got %d", w.Code)
 			}
 		})
 
 		t.Run("connection cap asks to retry after a keep-alive", func(t *testing.T) {
-			broker := sse.NewBroker()
-			h := &SSEHandler{Svc: &Services{Broker: broker}, Cfg: &Config{}}
-			user := &identityv1.User{ID: ksid.NewID(), Name: "test", Email: "t@t.com"}
-			ws := ksid.NewID()
+			f := newSSEFixture(t)
 			for {
-				if _, err := broker.Subscribe(t.Context(), ws, user.ID, &sse.EventInterest{All: true}); err != nil {
+				if _, err := f.svc.Broker.Subscribe(t.Context(), f.wsID, f.user.ID, &sse.EventInterest{All: true}); err != nil {
 					break
 				}
 			}
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/"+ws.String()+"/events", http.NoBody)
-			r.SetPathValue("wsID", ws.String())
-			r = r.WithContext(reqctx.WithUser(r.Context(), user))
 			w := httptest.NewRecorder()
-			h.ServeHTTP(w, r)
+			f.handler.ServeHTTP(w, f.request(t.Context()))
 			if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "30" {
 				t.Fatalf("status %d, Retry-After %q; want 429 with 30", w.Code, w.Header().Get("Retry-After"))
 			}
 		})
 
+		t.Run("inactive session", func(t *testing.T) {
+			f := newSSEFixture(t)
+			if err := f.svc.Session.Revoke(f.session.ID); err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			f.handler.ServeHTTP(w, f.request(t.Context()))
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("want 401, got %d", w.Code)
+			}
+		})
+
 		t.Run("streams event", func(t *testing.T) {
-			broker := sse.NewBroker()
-			h := &SSEHandler{
-				Svc: &Services{Broker: broker},
-				Cfg: &Config{Revision: "test-revision"},
-			}
-
-			wsID := ksid.NewID()
-			user := &identityv1.User{ID: ksid.NewID(), Name: "test", Email: "t@t.com"}
-
+			f := newSSEFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
-			t.Cleanup(cancel)
-
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/"+wsID.String()+"/events", http.NoBody)
-			r.SetPathValue("wsID", wsID.String())
-			r = r.WithContext(reqctx.WithUser(ctx, user))
-
-			w := newFlushRecorder()
-
-			done := make(chan struct{})
-			var wg sync.WaitGroup
-			t.Cleanup(func() { cancel(); wg.Wait() })
-			wg.Go(func() {
-				h.ServeHTTP(w, r)
-				close(done)
-			})
-
-			select {
-			case <-w.flushed:
-			case <-time.After(2 * time.Second):
-				t.Fatal("initial server frame missing")
-			}
-
-			// Publish an event.
-			broker.Publish(wsID, &dto.WorkspaceEvent{
+			w, done := f.serve(t, ctx)
+			f.waitFlush(t, w, "initial server frame")
+			f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{
 				Type:     dto.EventNodeUpdated,
 				NodeID:   ksid.NewID(),
 				ActorID:  ksid.NewID(),
 				Modified: storagev1.Now(),
 			})
-
-			select {
-			case <-w.flushed:
-			case <-time.After(2 * time.Second):
-				t.Fatal("workspace frame missing")
-			}
-
+			f.waitFlush(t, w, "workspace frame")
 			cancel()
-			select {
-			case <-done:
-				wg.Wait()
-			case <-time.After(2 * time.Second):
-				t.Fatal("SSE handler did not stop")
-			}
+			waitDone(t, done)
 
 			body := w.Body()
 			if !strings.Contains(body, "event: server") {
@@ -139,6 +104,9 @@ func TestSSEHandler(t *testing.T) {
 			if !strings.Contains(body, `"type":"node_updated"`) {
 				t.Fatalf("expected node_updated in body, got: %s", body)
 			}
+			if strings.Contains(body, "event: access") {
+				t.Fatalf("a client disconnect wrote an access frame: %s", body)
+			}
 			ct := w.Header().Get("Content-Type")
 			if ct != "text/event-stream" {
 				t.Fatalf("want Content-Type text/event-stream, got %s", ct)
@@ -147,24 +115,16 @@ func TestSSEHandler(t *testing.T) {
 
 		t.Run("observable heartbeat", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				broker := sse.NewBroker()
-				h := &SSEHandler{Svc: &Services{Broker: broker}, Cfg: &Config{Revision: "heartbeat-test"}}
-				wsID := ksid.NewID()
-				user := &identityv1.User{ID: ksid.NewID()}
+				f := newSSEFixture(t)
 				ctx, cancel := context.WithCancel(t.Context())
-				r := httptest.NewRequest(http.MethodGet, "/events", http.NoBody)
-				r.SetPathValue("wsID", wsID.String())
-				r = r.WithContext(reqctx.WithUser(ctx, user))
-				w := newFlushRecorder()
-				var wg sync.WaitGroup
-				wg.Go(func() { h.ServeHTTP(w, r) })
+				w, done := f.serve(t, ctx)
 				synctest.Wait()
 				time.Sleep(30 * time.Second)
 				synctest.Wait()
 				cancel()
-				wg.Wait()
+				<-done
 				synctest.Wait()
-				want := "event: server\ndata: {\"revision\":\"heartbeat-test\"}\n\nevent: heartbeat\ndata: {}\n\n"
+				want := "event: server\ndata: {\"revision\":\"test-revision\"}\n\nevent: heartbeat\ndata: {}\n\n"
 				if got := w.Body(); got != want {
 					t.Fatalf("frames = %q, want %q", got, want)
 				}
@@ -173,49 +133,92 @@ func TestSSEHandler(t *testing.T) {
 				admission, stop := context.WithCancel(t.Context())
 				t.Cleanup(stop)
 				for range 5 {
-					if _, err := broker.Subscribe(admission, wsID, user.ID, &sse.EventInterest{All: true}); err != nil {
+					if _, err := f.svc.Broker.Subscribe(admission, f.wsID, f.user.ID, &sse.EventInterest{All: true}); err != nil {
 						t.Fatalf("heartbeat retained screen admission: %v", err)
 					}
 				}
 			})
 		})
 
-		t.Run("bounds writes", func(t *testing.T) {
-			broker := sse.NewBroker()
-			h := &SSEHandler{
-				Svc: &Services{Broker: broker},
-				Cfg: &Config{Revision: "test-revision"},
+		t.Run("revocation", func(t *testing.T) {
+			// Each change ends the stream with an access frame and no later event.
+			for _, change := range []string{"workspace membership", "organization membership", "role", "session"} {
+				t.Run(change, func(t *testing.T) {
+					for _, idle := range []bool{false, true} {
+						name := "event"
+						if idle {
+							name = "idle"
+						}
+						t.Run(name, func(t *testing.T) {
+							synctest.Test(t, func(t *testing.T) {
+								f := newSSEFixture(t)
+								w, done := f.serve(t, t.Context())
+								synctest.Wait()
+								f.change(t, change)
+								synctest.Wait()
+								if !idle {
+									f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: ksid.NewID(), Modified: storagev1.Now()})
+								}
+								// A session ends at once; memberships at the next delivery.
+								if change != "session" && idle {
+									time.Sleep(sseKeepAliveInterval)
+								}
+								<-done
+								want := "event: server\ndata: {\"revision\":\"test-revision\"}\n\nevent: access\ndata: {}\n\n"
+								if got := w.Body(); got != want {
+									t.Fatalf("frames = %q, want %q", got, want)
+								}
+							})
+						})
+					}
+				})
 			}
-			wsID := ksid.NewID()
-			user := &identityv1.User{ID: ksid.NewID(), Name: "test", Email: "t@t.com"}
+		})
 
+		t.Run("login expiry", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// The stream stays open, one heartbeat per interval, until the login
+				// expires, then ends with access.
+				f := newSSEFixture(t)
+				life := time.Until(f.session.ExpiresAt.AsTime())
+				w, done := f.serve(t, t.Context())
+				time.Sleep(life)
+				<-done
+				var events []string
+				for frame := range strings.SplitSeq(strings.TrimSuffix(w.Body(), "\n\n"), "\n\n") {
+					name, _, _ := strings.Cut(frame, "\n")
+					events = append(events, strings.TrimPrefix(name, "event: "))
+				}
+				// A tick that ties with the expiry instant may not be written.
+				heartbeats := int(life/sseKeepAliveInterval) - 1
+				if len(events) < heartbeats+2 || events[0] != "server" || events[len(events)-1] != "access" {
+					t.Fatalf("events = %q, want server, at least %d heartbeats, then access", events, heartbeats)
+				}
+				for i, name := range events[1 : len(events)-1] {
+					if name != "heartbeat" {
+						t.Fatalf("event %d = %q, want heartbeat", i+1, name)
+					}
+				}
+			})
+		})
+
+		t.Run("bounds writes", func(t *testing.T) {
+			f := newSSEFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/"+wsID.String()+"/events", http.NoBody)
-			r.SetPathValue("wsID", wsID.String())
-			r = r.WithContext(reqctx.WithUser(ctx, user))
+			r := f.request(ctx)
 			w := &deadlineRecorder{flushRecorder: newFlushRecorder()}
 
 			done := make(chan struct{})
 			var wg sync.WaitGroup
 			t.Cleanup(func() { cancel(); wg.Wait() })
 			wg.Go(func() {
-				h.ServeHTTP(w, r)
+				f.handler.ServeHTTP(w, r)
 				close(done)
 			})
-			select {
-			case <-w.flushed:
-			case <-time.After(2 * time.Second):
-				t.Fatal("initial server frame missing")
-			}
-
+			f.waitFlush(t, w.flushRecorder, "initial server frame")
 			cancel()
-			select {
-			case <-done:
-				wg.Wait()
-			case <-time.After(2 * time.Second):
-				t.Fatal("SSE handler did not stop")
-			}
+			waitDone(t, done)
 
 			got := w.Deadlines()
 			if len(got) < 2 {
@@ -229,6 +232,149 @@ func TestSSEHandler(t *testing.T) {
 			}
 		})
 	})
+}
+
+// sseFixture is a viewer of one workspace through organization membership,
+// with a live login session, as the router admits a workspace stream.
+type sseFixture struct {
+	handler *SSEHandler
+	svc     *Services
+	wsID    ksid.ID
+	user    *identityv1.User
+	session *identityv1.Session
+}
+
+func newSSEFixture(t *testing.T) *sseFixture {
+	tables := t.TempDir()
+	users, err := identity.NewUserService(filepath.Join(tables, "users.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	users.SetBcryptCostForTesting(bcrypt.MinCost)
+	orgs, err := identity.NewOrganizationService(filepath.Join(tables, "orgs.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(tables, "workspaces.jsonl"), orgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orgMembers, err := identity.NewOrganizationMembershipService(filepath.Join(tables, "org_memberships.jsonl"), users, orgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsMembers, err := identity.NewWorkspaceMembershipService(filepath.Join(tables, "ws_memberships.jsonl"), workspaces, orgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := identity.NewSessionService(filepath.Join(tables, "sessions.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	user, err := users.Create("viewer@example.com", "Pass1234", "Viewer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, err := orgs.Create(ctx, "Org", "billing@example.com", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspaces.Create(ctx, org.ID, "Workspace", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := orgMembers.Create(user.ID, org.ID, identityv1.OrgRoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wsMembers.Create(user.ID, ws.ID, identityv1.WSRoleViewer); err != nil {
+		t.Fatal(err)
+	}
+	session, err := sessions.Create(user.ID, "token-hash", "test", "127.0.0.1", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Services{User: users, Organization: orgs, Workspace: workspaces, OrgMembership: orgMembers, WSMembership: wsMembers, Session: sessions, Broker: sse.NewBroker()}
+	return &sseFixture{handler: &SSEHandler{Svc: svc, Cfg: &Config{Revision: "test-revision"}}, svc: svc, wsID: ws.ID, user: user, session: session}
+}
+
+// request builds the authenticated workspace stream request that the router's
+// raw wrapper hands to the handler.
+func (f *sseFixture) request(ctx context.Context) *http.Request {
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/workspaces/"+f.wsID.String()+"/events", http.NoBody)
+	r.SetPathValue("wsID", f.wsID.String())
+	return r.WithContext(reqctx.WithSession(reqctx.WithUser(ctx, f.user), f.session))
+}
+
+// serve runs the stream until ctx ends or the server ends it; done closes
+// when the handler returns.
+func (f *sseFixture) serve(t *testing.T, ctx context.Context) (w *flushRecorder, done <-chan struct{}) {
+	w = newFlushRecorder()
+	r := f.request(ctx)
+	returned := make(chan struct{})
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	wg.Go(func() {
+		defer close(returned)
+		f.handler.ServeHTTP(w, r)
+	})
+	return w, returned
+}
+
+func (f *sseFixture) waitFlush(t *testing.T, w *flushRecorder, frame string) {
+	select {
+	case <-w.flushed:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s missing", frame)
+	}
+}
+
+// change removes the access named by change, or downgrades the role.
+func (f *sseFixture) change(t *testing.T, change string) {
+	ws, err := f.svc.Workspace.Get(f.wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch change {
+	case "workspace membership":
+		m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
+		if err == nil {
+			err = f.svc.WSMembership.Delete(m.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	case "organization membership":
+		m, err := f.svc.OrgMembership.Get(f.user.ID, ws.OrganizationID)
+		if err == nil {
+			err = f.svc.OrgMembership.Delete(m.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	case "role":
+		m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
+		if err == nil {
+			_, err = f.svc.WSMembership.Modify(m.ID, func(m *identityv1.WorkspaceMembership) error { m.Role = identityv1.WSRoleEditor; return nil })
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	case "session":
+		if err := f.svc.Session.Revoke(f.session.ID); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("unknown change %q", change)
+	}
+}
+
+func waitDone(t *testing.T, done <-chan struct{}) {
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("SSE handler did not stop")
+	}
 }
 
 // deadlineRecorder records the write deadlines the handler sets.

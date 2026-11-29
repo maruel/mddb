@@ -7,6 +7,8 @@ Outstanding issues identified during full-stack review.
 ### Backend
 
 - **Unimplemented search** — `search_service.go` returns "not implemented" for full-text search. Two TODOs remain.
+- **Voice sessions outlive their login** — Embedded voice sessions last up to the 2 h session TTL after logout (TODO in `voice_gateway.go`); end them with their login.
+- **Delivery gaps after logout** — The transport audit found web push after logout, 5 min external voice tokens, 30 s voice text tickets, and unchecked `UnsubscribePush` ownership.
 - **Oversized table `metadata.json` breaks listings** — Editing an imported table whose `data.jsonl` header exceeds 64 KiB copies it into `metadata.json`; summary listings, including Go Mode node listing, then fail for every page holding the table. Bound it at writers (rejecting input v1 accepts needs v2) or degrade listings past it.
 
 ### Frontend
@@ -27,6 +29,7 @@ Outstanding issues identified during full-stack review.
 - **`nil, nil` return anti-pattern** — `git_remotes.go:33` returns nil response + nil error for "no remote configured". Callers must handle an unusual contract.
 - **Dead code** — `convert.go:39` has `orgMembershipToResponse()` marked `//nolint:unused // Reserved for future use`. Remove or implement.
 - **No filter depth DoS protection** — `views.go:309` limits nesting to 10 but doesn't cap the number of top-level filters.
+- **Session predicate repeated 4x** — `device_login_host.go`, `handler_wrapper.go`, `handlers/assets.go` and `identity/session.go` each repeat the revoked/expired/owner check. Give `SessionService` one active-session predicate.
 - **Cross-organization workspace role** — `UpdateWSMemberRole` accepts a user outside the workspace's organization; the membership grants no access but takes a member slot. Refuse it.
 - **No shared table predicate** — Record appends to a plain page succeed, and usage scans, imports and table-shape checks disagree: `index.md` plus `data.jsonl` without `metadata.json` is a hidden, charged table. Reject the append at the store and share one predicate.
 - **Nondeterministic imported column order** — The Notion mapper iterates a Go map, so a re-import rewrites the `data.jsonl` header.

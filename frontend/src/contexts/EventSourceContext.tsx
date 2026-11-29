@@ -1,4 +1,4 @@
-// Owns workspace event streams, route recovery, heartbeat liveness, and retired callback isolation.
+// Owns workspace event streams, route recovery, heartbeat liveness, access-change identity refresh, and retired callback isolation.
 
 import {
   createContext,
@@ -26,7 +26,7 @@ const EventSourceCtx = createContext<EventSourceContextValue>();
 let knownRevision: string | null = null;
 
 export const EventSourceProvider: ParentComponent = (props) => {
-  const { user, identity } = useAuth();
+  const { user, identity, refreshUser } = useAuth();
   const [lastEvent, setLastEvent] = createSignal<WorkspaceEvent | null>(null);
   const [connected, setConnected] = createSignal(false);
 
@@ -93,6 +93,18 @@ export const EventSourceProvider: ParentComponent = (props) => {
         } catch (err) {
           console.error("Invalid workspace event", err);
         }
+      });
+      es.addEventListener("access", () => {
+        if (!current()) return;
+        // The server ended this stream because its workspace membership, role or
+        // login changed. Re-read the identity before reconnecting so the page
+        // leaves a lost workspace, adopts a new role, or signs out in place.
+        // An identity change replaces this effect; otherwise reconnect.
+        close();
+        setConnected(false);
+        void refreshUser().finally(() => {
+          if (active && source === null) connect();
+        });
       });
       es.addEventListener("server", (e: MessageEvent<string>) => {
         if (!current()) return;
