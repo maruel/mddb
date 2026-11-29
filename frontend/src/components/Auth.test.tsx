@@ -358,6 +358,17 @@ describe("Auth", () => {
       expect(window.location.pathname + window.location.search).toBe("/device?user_code=ABCD");
     });
 
+    it("explains a refused account", async () => {
+      window.history.replaceState(null, "", "/login?oauth_error=QUOTA_EXCEEDED");
+      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe(
+          "This server has reached its account limit. Ask its administrator to raise it.",
+        );
+      });
+    });
+
     it("explains an unknown code generically", async () => {
       window.history.replaceState(null, "", "/login?oauth_error=INTERNAL_ERROR");
       renderWithProviders(() => <Auth onLogin={mockOnLogin} />);

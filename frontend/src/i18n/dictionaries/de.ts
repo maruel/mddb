@@ -146,10 +146,12 @@ export const dict: Dictionary = {
       EXPIRED: "Die Anmeldung ist abgelaufen oder wurde in einem anderen Browser begonnen. Erneut versuchen.",
       INVALID_PROVIDER: "Diese Anmeldemethode ist nicht verfügbar.",
       OAUTH_ERROR: "Der Anbieter konnte die Anmeldung nicht abschließen. Erneut versuchen.",
+      QUOTA_EXCEEDED: "Dieser Server hat sein Kontolimit erreicht. Bitten Sie den Administrator, es zu erhöhen.",
     },
   },
 
   invitations: {
+    organizationJoinedOnly: "Sie sind der Organisation beigetreten, aber nicht dem Arbeitsbereich.",
     openWorkspace: "Arbeitsbereich öffnen",
     organizationJoined:
       "Sie sind der Organisation beigetreten, aber der Arbeitsbereichszugriff ist unvollständig. Erneut versuchen.",

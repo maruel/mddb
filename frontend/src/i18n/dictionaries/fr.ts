@@ -146,10 +146,12 @@ export const dict: Dictionary = {
       EXPIRED: "La connexion a expiré ou a commencé dans un autre navigateur. Réessayez.",
       INVALID_PROVIDER: "Ce mode de connexion n'est pas disponible.",
       OAUTH_ERROR: "Le fournisseur n'a pas pu terminer la connexion. Réessayez.",
+      QUOTA_EXCEEDED: "Ce serveur a atteint sa limite de comptes. Demandez à son administrateur de l'augmenter.",
     },
   },
 
   invitations: {
+    organizationJoinedOnly: "Vous avez rejoint l'organisation, mais pas l'espace.",
     openWorkspace: "Ouvrir l’espace de travail",
     organizationJoined:
       "Vous avez rejoint l’organisation, mais l’accès à l’espace de travail reste incomplet. Réessayez.",

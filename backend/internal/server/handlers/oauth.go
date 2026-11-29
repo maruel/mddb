@@ -669,14 +669,6 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 				"An account already claims this email. Verify its email before linking, or change its email and retry provider sign-in.")
 		}
 		created := err != nil
-		// TODO: Enforce Quotas.MaxUsers here. AuthHandler.Register (auth.go)
-		// rejects a password registration once User.Count() reaches MaxUsers
-		// (50 by default), but this provider path creates the account without
-		// that check, so Google, GitHub, and Microsoft sign-in can exceed the
-		// cap. Move the check into one place that every account creation uses,
-		// such as the user service, and return dto.QuotaExceeded("users", ...)
-		// here too. docs.mddb.app's authentication guide states the cap applies
-		// to password registration only; update it with the fix.
 		if err != nil {
 			// Create new user without organization (frontend will prompt for org creation)
 			// Password is not used for OAuth users
@@ -684,9 +676,9 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 			if err != nil {
 				return dto.InternalWithError("password_generation", err)
 			}
-			user, err = svc.User.Create(email, password, info.Name)
+			user, err = svc.User.Create(email, password, info.Name, cfg.Snapshot().Quotas.MaxUsers)
 			if err != nil {
-				return dto.InternalWithError("user_creation", err)
+				return StorageError(dto.InternalWithError("user_creation", err))
 			}
 		}
 

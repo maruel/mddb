@@ -1,4 +1,4 @@
-// Tests for error handling middleware.
+// Tests error responses, including storage refusals wrapped by callers.
 
 package handlers
 

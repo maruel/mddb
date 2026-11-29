@@ -1,15 +1,97 @@
-// Tests the lifecycle of background work owned by handler services.
+// Tests workspace creation that releases its slot on failure, and the lifecycle of background work owned by handler services.
 
 package handlers
 
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/maruel/ksid"
+	"github.com/maruel/mddb/backend/internal/storage"
+	"github.com/maruel/mddb/backend/internal/storage/content"
+	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/mddb/backend/internal/storage/git"
+	"github.com/maruel/mddb/backend/internal/storage/identity"
+	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 )
 
 func TestServices(t *testing.T) {
+	t.Run("createWorkspace", func(t *testing.T) {
+		dir := t.TempDir()
+		orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		members, err := identity.NewWorkspaceMembershipService(filepath.Join(dir, "ws_memberships.jsonl"), workspaces, orgs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings := storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storage.DefaultServerQuotas(false)})
+		fs, err := content.NewFileStoreService(dir, git.NewManager(dir, "test", "test@test.com"), workspaces, orgs, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := &Services{FileStore: fs, Organization: orgs, Workspace: workspaces, WSMembership: members}
+		cfg := &Config{ServerSettings: settings}
+		org, err := orgs.Create(t.Context(), "Org", "owner@example.com", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := orgs.Modify(org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxWorkspacesPerOrg = 1; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		owner := &identityv1.User{ID: ksid.NewID()}
+		// A failure after admission deletes the row and storage, releasing the slot.
+		released := func(t *testing.T) {
+			if n := workspaces.CountByOrg(org.ID); n != 0 {
+				t.Fatalf("failed creation kept %d workspaces", n)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if _, err := ksid.Parse(e.Name()); err == nil && e.IsDir() {
+					t.Fatalf("failed creation kept storage %s", e.Name())
+				}
+			}
+		}
+		t.Run("canceled initialization releases its slot", func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if _, err := svc.createWorkspace(ctx, cfg, org.ID, owner, "Canceled"); err == nil {
+				t.Fatal("canceled creation succeeded")
+			}
+			released(t)
+		})
+		t.Run("refused membership releases its slot", func(t *testing.T) {
+			if _, err := svc.createWorkspace(t.Context(), cfg, org.ID, &identityv1.User{}, "Ownerless"); err == nil {
+				t.Fatal("ownerless creation succeeded")
+			}
+			released(t)
+		})
+		t.Run("the released slot admits a workspace", func(t *testing.T) {
+			ws, err := svc.createWorkspace(t.Context(), cfg, org.ID, owner, "Kept")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := members.Get(owner.ID, ws.ID); err != nil {
+				t.Fatal(err)
+			}
+			_, err = svc.createWorkspace(t.Context(), cfg, org.ID, owner, "Over")
+			if q, ok := errors.AsType[*identity.QuotaError](err); !ok || *q != (identity.QuotaError{Resource: identity.QuotaResourceWorkspacesPerOrg, Limit: 1}) {
+				t.Fatalf("full organization: %v", err)
+			}
+		})
+	})
 	t.Run("StopBackground", func(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			var svc Services

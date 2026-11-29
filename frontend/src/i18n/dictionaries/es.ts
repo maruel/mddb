@@ -145,10 +145,12 @@ export const dict: Dictionary = {
       EXPIRED: "El inicio de sesión caducó o empezó en otro navegador. Inténtalo de nuevo.",
       INVALID_PROVIDER: "Este método de inicio de sesión no está disponible.",
       OAUTH_ERROR: "El proveedor no pudo completar el inicio de sesión. Inténtalo de nuevo.",
+      QUOTA_EXCEEDED: "Este servidor alcanzó su límite de cuentas. Pide a su administrador que lo aumente.",
     },
   },
 
   invitations: {
+    organizationJoinedOnly: "Te uniste a la organización, pero no al espacio.",
     openWorkspace: "Abrir espacio de trabajo",
     organizationJoined:
       "Se ha unido a la organización, pero el acceso al espacio de trabajo no está completo. Inténtelo de nuevo.",

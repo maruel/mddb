@@ -210,7 +210,8 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 		orgID, wsID = ws.OrganizationID, ws.ID
 		if _, err := h.Svc.OrgMembership.Get(user.ID, ws.OrganizationID); err != nil {
 			if _, err := h.Svc.OrgMembership.Create(user.ID, ws.OrganizationID, identityv1.OrgRoleMember); err != nil {
-				membershipWriteFailed = true
+				_, refused := errors.AsType[*identity.QuotaError](err)
+				membershipWriteFailed = !refused
 				return err
 			}
 		}
@@ -218,7 +219,8 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 			return nil
 		}
 		_, err = h.Svc.WSMembership.Create(user.ID, inv.WorkspaceID, inv.Role)
-		membershipWriteFailed = err != nil
+		_, refused := errors.AsType[*identity.QuotaError](err)
+		membershipWriteFailed = err != nil && !refused
 		return err
 	})
 	if err != nil {
@@ -226,7 +228,13 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 			_, orgErr := h.Svc.OrgMembership.Get(user.ID, orgID)
 			_, wsErr := h.Svc.WSMembership.Get(user.ID, wsID)
 			if orgErr == nil || wsErr == nil {
-				return nil, dto.InternalWithError("Invitation grant is incomplete; retry with the same account", err).
+				// A full workspace keeps its 429 so the claimant retries once a
+				// slot is free; the details still report the published portion.
+				incomplete := dto.InternalWithError("Invitation grant is incomplete; retry with the same account", err)
+				if quota, ok := errors.AsType[*identity.QuotaError](err); ok {
+					incomplete = dto.QuotaExceeded(string(quota.Resource), quota.Limit)
+				}
+				return nil, incomplete.
 					WithDetail("organization_id", orgID).
 					WithDetail("workspace_id", wsID).
 					WithDetail("organization_membership_present", orgErr == nil).

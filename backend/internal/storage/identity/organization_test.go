@@ -133,7 +133,7 @@ func TestOrganizationService(t *testing.T) {
 	t.Run("Create", func(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			var createErr error
-			org, createErr = service.Create(t.Context(), "Test Organization", "billing@example.com")
+			org, createErr = service.Create(t.Context(), "Test Organization", "billing@example.com", 0)
 			if createErr != nil {
 				t.Fatalf("Create failed: %v", createErr)
 			}
@@ -150,7 +150,7 @@ func TestOrganizationService(t *testing.T) {
 		})
 
 		t.Run("empty name", func(t *testing.T) {
-			_, createErr := service.Create(t.Context(), "", "billing@example.com")
+			_, createErr := service.Create(t.Context(), "", "billing@example.com", 0)
 			if createErr == nil {
 				t.Error("Expected error when creating organization with empty name")
 			}
@@ -220,7 +220,7 @@ func TestOrganizationService(t *testing.T) {
 			t.Fatal(svcErr)
 		}
 
-		persistOrg, createErr := svc1.Create(t.Context(), "Persistent Org", "billing@example.com")
+		persistOrg, createErr := svc1.Create(t.Context(), "Persistent Org", "billing@example.com", 0)
 		if createErr != nil {
 			t.Fatal(createErr)
 		}
@@ -295,6 +295,39 @@ func TestOrganizationService(t *testing.T) {
 			_, err = NewOrganizationService(jsonlPath)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with zero ID")
+			}
+		})
+	})
+
+	t.Run("Create/limit", func(t *testing.T) {
+		full := QuotaError{Resource: QuotaResourceOrganizations, Limit: 3}
+		t.Run("deletion releases, restart recounts, limit changes apply", func(t *testing.T) {
+			dir := t.TempDir()
+			it := openIdentityTables(t, dir)
+			for range 3 {
+				if _, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 3); err != nil {
+					t.Fatal(err)
+				}
+			}
+			last, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 4)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 3); !isQuota(err, full) {
+				t.Fatalf("lowered limit: %v", err)
+			}
+			if _, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 4); !isQuota(err, QuotaError{Resource: QuotaResourceOrganizations, Limit: 4}) {
+				t.Fatalf("raised limit reached: %v", err)
+			}
+			if err := it.orgs.Delete(last.ID); err != nil {
+				t.Fatal(err)
+			}
+			it = openIdentityTables(t, dir)
+			if _, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 3); !isQuota(err, full) {
+				t.Fatalf("after restart: %v", err)
+			}
+			if _, err := it.orgs.Create(t.Context(), "Org", "owner@example.com", 4); err != nil {
+				t.Fatalf("released slot: %v", err)
 			}
 		})
 	})

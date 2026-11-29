@@ -461,15 +461,15 @@ func BenchmarkColdWorkspaceDiscovery(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"))
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
 	if err != nil {
 		b.Fatal(err)
 	}
-	org, err := orgs.Create(b.Context(), "Benchmark", "bench@example.com")
+	org, err := orgs.Create(b.Context(), "Benchmark", "bench@example.com", 0)
 	if err != nil {
 		b.Fatal(err)
 	}
-	workspace, err := workspaces.Create(b.Context(), org.ID, "Benchmark")
+	workspace, err := workspaces.Create(b.Context(), org.ID, "Benchmark", 0)
 	if err != nil {
 		b.Fatal(err)
 	}

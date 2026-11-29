@@ -1,4 +1,4 @@
-// Manages user memberships within workspaces.
+// Manages user memberships within workspaces, checking the per-workspace member limit.
 
 package identity
 
@@ -50,7 +50,10 @@ func (s *WorkspaceMembershipService) findByUserAndWorkspace(userID, wsID ksid.ID
 	return s.byUserWS.Get(userWSKey{UserID: userID, WSID: wsID})
 }
 
-// Create adds a user to a workspace.
+// Create adds a user to a workspace while it has fewer members than its
+// organization's MaxMembersPerWorkspace. The checks and the append are not
+// atomic: concurrent creates for one user and workspace can write duplicate
+// rows.
 func (s *WorkspaceMembershipService) Create(userID, wsID ksid.ID, role identityv1.WorkspaceRole) (*identityv1.WorkspaceMembership, error) {
 	if userID.IsZero() {
 		return nil, identityv1.ErrUserIDEmpty
@@ -64,8 +67,6 @@ func (s *WorkspaceMembershipService) Create(userID, wsID ksid.ID, role identityv
 	if s.findByUserAndWorkspace(userID, wsID) != nil {
 		return nil, errWSMembershipExists
 	}
-
-	// Check org workspace member quota
 	ws, err := s.wsService.Get(wsID)
 	if err != nil {
 		return nil, err
@@ -75,7 +76,7 @@ func (s *WorkspaceMembershipService) Create(userID, wsID ksid.ID, role identityv
 		return nil, err
 	}
 	if s.CountWSMemberships(wsID) >= org.Quotas.MaxMembersPerWorkspace {
-		return nil, errQuotaExceeded
+		return nil, &QuotaError{Resource: QuotaResourceMembersPerWorkspace, Limit: org.Quotas.MaxMembersPerWorkspace}
 	}
 
 	membership := &identityv1.WorkspaceMembership{

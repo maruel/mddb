@@ -96,13 +96,13 @@ func testFileStore(t *testing.T) (*FileStoreService, ksid.ID) {
 		t.Fatalf("failed to create OrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"))
+	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
 	if err != nil {
 		t.Fatalf("failed to create WorkspaceService: %v", err)
 	}
 
 	// Create a test organization with very high quotas (practically unlimited)
-	org, err := orgService.Create(t.Context(), "Test Organization", "test@test.com")
+	org, err := orgService.Create(t.Context(), "Test Organization", "test@test.com", 0)
 	if err != nil {
 		t.Fatalf("failed to create test organization: %v", err)
 	}
@@ -118,7 +118,7 @@ func testFileStore(t *testing.T) (*FileStoreService, ksid.ID) {
 	}
 
 	// Create a test workspace with very high quotas (practically unlimited)
-	ws, err := wsService.Create(t.Context(), org.ID, "Test Workspace")
+	ws, err := wsService.Create(t.Context(), org.ID, "Test Workspace", 0)
 	if err != nil {
 		t.Fatalf("failed to create test workspace: %v", err)
 	}
@@ -3497,13 +3497,13 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 
-		wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"))
+		wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
 		if err != nil {
 			b.Fatal(err)
 		}
 
 		// Create a test organization with very high quotas (practically unlimited)
-		org, err := orgService.Create(ctx, "Benchmark Organization", "bench@test.com")
+		org, err := orgService.Create(ctx, "Benchmark Organization", "bench@test.com", 0)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -3519,7 +3519,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 		}
 
 		// Create a test workspace with very high quotas (practically unlimited)
-		ws, err := wsService.Create(ctx, org.ID, "Benchmark Workspace")
+		ws, err := wsService.Create(ctx, org.ID, "Benchmark Workspace", 0)
 		if err != nil {
 			b.Fatal(err)
 		}

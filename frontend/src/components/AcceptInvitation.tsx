@@ -3,7 +3,7 @@
 import { createResource, createSignal, createMemo, createEffect, on, Match, Show, Switch } from "solid-js";
 import { useLocation, useNavigate, useParams, useSearchParams, A } from "@solidjs/router";
 import { createApiClient } from "@sdk/api.gen";
-import type { UserResponse } from "@sdk/types.gen";
+import { ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
 import { APIError } from "../useApi";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
@@ -12,6 +12,11 @@ import Auth from "./Auth";
 import styles from "./AcceptInvitation.module.css";
 
 const publicApi = createApiClient((url, init) => fetch(url, init));
+
+// Reports a claim refused because an organization or workspace is full.
+function capacityRefusal(err: unknown): boolean {
+  return err instanceof APIError && err.code === ErrorCodeQuotaExceeded;
+}
 
 export default function AcceptInvitation() {
   const { t, translateError } = useI18n();
@@ -23,12 +28,16 @@ export default function AcceptInvitation() {
   const navigate = useNavigate();
   const [joining, setJoining] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  // A capacity refusal recurs until an administrator frees capacity, so the
+  // action keeps its name instead of inviting an immediate retry.
+  const [refused, setRefused] = createSignal(false);
   const [progress, setProgress] = createSignal<"pending" | "organization" | "granted">("pending");
   const owner = createMemo(() => [identity(), user()?.id, user()?.session_id, params.kind, search.token].join("\0"));
   createEffect(
     on(owner, () => {
       setProgress("pending");
       setError(null);
+      setRefused(false);
       setJoining(false);
     }),
   );
@@ -96,6 +105,7 @@ export default function AcceptInvitation() {
     const current = () => isCurrent() && owner() === initialOwner;
     setJoining(true);
     setError(null);
+    setRefused(false);
     try {
       let account: UserResponse | null = null;
       if (progress() !== "granted") {
@@ -136,6 +146,7 @@ export default function AcceptInvitation() {
         checkFailed = true;
       }
       if (!current()) return;
+      setRefused(capacityRefusal(err));
       const details = err instanceof APIError ? err.details : undefined;
       const uncertain = details?.persistence_uncertain === true;
       const organizationPresent =
@@ -156,9 +167,13 @@ export default function AcceptInvitation() {
         );
       } else if (organizationPresent && kind === "ws") {
         setProgress("organization");
+        // A full workspace refuses until an administrator frees capacity, so
+        // report the limit rather than asking to retry now.
         setError(
-          t("invitations.organizationJoined") ||
-            "You joined the organization, but workspace access is not complete. Try again.",
+          capacityRefusal(err)
+            ? `${t("invitations.organizationJoinedOnly")} ${translateError(ErrorCodeQuotaExceeded)}`
+            : t("invitations.organizationJoined") ||
+                "You joined the organization, but workspace access is not complete. Try again.",
         );
       } else {
         setError(
@@ -247,7 +262,7 @@ export default function AcceptInvitation() {
                             ? t("common.loading")
                             : progress() === "granted"
                               ? t("invitations.openWorkspace")
-                              : error()
+                              : error() && !refused()
                                 ? t("invitations.retry")
                                 : t("invitations.accept")}
                         </button>

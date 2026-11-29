@@ -1,7 +1,7 @@
 // Exercises manually shared recipient-bound and bearer invitation links without email delivery.
 
 import { randomUUID } from "node:crypto";
-import { test, expect, registerUser, createClient, gotoWithSession } from "./helpers";
+import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 
 test("organization bearer links can be copied, claimed once, and revoked", async ({
   page,
@@ -232,5 +232,57 @@ test("workspace settings bind invite management to the selected workspace and wo
     await expect(async () => ownerApi.getWSInvitationInfo({ Token: token })).rejects.toThrow();
   } finally {
     await adminContext.close();
+  }
+});
+
+test("a claim refused by a full organization or workspace reports the limit and succeeds once it rises", async ({
+  page: ownerPage,
+  request,
+  browser,
+}) => {
+  const owner = await registerUser(request, "full-invite-owner");
+  await gotoWithSession(ownerPage, owner.token);
+  const workspaceId = await waitForWorkspace(ownerPage);
+  const ownerApi = createClient(request, owner.token);
+  const account = await ownerApi.getMe();
+  const org = ownerApi.org(account.organization_id!);
+  const { quotas } = await org.getOrganization();
+  const recipient = await registerUser(request, "full-invite-recipient");
+  const recipientApi = createClient(request, recipient.token);
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const join = page.getByRole("button", { name: "Join", exact: true });
+
+    // The owner fills the organization: nothing is granted.
+    await org.updateOrgPreferences({ quotas: { ...quotas, max_members_per_org: 1 } });
+    const orgInvite = await org.createOrgInvitation({ email: "", role: "org:member" });
+    await gotoWithSession(page, recipient.token, orgInvite.invite_url);
+    await join.click();
+    await expect(page.getByRole("alert")).toHaveText("A usage limit has been reached.");
+    expect((await recipientApi.getMe()).organizations ?? []).toEqual([]);
+    await org.updateOrgPreferences({ quotas: { ...quotas, max_members_per_org: 3, max_members_per_workspace: 1 } });
+    await join.click();
+    await expect(page).toHaveURL(/\/settings\/user$/);
+
+    // The organization admits a new claimant; the full workspace does not.
+    const newcomer = await registerUser(request, "full-invite-newcomer");
+    const newcomerApi = createClient(request, newcomer.token);
+    const wsInvite = await ownerApi.ws(workspaceId).createWSInvitation({ email: "", role: "ws:viewer" });
+    await gotoWithSession(page, newcomer.token, wsInvite.invite_url);
+    await join.click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "You joined the organization, but not the workspace. A usage limit has been reached.",
+    );
+    // The action keeps its name: retrying cannot succeed until the limit rises.
+    await expect(join).toBeEnabled();
+    expect((await newcomerApi.getMe()).workspaces ?? []).toEqual([]);
+    await org.updateOrgPreferences({ quotas: { ...quotas, max_members_per_org: 3, max_members_per_workspace: 2 } });
+    await join.click();
+    await expect(page).toHaveURL(new RegExp(`/w/@${workspaceId}`));
+    expect((await newcomerApi.getMe()).workspaces?.map((w) => w.workspace_id)).toEqual([workspaceId]);
+  } finally {
+    await context.close();
+    await org.updateOrgPreferences({ quotas });
   }
 });

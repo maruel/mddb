@@ -26,6 +26,7 @@ Outstanding issues identified during full-stack review.
 - **`nil, nil` return anti-pattern** — `git_remotes.go:33` returns nil response + nil error for "no remote configured". Callers must handle an unusual contract.
 - **Dead code** — `convert.go:39` has `orgMembershipToResponse()` marked `//nolint:unused // Reserved for future use`. Remove or implement.
 - **No filter depth DoS protection** — `views.go:309` limits nesting to 10 but doesn't cap the number of top-level filters.
+- **Cross-organization workspace role** — `UpdateWSMemberRole` accepts a user outside the workspace's organization; the membership grants no access but takes a member slot. Refuse it.
 
 ### Frontend
 
@@ -39,7 +40,7 @@ Outstanding issues identified during full-stack review.
 
 ### API
 
-- **`UserQuota` struct defined but never exposed** — Frontend can't show quota limits proactively; only discovers them on failure.
+- **Limits not shown before a refusal** — Clients learn a workspace's limits and usage only from a `QUOTA_EXCEEDED` refusal.
 - **Filters/sorts passed as JSON strings** — `ListRecordsRequest.Filters` and `.Sorts` are raw strings with no server-side syntax validation.
 - **No batch record operations** — No `BatchUpdate`/`BatchDelete` endpoints for multi-row operations.
 

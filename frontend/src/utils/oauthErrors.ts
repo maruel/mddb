@@ -7,6 +7,7 @@ import {
   ErrorCodeExpired,
   ErrorCodeInvalidProvider,
   ErrorCodeOAuthError,
+  ErrorCodeQuotaExceeded,
 } from "@sdk/types.gen";
 
 /** Query parameter that carries the ErrorCode of a failed OAuth sign-in or link. */
@@ -20,6 +21,7 @@ const explained: readonly string[] = [
   ErrorCodeExpired,
   ErrorCodeInvalidProvider,
   ErrorCodeOAuthError,
+  ErrorCodeQuotaExceeded,
 ];
 
 /** Returns the localized explanation of an OAuth failure code. */

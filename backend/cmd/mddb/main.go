@@ -229,7 +229,7 @@ Flags:
 		return fmt.Errorf("failed to initialize organization service: %w", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"))
+	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService)
 	if err != nil {
 		return fmt.Errorf("failed to initialize workspace service: %w", err)
 	}

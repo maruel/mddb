@@ -18,6 +18,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	"github.com/maruel/mddb/backend/internal/storage/git"
+	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
 // AuthHandler handles authentication requests.
@@ -87,18 +88,10 @@ func (h *AuthHandler) Register(ctx context.Context, req *dto.RegisterRequest) (*
 		return nil, dto.MissingField("email, password, or name")
 	}
 
-	// Check server-wide user quota
-	if limit := h.cfg.Snapshot().Quotas.MaxUsers; limit > 0 && h.svc.User.Count() >= limit {
-		return nil, dto.QuotaExceeded("users", limit)
-	}
-
-	// Check if user already exists
-	_, err := h.svc.User.GetByEmail(req.Email)
-	if err == nil {
+	user, err := h.svc.User.Create(req.Email, req.Password, req.Name, h.cfg.Snapshot().Quotas.MaxUsers)
+	if errors.Is(err, identity.ErrUserExists) {
 		return nil, dto.NewAPIError(http.StatusConflict, dto.ErrorCodeEmailInUse, "User already exists")
 	}
-
-	user, err := h.svc.User.Create(req.Email, req.Password, req.Name)
 	if err != nil {
 		return nil, dto.InternalWithError("Failed to create user", err)
 	}
@@ -167,18 +160,13 @@ func (h *AuthHandler) CreateOrganization(ctx context.Context, user *identityv1.U
 		}
 	}
 
-	// Check server-wide organization quota
-	if limit := h.cfg.Snapshot().Quotas.MaxOrganizations; limit > 0 && h.svc.Organization.Count() >= limit {
-		return nil, dto.QuotaExceeded("organizations", limit)
-	}
-
-	// Create the organization
-	org, err := h.svc.Organization.Create(ctx, req.Name, user.Email)
+	org, err := h.svc.Organization.Create(ctx, req.Name, user.Email, h.cfg.Snapshot().Quotas.MaxOrganizations)
 	if err != nil {
 		return nil, dto.InternalWithError("Failed to create organization", err)
 	}
 
-	// Create org membership (user becomes owner of new org)
+	// The owner membership checks the user's organization limit. A refusal
+	// deletes the organization, releasing its server slot.
 	if _, err := h.svc.OrgMembership.Create(user.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
 		if cleanupErr := h.svc.Organization.Delete(org.ID); cleanupErr != nil {
 			err = errors.Join(err, cleanupErr)

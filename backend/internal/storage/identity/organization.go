@@ -1,4 +1,4 @@
-// Manages organization entities and their settings.
+// Manages organization entities and their settings, checking the server organization limit.
 
 package identity
 
@@ -49,10 +49,14 @@ func NewOrganizationService(tablePath string) (*OrganizationService, error) {
 	}, nil
 }
 
-// Create creates a new organization.
-func (s *OrganizationService) Create(_ context.Context, name, billingEmail string) (*identityv1.Organization, error) {
+// Create creates an organization while the server has fewer than
+// maxOrganizations; 0 means unlimited.
+func (s *OrganizationService) Create(_ context.Context, name, billingEmail string, maxOrganizations int) (*identityv1.Organization, error) {
 	if name == "" {
 		return nil, errOrgNameRequired
+	}
+	if maxOrganizations > 0 && s.table.Len() >= maxOrganizations {
+		return nil, &QuotaError{Resource: QuotaResourceOrganizations, Limit: maxOrganizations}
 	}
 	org := &identityv1.Organization{
 		ID:           ksid.NewID(),

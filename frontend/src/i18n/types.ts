@@ -145,10 +145,12 @@ export interface Dictionary {
       EXPIRED: string;
       INVALID_PROVIDER: string;
       OAUTH_ERROR: string;
+      QUOTA_EXCEEDED: string;
     };
   };
 
   invitations: {
+    organizationJoinedOnly: string;
     openWorkspace: string;
     organizationJoined: string;
     persistenceUncertain: string;

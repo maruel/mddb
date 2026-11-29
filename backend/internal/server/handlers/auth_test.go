@@ -63,7 +63,7 @@ func TestAuthHandler(t *testing.T) {
 			t.Fatalf("NewOrganizationService failed: %v", err)
 		}
 
-		wsService, err := identity.NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"))
+		wsService, err := identity.NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService)
 		if err != nil {
 			t.Fatalf("NewWorkspaceService failed: %v", err)
 		}

@@ -36,7 +36,7 @@ type UserSettings struct {
 
 // UserQuota defines limits for a user.
 type UserQuota struct {
-	MaxOrganizations int `json:"max_organizations" jsonschema:"description=Maximum number of organizations the user can create"`
+	MaxOrganizations int `json:"max_organizations" jsonschema:"description=Maximum number of organizations the user belongs to"`
 }
 
 // OAuthProvider represents a supported OAuth2 provider.

@@ -144,10 +144,12 @@ export const dict: Dictionary = {
       EXPIRED: "Sign-in timed out or started in another browser. Try again.",
       INVALID_PROVIDER: "This sign-in method is not available.",
       OAUTH_ERROR: "The provider could not complete sign-in. Try again.",
+      QUOTA_EXCEEDED: "This server has reached its account limit. Ask its administrator to raise it.",
     },
   },
 
   invitations: {
+    organizationJoinedOnly: "You joined the organization, but not the workspace.",
     openWorkspace: "Open workspace",
     organizationJoined: "You joined the organization, but workspace access is not complete. Try again.",
     persistenceUncertain: "Some access changes are visible, but saving could not be confirmed. Try again.",

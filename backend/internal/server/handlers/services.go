@@ -349,6 +349,26 @@ func (svc *Services) EffectiveWorkspaceRole(user *identityv1.User, wsID ksid.ID)
 	return wsMem.Role, nil
 }
 
+// createWorkspace admits a workspace in orgID against the server and
+// organization limits, initializes its storage, then makes user its admin. A
+// later failure deletes the row and storage, which releases the slot.
+func (s *Services) createWorkspace(ctx context.Context, cfg *Config, orgID ksid.ID, user *identityv1.User, name string) (*identityv1.Workspace, error) {
+	ws, err := s.Workspace.Create(ctx, orgID, name, cfg.Snapshot().Quotas.MaxWorkspaces)
+	if err != nil {
+		return nil, dto.InternalWithError("Failed to create workspace", err)
+	}
+	if err := s.FileStore.InitWorkspace(ctx, ws.ID); err != nil {
+		err = errors.Join(err, s.rollbackUnpublishedWorkspace(ws.ID))
+		return nil, dto.InternalWithError("Failed to initialize workspace storage", err)
+	}
+	// Publish membership only after the workspace can be opened by the user.
+	if _, err := s.WSMembership.Create(user.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
+		err = errors.Join(err, s.rollbackUnpublishedWorkspace(ws.ID))
+		return nil, dto.InternalWithError("Failed to create workspace membership", err)
+	}
+	return ws, nil
+}
+
 func (s *Services) rollbackUnpublishedWorkspace(wsID ksid.ID) error {
 	return errors.Join(s.Workspace.Delete(wsID), s.FileStore.DiscardWorkspace(wsID))
 }

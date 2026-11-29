@@ -10,13 +10,20 @@ import (
 
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
+	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
-// ContentError maps storage-owned quota admission failures to the API contract,
-// including errors wrapped by mutation handlers. Other errors retain their meaning.
-func ContentError(err error) error {
+// StorageError maps storage-owned admission failures to the API contract,
+// including errors wrapped by handlers: workspace content and identity count
+// quotas become 429 QUOTA_EXCEEDED, distinct from the 409 of a stale revision.
+// Neither publishes the refused content or advances a revision. Other errors
+// retain their meaning.
+func StorageError(err error) error {
 	if quota, ok := errors.AsType[*content.QuotaError](err); ok {
 		return dto.QuotaExceededInt64(quota.Resource, quota.Limit)
+	}
+	if quota, ok := errors.AsType[*identity.QuotaError](err); ok {
+		return dto.QuotaExceeded(string(quota.Resource), quota.Limit)
 	}
 	return err
 }
@@ -24,7 +31,7 @@ func ContentError(err error) error {
 // writeErrorResponse writes an APIError as a JSON response.
 // Use this in raw http.HandlerFunc handlers that don't use server.Wrap.
 func writeErrorResponse(w http.ResponseWriter, err error) {
-	err = ContentError(err)
+	err = StorageError(err)
 	statusCode := http.StatusInternalServerError
 	errorCode := dto.ErrorCodeInternal
 	message := "internal error"

@@ -130,7 +130,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 
 		t.Run("push no match", func(t *testing.T) {
 			tmpDir := t.TempDir()
-			h := setupWebhookHandler(t, tmpDir, "")
+			h, _ := setupWebhookHandler(t, tmpDir, "")
 
 			body := `{"repository":{"full_name":"other/repo"}}`
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(body))
@@ -150,7 +150,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 		t.Run("push with signature", func(t *testing.T) {
 			tmpDir := t.TempDir()
 			secret := "webhook-secret"
-			h := setupWebhookHandler(t, tmpDir, secret)
+			h, _ := setupWebhookHandler(t, tmpDir, secret)
 
 			body := []byte(`{"repository":{"full_name":"other/repo"}}`)
 			mac := hmac.New(sha256.New, []byte(secret))
@@ -170,8 +170,8 @@ func TestGitHubWebhookHandler(t *testing.T) {
 		})
 
 		t.Run("shutting down", func(t *testing.T) {
-			h := setupWebhookHandler(t, t.TempDir(), "")
-			ws, err := h.WsSvc.Create(t.Context(), ksid.NewID(), "workspace")
+			h, orgID := setupWebhookHandler(t, t.TempDir(), "")
+			ws, err := h.WsSvc.Create(t.Context(), orgID, "workspace", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -196,9 +196,18 @@ func TestGitHubWebhookHandler(t *testing.T) {
 	})
 }
 
-// setupWebhookHandler creates a GitHubWebhookHandler with a real WorkspaceService for testing.
-func setupWebhookHandler(t *testing.T, tmpDir, secret string) *GitHubWebhookHandler {
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"))
+// setupWebhookHandler creates a GitHubWebhookHandler with a real
+// WorkspaceService for testing, and an organization for its workspaces.
+func setupWebhookHandler(t *testing.T, tmpDir, secret string) (*GitHubWebhookHandler, ksid.ID) {
+	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, err := orgSvc.Create(t.Context(), "Org", "owner@example.com", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,5 +215,5 @@ func setupWebhookHandler(t *testing.T, tmpDir, secret string) *GitHubWebhookHand
 		WebhookSecret: secret,
 		WsSvc:         wsSvc,
 		Services:      &Services{},
-	}
+	}, org.ID
 }

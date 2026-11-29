@@ -1,4 +1,4 @@
-// Manages user accounts, authentication, and profiles.
+// Manages user accounts, authentication, and profiles, checking the server user limit.
 
 // Package identity provides services for user authentication and organization management.
 //
@@ -83,30 +83,31 @@ func (s *UserService) cost() int {
 	return bcrypt.DefaultCost
 }
 
-// Create creates a new user.
-// The first user created becomes a global admin.
-func (s *UserService) Create(email, password, name string) (*identityv1.User, error) {
+// Create creates a user while the server has fewer than maxUsers; 0 means
+// unlimited. The first user becomes a global admin. The checks and the append
+// are not atomic: concurrent sign-ups can create two users with the same
+// email, and on an empty server both can become global admins.
+func (s *UserService) Create(email, password, name string, maxUsers int) (*identityv1.User, error) {
 	if email == "" || password == "" {
 		return nil, errEmailPwdRequired
 	}
-	// Check if user already exists (direct index check, no copy)
+	if maxUsers > 0 && s.table.Len() >= maxUsers {
+		return nil, &QuotaError{Resource: QuotaResourceUsers, Limit: maxUsers}
+	}
 	if s.byEmail.Get(email) != nil {
-		return nil, errUserExists
+		return nil, ErrUserExists
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.cost())
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
 	}
-	// First user becomes global admin
-	isFirstUser := s.table.Len() == 0
-	id := ksid.NewID()
 	now := storagev1.Now()
 	stored := &identityv1.StoredUser{
 		User: identityv1.User{
-			ID:            id,
+			ID:            ksid.NewID(),
 			Email:         email,
 			Name:          name,
-			IsGlobalAdmin: isFirstUser,
+			IsGlobalAdmin: s.table.Len() == 0,
 			Quotas: identityv1.UserQuota{
 				MaxOrganizations: 3,
 			},
@@ -262,11 +263,13 @@ func (s *UserService) SetPassword(id ksid.ID, currentPassword, newPassword strin
 	return err
 }
 
+// ErrUserExists reports that another user holds the email.
+var ErrUserExists = errors.New("user already exists")
+
 //
 
 var (
 	errEmailPwdRequired = errors.New("email and password are required")
-	errUserExists       = errors.New("user already exists")
 	errInvalidCreds     = errors.New("invalid credentials")
 	errPasswordRequired = errors.New("new password is required")
 )

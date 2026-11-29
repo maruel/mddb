@@ -130,7 +130,7 @@ func TestUserService(t *testing.T) {
 	t.Run("Create", func(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			var createErr error
-			user, createErr = service.Create("test@example.com", "password123", "Test User")
+			user, createErr = service.Create("test@example.com", "password123", "Test User", 0)
 			if createErr != nil {
 				t.Fatalf("Failed to create user: %v", createErr)
 			}
@@ -143,21 +143,21 @@ func TestUserService(t *testing.T) {
 		})
 
 		t.Run("empty email", func(t *testing.T) {
-			_, createErr := service.Create("", "password123", "Test")
+			_, createErr := service.Create("", "password123", "Test", 0)
 			if createErr == nil {
 				t.Error("Expected error for empty email")
 			}
 		})
 
 		t.Run("empty password", func(t *testing.T) {
-			_, createErr := service.Create("test2@example.com", "", "Test")
+			_, createErr := service.Create("test2@example.com", "", "Test", 0)
 			if createErr == nil {
 				t.Error("Expected error for empty password")
 			}
 		})
 
 		t.Run("duplicate", func(t *testing.T) {
-			_, createErr := service.Create("test@example.com", "password456", "Another User")
+			_, createErr := service.Create("test@example.com", "password456", "Another User", 0)
 			if createErr == nil {
 				t.Error("Expected error when creating duplicate user")
 			}
@@ -270,7 +270,7 @@ func TestUserService(t *testing.T) {
 
 	t.Run("Iter", func(t *testing.T) {
 		// Create another user first
-		user2, _ = service.Create("user2@example.com", "password", "User 2")
+		user2, _ = service.Create("user2@example.com", "password", "User 2", 0)
 
 		t.Run("all users", func(t *testing.T) {
 			count := 0
@@ -315,7 +315,7 @@ func TestUserService(t *testing.T) {
 			t.Fatal(oauthErr)
 		}
 
-		oauthUser, oauthErr := oauthService.Create("oauth@example.com", "password123", "OAuth User")
+		oauthUser, oauthErr := oauthService.Create("oauth@example.com", "password123", "OAuth User", 0)
 		if oauthErr != nil {
 			t.Fatal(oauthErr)
 		}
@@ -389,7 +389,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			user, err := service.Create("multi@example.com", "password", "Multi OAuth User")
+			user, err := service.Create("multi@example.com", "password", "Multi OAuth User", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -431,7 +431,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			user, err := service.Create("remove@example.com", "password", "Remove OAuth User")
+			user, err := service.Create("remove@example.com", "password", "Remove OAuth User", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +474,7 @@ func TestUserService(t *testing.T) {
 			t.Fatal(svcErr)
 		}
 
-		persistUser, createErr := service1.Create("persist@example.com", "password123", "Persist User")
+		persistUser, createErr := service1.Create("persist@example.com", "password123", "Persist User", 0)
 		if createErr != nil {
 			t.Fatal(createErr)
 		}
@@ -521,7 +521,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			firstUser, err := service.Create("first@example.com", "password123", "First User")
+			firstUser, err := service.Create("first@example.com", "password123", "First User", 0)
 			if err != nil {
 				t.Fatalf("Failed to create first user: %v", err)
 			}
@@ -530,7 +530,7 @@ func TestUserService(t *testing.T) {
 				t.Error("First user should be a global admin")
 			}
 
-			secondUser, err := service.Create("second@example.com", "password123", "Second User")
+			secondUser, err := service.Create("second@example.com", "password123", "Second User", 0)
 			if err != nil {
 				t.Fatalf("Failed to create second user: %v", err)
 			}
@@ -539,7 +539,7 @@ func TestUserService(t *testing.T) {
 				t.Error("Second user should NOT be a global admin")
 			}
 
-			thirdUser, err := service.Create("third@example.com", "password123", "Third User")
+			thirdUser, err := service.Create("third@example.com", "password123", "Third User", 0)
 			if err != nil {
 				t.Fatalf("Failed to create third user: %v", err)
 			}
@@ -557,7 +557,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			firstUser, err := service1.Create("first@example.com", "password123", "First User")
+			firstUser, err := service1.Create("first@example.com", "password123", "First User", 0)
 			if err != nil {
 				t.Fatalf("Failed to create first user: %v", err)
 			}
@@ -580,7 +580,7 @@ func TestUserService(t *testing.T) {
 				t.Error("First user should still be global admin after reload")
 			}
 
-			secondUser, err := service2.Create("second@example.com", "password123", "Second User")
+			secondUser, err := service2.Create("second@example.com", "password123", "Second User", 0)
 			if err != nil {
 				t.Fatalf("Failed to create second user: %v", err)
 			}
@@ -644,6 +644,35 @@ func TestUserService(t *testing.T) {
 			_, err = NewUserService(jsonlPath)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with zero ID")
+			}
+		})
+	})
+	t.Run("Create/limit", func(t *testing.T) {
+		usersFull := QuotaError{Resource: QuotaResourceUsers, Limit: 3}
+		t.Run("restart recounts and limits apply at each admission", func(t *testing.T) {
+			dir := t.TempDir()
+			it := openIdentityTables(t, dir)
+			for _, email := range []string{"a@example.com", "b@example.com", "c@example.com"} {
+				if _, err := it.users.Create(email, "password", "User", 3); err != nil {
+					t.Fatal(err)
+				}
+			}
+			it = openIdentityTables(t, dir)
+			if _, err := it.users.Create("d@example.com", "password", "User", 3); !isQuota(err, usersFull) {
+				t.Fatalf("after restart: %v, want %v", err, &usersFull)
+			}
+			if _, err := it.users.Create("d@example.com", "password", "User", 4); err != nil {
+				t.Fatalf("raised limit: %v", err)
+			}
+			lowered := QuotaError{Resource: QuotaResourceUsers, Limit: 2}
+			if _, err := it.users.Create("e@example.com", "password", "User", 2); !isQuota(err, lowered) {
+				t.Fatalf("lowered limit: %v, want %v", err, &lowered)
+			}
+			if it.users.Count() != 4 {
+				t.Fatalf("lowering the limit changed existing users: %d", it.users.Count())
+			}
+			if _, err := it.users.Create("e@example.com", "password", "User", 0); err != nil {
+				t.Fatalf("unlimited: %v", err)
 			}
 		})
 	})

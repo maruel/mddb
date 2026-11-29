@@ -312,11 +312,11 @@ func TestOrganizationMembershipService(t *testing.T) {
 	}
 
 	// Create test user and org
-	user, err := userService.Create("test@example.com", "password", "Test User")
+	user, err := userService.Create("test@example.com", "password", "Test User", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	org, err := orgService.Create(t.Context(), "Test Org", "test@example.com")
+	org, err := orgService.Create(t.Context(), "Test Org", "test@example.com", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,6 +451,38 @@ func TestOrganizationMembershipService(t *testing.T) {
 			}
 		})
 	})
+	t.Run("Create/limit", func(t *testing.T) {
+		t.Run("removal releases, restart recounts, limit changes apply", func(t *testing.T) {
+			dir := t.TempDir()
+			it := openIdentityTables(t, dir)
+			org := it.org(t, func(q *identityv1.OrganizationQuotas) { q.MaxMembersPerOrg = 1 })
+			a, b := it.user(t, "a@example.com"), it.user(t, "b@example.com")
+			m, err := it.orgMembers.Create(a.ID, org.ID, identityv1.OrgRoleOwner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			full := QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: 1}
+			if _, err := it.orgMembers.Create(b.ID, org.ID, identityv1.OrgRoleMember); !isQuota(err, full) {
+				t.Fatalf("full organization: %v", err)
+			}
+			if err := it.orgMembers.Delete(m.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := it.orgMembers.Create(b.ID, org.ID, identityv1.OrgRoleMember); err != nil {
+				t.Fatalf("after removal: %v", err)
+			}
+			it = openIdentityTables(t, dir)
+			if _, err := it.orgMembers.Create(a.ID, org.ID, identityv1.OrgRoleOwner); !isQuota(err, full) {
+				t.Fatalf("after restart: %v", err)
+			}
+			if _, err := it.orgs.Modify(org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxMembersPerOrg = 2; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := it.orgMembers.Create(a.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
+				t.Fatalf("raised limit: %v", err)
+			}
+		})
+	})
 }
 
 func TestWorkspaceMembershipService(t *testing.T) {
@@ -465,7 +497,7 @@ func TestWorkspaceMembershipService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsService, err := NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"))
+	wsService, err := NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,29 +507,29 @@ func TestWorkspaceMembershipService(t *testing.T) {
 	}
 
 	// Create test users and orgs
-	user, err := userService.Create("test@example.com", "password", "Test User")
+	user, err := userService.Create("test@example.com", "password", "Test User", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	org1, err := orgService.Create(t.Context(), "Org 1", "org1@example.com")
+	org1, err := orgService.Create(t.Context(), "Org 1", "org1@example.com", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	org2, err := orgService.Create(t.Context(), "Org 2", "org2@example.com")
+	org2, err := orgService.Create(t.Context(), "Org 2", "org2@example.com", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Create workspaces in each org
-	ws1, err := wsService.Create(t.Context(), org1.ID, "Workspace 1")
+	ws1, err := wsService.Create(t.Context(), org1.ID, "Workspace 1", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws2, err := wsService.Create(t.Context(), org1.ID, "Workspace 2")
+	ws2, err := wsService.Create(t.Context(), org1.ID, "Workspace 2", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws3, err := wsService.Create(t.Context(), org2.ID, "Workspace 3")
+	ws3, err := wsService.Create(t.Context(), org2.ID, "Workspace 3", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,5 +584,41 @@ func TestWorkspaceMembershipService(t *testing.T) {
 		if count != 1 {
 			t.Errorf("Expected 1 membership remaining, got %d", count)
 		}
+	})
+	t.Run("Create/limit", func(t *testing.T) {
+		t.Run("removal releases, restart recounts, limit changes apply", func(t *testing.T) {
+			dir := t.TempDir()
+			it := openIdentityTables(t, dir)
+			org := it.org(t, func(q *identityv1.OrganizationQuotas) { q.MaxMembersPerWorkspace = 1 })
+			ws, err := it.workspaces.Create(t.Context(), org.ID, "Workspace", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, b := it.user(t, "a@example.com"), it.user(t, "b@example.com")
+			m, err := it.wsMembers.Create(a.ID, ws.ID, identityv1.WSRoleAdmin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			full := QuotaError{Resource: QuotaResourceMembersPerWorkspace, Limit: 1}
+			if _, err := it.wsMembers.Create(b.ID, ws.ID, identityv1.WSRoleViewer); !isQuota(err, full) {
+				t.Fatalf("full workspace: %v", err)
+			}
+			if err := it.wsMembers.Delete(m.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := it.wsMembers.Create(b.ID, ws.ID, identityv1.WSRoleViewer); err != nil {
+				t.Fatalf("after removal: %v", err)
+			}
+			it = openIdentityTables(t, dir)
+			if _, err := it.wsMembers.Create(a.ID, ws.ID, identityv1.WSRoleAdmin); !isQuota(err, full) {
+				t.Fatalf("after restart: %v", err)
+			}
+			if _, err := it.orgs.Modify(org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxMembersPerWorkspace = 2; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := it.wsMembers.Create(a.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
+				t.Fatalf("raised limit: %v", err)
+			}
+		})
 	})
 }

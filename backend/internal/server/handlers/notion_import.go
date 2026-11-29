@@ -4,7 +4,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -53,9 +52,9 @@ func NewNotionImportHandler(svc *Services, cfg *Config) *NotionImportHandler {
 
 // StartImport creates a new workspace and starts an async Notion import.
 func (h *NotionImportHandler) StartImport(ctx context.Context, orgID ksid.ID, user *identityv1.User, req *dto.NotionImportRequest) (*dto.NotionImportResponse, error) {
-	// Check server-wide workspace quota
-	if limit := h.Cfg.Snapshot().Quotas.MaxWorkspaces; limit > 0 && h.Svc.Workspace.Count() >= limit {
-		return nil, dto.QuotaExceeded("workspaces", limit)
+	// Refuse before contacting Notion; createWorkspace admits atomically.
+	if err := h.Svc.Workspace.Admit(orgID, h.Cfg.Snapshot().Quotas.MaxWorkspaces); err != nil {
+		return nil, err
 	}
 
 	// Validate token and get workspace name from Notion
@@ -92,20 +91,9 @@ func (h *NotionImportHandler) StartImport(ctx context.Context, orgID ksid.ID, us
 		close(jobs)
 	}()
 
-	// Create workspace
-	ws, err := h.Svc.Workspace.Create(ctx, orgID, workspaceName)
+	ws, err := h.Svc.createWorkspace(ctx, h.Cfg, orgID, user, workspaceName)
 	if err != nil {
-		return nil, dto.InternalWithError("Failed to create workspace", err)
-	}
-
-	// Initialize storage before publishing membership.
-	if err := h.Svc.FileStore.InitWorkspace(ctx, ws.ID); err != nil {
-		err = errors.Join(err, h.Svc.rollbackUnpublishedWorkspace(ws.ID))
-		return nil, dto.InternalWithError("Failed to initialize workspace storage", err)
-	}
-	if _, err := h.Svc.WSMembership.Create(user.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
-		err = errors.Join(err, h.Svc.rollbackUnpublishedWorkspace(ws.ID))
-		return nil, dto.InternalWithError("Failed to create workspace membership", err)
+		return nil, err
 	}
 
 	// Create import state.

@@ -274,6 +274,29 @@ func TestSessionService(t *testing.T) {
 			t.Fatalf("active sessions = %d, want 1", n)
 		}
 	})
+	t.Run("Create/restart recounts active sessions", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "sessions.jsonl")
+		s, err := NewSessionService(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		userID := ksid.NewID()
+		expires := storagev1.ToTime(time.Now().Add(time.Hour))
+		for range 2 {
+			if _, err := s.Create(userID, "hash", "Browser", "", "", expires, 2); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if s, err = NewSessionService(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Create(userID, "hash", "Browser", "", "", expires, 2); err != nil {
+			t.Fatal(err)
+		}
+		if n := s.CountActive(); n != 2 {
+			t.Fatalf("active sessions after restart = %d, want 2", n)
+		}
+	})
 	t.Run("Create/revokes least recently used", func(t *testing.T) {
 		// ksid needs real time: the synctest epoch precedes it.
 		userID, other := ksid.NewID(), ksid.NewID()

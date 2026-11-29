@@ -32,13 +32,13 @@ func testServices(t *testing.T) (*Services, ksid.ID) {
 		t.Fatalf("failed to create OrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"))
+	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
 	if err != nil {
 		t.Fatalf("failed to create WorkspaceService: %v", err)
 	}
 
 	// Create test org and workspace with high quotas
-	org, err := orgService.Create(t.Context(), "Test Organization", "test@test.com")
+	org, err := orgService.Create(t.Context(), "Test Organization", "test@test.com", 0)
 	if err != nil {
 		t.Fatalf("failed to create test organization: %v", err)
 	}
@@ -48,7 +48,7 @@ func testServices(t *testing.T) (*Services, ksid.ID) {
 		return nil
 	})
 
-	ws, err := wsService.Create(t.Context(), org.ID, "Test Workspace")
+	ws, err := wsService.Create(t.Context(), org.ID, "Test Workspace", 0)
 	if err != nil {
 		t.Fatalf("failed to create test workspace: %v", err)
 	}

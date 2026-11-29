@@ -4,16 +4,15 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
+	"github.com/maruel/mddb/backend/internal/storage"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
-	"github.com/maruel/mddb/backend/internal/storage"
 )
 
 // OrganizationHandler handles organization management requests.
@@ -98,36 +97,9 @@ func (h *OrganizationHandler) CreateWorkspace(ctx context.Context, orgID ksid.ID
 		}
 	}
 
-	// Check server-wide workspace quota
-	if limit := h.Cfg.Snapshot().Quotas.MaxWorkspaces; limit > 0 && h.Svc.Workspace.Count() >= limit {
-		return nil, dto.QuotaExceeded("workspaces", limit)
-	}
-
-	// Check org-level workspace quota
-	org, err := h.Svc.Organization.Get(orgID)
+	ws, err := h.Svc.createWorkspace(ctx, h.Cfg, orgID, user, req.Name)
 	if err != nil {
-		return nil, dto.InternalWithError("Failed to get organization", err)
-	}
-	if org.Quotas.MaxWorkspacesPerOrg > 0 && h.Svc.Workspace.CountByOrg(orgID) >= org.Quotas.MaxWorkspacesPerOrg {
-		return nil, dto.QuotaExceeded("workspaces per org", org.Quotas.MaxWorkspacesPerOrg)
-	}
-
-	// Create workspace
-	ws, err := h.Svc.Workspace.Create(ctx, orgID, req.Name)
-	if err != nil {
-		return nil, dto.InternalWithError("Failed to create workspace", err)
-	}
-
-	// Initialize workspace storage
-	if err := h.Svc.FileStore.InitWorkspace(ctx, ws.ID); err != nil {
-		err = errors.Join(err, h.Svc.rollbackUnpublishedWorkspace(ws.ID))
-		return nil, dto.InternalWithError("Failed to initialize workspace storage", err)
-	}
-
-	// Publish membership only after the workspace can be opened by the user.
-	if _, err := h.Svc.WSMembership.Create(user.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
-		err = errors.Join(err, h.Svc.rollbackUnpublishedWorkspace(ws.ID))
-		return nil, dto.InternalWithError("Failed to create workspace membership", err)
+		return nil, err
 	}
 
 	// The workspace and membership are saved. Finish their history registration
@@ -138,9 +110,12 @@ func (h *OrganizationHandler) CreateWorkspace(ctx context.Context, orgID ksid.ID
 		slog.ErrorContext(ctx, "Failed to add workspace submodule", "wsID", ws.ID, "err", err)
 	}
 
+	org, err := h.Svc.Organization.Get(orgID)
+	if err != nil {
+		return nil, dto.InternalWithError("Failed to get organization", err)
+	}
 	memberCount := h.Svc.WSMembership.CountWSMemberships(ws.ID)
-	parentLimits := h.workspaceParentLimits(org)
-	return workspaceToResponse(ws, memberCount, parentLimits), nil
+	return workspaceToResponse(ws, memberCount, h.workspaceParentLimits(org)), nil
 }
 
 // GetWorkspace retrieves workspace details.
@@ -154,8 +129,7 @@ func (h *OrganizationHandler) GetWorkspace(_ context.Context, wsID ksid.ID, _ *i
 		return nil, dto.InternalWithError("Failed to get organization", err)
 	}
 	memberCount := h.Svc.WSMembership.CountWSMemberships(wsID)
-	parentLimits := h.workspaceParentLimits(org)
-	return workspaceToResponse(ws, memberCount, parentLimits), nil
+	return workspaceToResponse(ws, memberCount, h.workspaceParentLimits(org)), nil
 }
 
 // UpdateWorkspace updates workspace details (name, quotas, and/or settings).
@@ -187,8 +161,7 @@ func (h *OrganizationHandler) UpdateWorkspace(_ context.Context, wsID ksid.ID, _
 	}
 
 	memberCount := h.Svc.WSMembership.CountWSMemberships(wsID)
-	parentLimits := h.workspaceParentLimits(org)
-	return workspaceToResponse(ws, memberCount, parentLimits), nil
+	return workspaceToResponse(ws, memberCount, h.workspaceParentLimits(org)), nil
 }
 
 // workspaceParentLimits computes the effective resource quota upper bounds

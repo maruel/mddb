@@ -38,7 +38,7 @@ func setupTestServices(t *testing.T) (*Services, ksid.ID) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"))
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgSvc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +58,12 @@ func setupTestServices(t *testing.T) (*Services, ksid.ID) {
 
 	ctx := t.Context()
 
-	org, err := orgSvc.Create(ctx, "Test Org", "billing@example.com")
+	org, err := orgSvc.Create(ctx, "Test Org", "billing@example.com", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ws, err := wsSvc.Create(ctx, org.ID, "Test Workspace")
+	ws, err := wsSvc.Create(ctx, org.ID, "Test Workspace", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

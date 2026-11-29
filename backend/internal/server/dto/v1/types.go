@@ -172,11 +172,6 @@ type OrganizationQuotas struct {
 	MaxTotalStorageBytes   int64 `json:"max_total_storage_bytes" jsonschema:"description=Total storage across all workspaces in bytes"`
 }
 
-// UserQuota defines limits for a user.
-type UserQuota struct {
-	MaxOrganizations int `json:"max_organizations" jsonschema:"description=Maximum number of organizations the user can create"`
-}
-
 // OrganizationSettings represents organization-wide settings.
 type OrganizationSettings struct {
 	DefaultWorkspaceQuotas ResourceQuotas `json:"default_workspace_quotas" jsonschema:"description=Default quotas for new workspaces"`

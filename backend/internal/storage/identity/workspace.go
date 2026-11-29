@@ -1,4 +1,4 @@
-// Manages workspace entities, quotas, and settings.
+// Manages workspace entities, quotas, and settings, checking server and organization workspace limits.
 
 package identity
 
@@ -30,30 +30,38 @@ func DefaultWorkspaceQuotas() storagev1.ResourceQuotas {
 
 // WorkspaceService handles workspace management.
 type WorkspaceService struct {
+	orgs  *OrganizationService
 	table *jsonldb.Table[*identityv1.Workspace]
 	byOrg *jsonldb.Index[ksid.ID, *identityv1.Workspace]
 }
 
-// NewWorkspaceService creates a new workspace service.
-func NewWorkspaceService(tablePath string) (*WorkspaceService, error) {
+// NewWorkspaceService creates a new workspace service. orgs provides each
+// organization's workspace limit.
+func NewWorkspaceService(tablePath string, orgs *OrganizationService) (*WorkspaceService, error) {
 	table, err := jsonldb.NewTable[*identityv1.Workspace](tablePath)
 	if err != nil {
 		return nil, err
 	}
 	byOrg := jsonldb.NewIndex(table, func(w *identityv1.Workspace) ksid.ID { return w.OrganizationID })
 	return &WorkspaceService{
+		orgs:  orgs,
 		table: table,
 		byOrg: byOrg,
 	}, nil
 }
 
-// Create creates a new workspace in an organization.
-func (s *WorkspaceService) Create(_ context.Context, orgID ksid.ID, name string) (*identityv1.Workspace, error) {
+// Create creates a workspace in organization orgID while the server has fewer
+// than maxWorkspaces, where 0 means unlimited, and the organization has fewer
+// than its MaxWorkspacesPerOrg.
+func (s *WorkspaceService) Create(_ context.Context, orgID ksid.ID, name string, maxWorkspaces int) (*identityv1.Workspace, error) {
 	if orgID.IsZero() {
 		return nil, identityv1.ErrOrgIDEmpty
 	}
 	if name == "" {
 		return nil, errWorkspaceNameRequired
+	}
+	if err := s.Admit(orgID, maxWorkspaces); err != nil {
+		return nil, err
 	}
 
 	ws := &identityv1.Workspace{
@@ -67,6 +75,22 @@ func (s *WorkspaceService) Create(_ context.Context, orgID ksid.ID, name string)
 		return nil, err
 	}
 	return ws, nil
+}
+
+// Admit reports whether Create would admit a workspace in orgID now, so that
+// a caller can refuse before costly preparation.
+func (s *WorkspaceService) Admit(orgID ksid.ID, maxWorkspaces int) error {
+	if maxWorkspaces > 0 && s.table.Len() >= maxWorkspaces {
+		return &QuotaError{Resource: QuotaResourceWorkspaces, Limit: maxWorkspaces}
+	}
+	org, err := s.orgs.Get(orgID)
+	if err != nil {
+		return err
+	}
+	if s.CountByOrg(orgID) >= org.Quotas.MaxWorkspacesPerOrg {
+		return &QuotaError{Resource: QuotaResourceWorkspacesPerOrg, Limit: org.Quotas.MaxWorkspacesPerOrg}
+	}
+	return nil
 }
 
 // Get retrieves a workspace by ID.

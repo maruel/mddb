@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -173,11 +174,11 @@ func newOAuthTestEnv(t *testing.T, baseURL string) *oauthTestEnv {
 	for _, p := range providers {
 		h.AddProvider(p, "client", "secret", baseURL+"/api/v1/auth/oauth/"+string(p)+"/callback")
 	}
-	caller, err := users.Create("caller@example.com", "password123", "Caller")
+	caller, err := users.Create("caller@example.com", "password123", "Caller", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	victim, err := users.Create("victim@example.com", "password123", "Victim")
+	victim, err := users.Create("victim@example.com", "password123", "Victim", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -918,6 +919,17 @@ func TestOAuthHandler(t *testing.T) {
 							tc.edit(e.fake)
 						}
 						e.wantRefused(t, e.login(t, tc.p), dto.ErrorCodeEmailNotVerified)
+					})
+				}
+			})
+			t.Run("user limit refuses a new account", func(t *testing.T) {
+				for _, p := range providers {
+					t.Run(string(p), func(t *testing.T) {
+						e := newOAuthTestEnv(t, "http://localhost:8080")
+						if err := e.h.cfg.Update(t.TempDir(), func(c *storagev1.ServerConfig) error { c.Quotas.MaxUsers = 2; return nil }, nil); err != nil {
+							t.Fatal(err)
+						}
+						e.wantRefused(t, e.login(t, p), dto.ErrorCodeQuotaExceeded)
 					})
 				}
 			})

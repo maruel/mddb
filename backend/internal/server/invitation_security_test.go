@@ -29,14 +29,14 @@ func TestInvitationEmailOwnership(t *testing.T) {
 			}
 			owner := register("owner@example.com")
 			recipient := register("recipient@example.com")
-			org, err := e.orgService.Create(t.Context(), "Organization", "owner@example.com")
+			org, err := e.orgService.Create(t.Context(), "Organization", "owner@example.com", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := e.orgMemService.Create(owner.User.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
 				t.Fatal(err)
 			}
-			ws, err := e.wsService.Create(t.Context(), org.ID, "Workspace")
+			ws, err := e.wsService.Create(t.Context(), org.ID, "Workspace", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,14 +146,14 @@ func TestBearerInvitationLinks(t *testing.T) {
 			owner := register("owner@example.com")
 			recipient := register("recipient@example.com")
 			other := register("other@example.com")
-			org, err := e.orgService.Create(t.Context(), "Shared organization", "owner@example.com")
+			org, err := e.orgService.Create(t.Context(), "Shared organization", "owner@example.com", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := e.orgMemService.Create(owner.User.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
 				t.Fatal(err)
 			}
-			ws, err := e.wsService.Create(t.Context(), org.ID, "Shared workspace")
+			ws, err := e.wsService.Create(t.Context(), org.ID, "Shared workspace", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -252,10 +252,11 @@ func TestBearerInvitationLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 				var failure dto.ErrorResponse
-				if status := e.doJSON(t, http.MethodPost, acceptPath, dto.AcceptInvitationRequest{Token: token}, &failure, recipient.Token); status != http.StatusInternalServerError {
-					t.Fatalf("partial grant: %d", status)
+				if status := e.doJSON(t, http.MethodPost, acceptPath, dto.AcceptInvitationRequest{Token: token}, &failure, recipient.Token); status != http.StatusTooManyRequests || failure.Error.Code != dto.ErrorCodeQuotaExceeded {
+					t.Fatalf("partial grant: %d %+v", status, failure)
 				}
-				if failure.Details["organization_id"] != org.ID.String() || failure.Details["workspace_id"] != ws.ID.String() || failure.Details["organization_membership_present"] != true || failure.Details["workspace_membership_present"] != false || failure.Details["retryable"] != true {
+				if failure.Details["resource"] != string(identity.QuotaResourceMembersPerWorkspace) || failure.Details["limit"] != float64(1) ||
+					failure.Details["organization_id"] != org.ID.String() || failure.Details["workspace_id"] != ws.ID.String() || failure.Details["organization_membership_present"] != true || failure.Details["workspace_membership_present"] != false || failure.Details["retryable"] != true || failure.Details["persistence_uncertain"] != false {
 					t.Fatalf("partial publication not reported: %+v", failure)
 				}
 				if _, err := e.orgMemService.Get(recipient.User.ID, org.ID); err != nil {

@@ -12,19 +12,29 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
-func newTestService(t *testing.T) (*Service, *identity.WorkspaceService) {
+// newTestService returns a sync service, its workspace service, and an
+// organization to create workspaces in.
+func newTestService(t *testing.T) (*Service, *identity.WorkspaceService, ksid.ID) {
 	tmpDir := t.TempDir()
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"))
+	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, err := orgSvc.Create(t.Context(), "Org", "owner@example.com", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := New(wsSvc, nil, nil, nil)
-	return svc, wsSvc
+	return svc, wsSvc, org.ID
 }
 
 func TestService(t *testing.T) {
 	t.Run("tryAcquire", func(t *testing.T) {
-		svc, _ := newTestService(t)
+		svc, _, _ := newTestService(t)
 		id := ksid.NewID()
 
 		if !svc.tryAcquire(id) {
@@ -44,11 +54,10 @@ func TestService(t *testing.T) {
 
 	t.Run("Push", func(t *testing.T) {
 		t.Run("no remote", func(t *testing.T) {
-			svc, wsSvc := newTestService(t)
+			svc, wsSvc, orgID := newTestService(t)
 			ctx := t.Context()
 
-			orgID := ksid.NewID()
-			ws, err := wsSvc.Create(ctx, orgID, "test-ws")
+			ws, err := wsSvc.Create(ctx, orgID, "test-ws", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +69,7 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("not found", func(t *testing.T) {
-			svc, _ := newTestService(t)
+			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
 			err := svc.Push(ctx, ksid.NewID())
@@ -72,11 +81,10 @@ func TestService(t *testing.T) {
 
 	t.Run("Pull", func(t *testing.T) {
 		t.Run("no remote", func(t *testing.T) {
-			svc, wsSvc := newTestService(t)
+			svc, wsSvc, orgID := newTestService(t)
 			ctx := t.Context()
 
-			orgID := ksid.NewID()
-			ws, err := wsSvc.Create(ctx, orgID, "test-ws")
+			ws, err := wsSvc.Create(ctx, orgID, "test-ws", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +98,7 @@ func TestService(t *testing.T) {
 
 	t.Run("getAuthURL", func(t *testing.T) {
 		t.Run("token", func(t *testing.T) {
-			svc, _ := newTestService(t)
+			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
 			ws := &identityv1.Workspace{
@@ -112,7 +120,7 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("no auth", func(t *testing.T) {
-			svc, _ := newTestService(t)
+			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
 			ws := &identityv1.Workspace{
@@ -132,7 +140,7 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("github app nil client", func(t *testing.T) {
-			svc, _ := newTestService(t)
+			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
 			ws := &identityv1.Workspace{
@@ -156,11 +164,10 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("setSyncStatus", func(t *testing.T) {
-		svc, wsSvc := newTestService(t)
+		svc, wsSvc, orgID := newTestService(t)
 		ctx := t.Context()
 
-		orgID := ksid.NewID()
-		ws, err := wsSvc.Create(ctx, orgID, "test-ws")
+		ws, err := wsSvc.Create(ctx, orgID, "test-ws", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,11 +197,10 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("updateLastSync", func(t *testing.T) {
-		svc, wsSvc := newTestService(t)
+		svc, wsSvc, orgID := newTestService(t)
 		ctx := t.Context()
 
-		orgID := ksid.NewID()
-		ws, err := wsSvc.Create(ctx, orgID, "test-ws")
+		ws, err := wsSvc.Create(ctx, orgID, "test-ws", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

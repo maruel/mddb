@@ -32,7 +32,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	users.SetBcryptCostForTesting(bcrypt.MinCost)
-	user, err := users.Create("session@example.com", "password123", "User")
+	user, err := users.Create("session@example.com", "password123", "User", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

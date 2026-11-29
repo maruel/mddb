@@ -1,4 +1,4 @@
-// Manages user memberships within organizations.
+// Manages user memberships within organizations, checking organization member and per-user organization limits.
 
 package identity
 
@@ -50,7 +50,10 @@ func (s *OrganizationMembershipService) findByUserAndOrg(userID, orgID ksid.ID) 
 	return s.byUserOrg.Get(userOrgKey{UserID: userID, OrgID: orgID})
 }
 
-// Create adds a user to an organization.
+// Create adds a user to an organization while the user belongs to fewer than
+// their MaxOrganizations organizations and the organization has fewer than its
+// MaxMembersPerOrg members. The checks and the append are not atomic:
+// concurrent creates for one user and organization can write duplicate rows.
 func (s *OrganizationMembershipService) Create(userID, orgID ksid.ID, role identityv1.OrganizationRole) (*identityv1.OrganizationMembership, error) {
 	if userID.IsZero() {
 		return nil, identityv1.ErrUserIDEmpty
@@ -64,23 +67,19 @@ func (s *OrganizationMembershipService) Create(userID, orgID ksid.ID, role ident
 	if s.findByUserAndOrg(userID, orgID) != nil {
 		return nil, errOrgMembershipExists
 	}
-
-	// Check user org quota
 	user, err := s.userService.Get(userID)
 	if err != nil {
 		return nil, err
 	}
 	if s.CountUserMemberships(userID) >= user.Quotas.MaxOrganizations {
-		return nil, errQuotaExceeded
+		return nil, &QuotaError{Resource: QuotaResourceOrganizationsPerUser, Limit: user.Quotas.MaxOrganizations}
 	}
-
-	// Check org member quota
 	org, err := s.orgService.Get(orgID)
 	if err != nil {
 		return nil, err
 	}
 	if s.CountOrgMemberships(orgID) >= org.Quotas.MaxMembersPerOrg {
-		return nil, errQuotaExceeded
+		return nil, &QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: org.Quotas.MaxMembersPerOrg}
 	}
 
 	membership := &identityv1.OrganizationMembership{

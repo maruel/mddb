@@ -68,7 +68,7 @@ func setupTestEnv(t testing.TB) *testEnv {
 		t.Fatalf("NewOrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"))
+	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService)
 	if err != nil {
 		t.Fatalf("NewWorkspaceService: %v", err)
 	}

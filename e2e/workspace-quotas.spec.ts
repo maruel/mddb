@@ -1,6 +1,16 @@
-// Exercises low workspace storage rejection, retained drafts, and shrinking recovery through the editor.
+// Exercises low workspace storage rejection, retained drafts, shrinking recovery, and the organization workspace limit.
 
+import type { Page } from "@playwright/test";
 import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
+
+// Counts the requests a page sends with method to URLs ending in suffix.
+function countRequests(page: Page, method: string, suffix: string): () => number {
+  let count = 0;
+  page.on("request", (r) => {
+    if (r.method() === method && new URL(r.url()).pathname.endsWith(suffix)) count++;
+  });
+  return () => count;
+}
 
 test("workspace quota rejection preserves saved data and allows shrinking recovery", async ({ page, request }) => {
   const { token } = await registerUser(request, "workspace-quota-recovery");
@@ -33,4 +43,31 @@ test("workspace quota rejection preserves saved data and allows shrinking recove
   await expect.poll(async () => (await ws.getNode(source.id)).title).toBe("Short");
   await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).not.toBeVisible();
   await ws.deletePage(source.id);
+});
+
+test("an organization at its workspace limit refuses another until the limit rises", async ({ page, request }) => {
+  const { token } = await registerUser(request, "org-workspace-limit");
+  await gotoWithSession(page, token);
+  const wsID = await waitForWorkspace(page);
+  const client = createClient(request, token);
+  const org = client.org((await client.ws(wsID).getWorkspace()).organization_id);
+  const { quotas, workspace_count } = await org.getOrganization();
+  expect(workspace_count).toBe(1);
+  await org.updateOrgPreferences({ quotas: { ...quotas, max_workspaces_per_org: 1 } });
+  await page.getByTestId("create-workspace-button").click();
+  const dialog = page.getByRole("dialog", { name: "Create Workspace", exact: true });
+  await dialog.getByLabel("Workspace Name").fill("Over the limit");
+  const create = dialog.getByRole("button", { name: "Create", exact: true });
+  const creations = countRequests(page, "POST", "/workspaces");
+  await create.click();
+  await expect(
+    dialog.getByText("Error: Quota exceeded: maximum 1 workspaces per org allowed", { exact: true }),
+  ).toBeVisible();
+  expect(creations()).toBe(1);
+  expect((await org.getOrganization()).workspace_count).toBe(1);
+  await org.updateOrgPreferences({ quotas: { ...quotas, max_workspaces_per_org: 2 } });
+  await create.click();
+  await expect(dialog).not.toBeVisible({ timeout: 10000 });
+  await expect(page).not.toHaveURL(new RegExp(`/w/@${wsID}`), { timeout: 10000 });
+  expect((await org.getOrganization()).workspace_count).toBe(2);
 });
