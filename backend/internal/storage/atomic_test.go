@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -160,6 +161,97 @@ func TestWriteFileReader(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestStageFile(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		for _, data := range []string{"", "abc", "abcd"} {
+			t.Run(strconv.Itoa(len(data)), func(t *testing.T) {
+				dir := t.TempDir()
+				path := filepath.Join(dir, "asset")
+				if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				staged, err := StageFile(dir, strings.NewReader(data), 4)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if staged.Size != int64(len(data)) {
+					t.Fatalf("staged %d bytes", staged.Size)
+				}
+				current, err := os.ReadFile(path) //nolint:gosec // G304: Test-owned temporary path.
+				if err != nil || string(current) != "before" {
+					t.Fatalf("staging published early: %q (%v)", current, err)
+				}
+				if err := staged.Publish(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := staged.Discard(); err != nil {
+					t.Fatalf("discard after publication: %v", err)
+				}
+				current, err = os.ReadFile(path) //nolint:gosec // G304: Test-owned temporary path.
+				if err != nil || string(current) != data {
+					t.Fatalf("publication: %q (%v)", current, err)
+				}
+				if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+					t.Fatalf("permissions: %v (%v)", st, err)
+				}
+				entries, err := os.ReadDir(dir)
+				if err != nil || len(entries) != 1 {
+					t.Fatalf("staging retained: %v (%v)", entries, err)
+				}
+			})
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		for _, kind := range []string{"too large", "failed", "discarded"} {
+			t.Run(kind, func(t *testing.T) {
+				dir := t.TempDir()
+				var source io.Reader = strings.NewReader("abcde")
+				switch kind {
+				case "failed":
+					source = io.MultiReader(strings.NewReader("a"), atomicErrorReader{})
+				case "discarded":
+					source = strings.NewReader("abc")
+				}
+				counted := &atomicCountingReader{r: source}
+				staged, err := StageFile(dir, counted, 4)
+				switch kind {
+				case "too large":
+					if !errors.Is(err, ErrFileTooLarge) || counted.n != 5 {
+						t.Fatalf("overlong stream: read %d bytes (%v)", counted.n, err)
+					}
+				case "failed":
+					if err == nil {
+						t.Fatal("failed stream staged")
+					}
+				case "discarded":
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := staged.Discard(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				entries, err := os.ReadDir(dir)
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("staging retained: %v (%v)", entries, err)
+				}
+			})
+		}
+	})
+}
+
+// atomicCountingReader counts the bytes a consumer read.
+type atomicCountingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *atomicCountingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
 }
 
 type atomicErrorReader struct{}

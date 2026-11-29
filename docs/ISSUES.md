@@ -27,6 +27,7 @@ Outstanding issues identified during full-stack review.
 - **Dead code** — `convert.go:39` has `orgMembershipToResponse()` marked `//nolint:unused // Reserved for future use`. Remove or implement.
 - **No filter depth DoS protection** — `views.go:309` limits nesting to 10 but doesn't cap the number of top-level filters.
 - **Cross-organization workspace role** — `UpdateWSMemberRole` accepts a user outside the workspace's organization; the membership grants no access but takes a member slot. Refuse it.
+- **Nondeterministic imported column order** — The Notion mapper iterates a Go map, so a re-import rewrites the `data.jsonl` header.
 
 ### Frontend
 

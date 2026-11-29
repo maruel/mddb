@@ -415,10 +415,12 @@ at startup stops the server from starting, and a later failed measurement or
 an unreadable entry in the data directory walk shuts the server down. One
 unreadable entry thus stops the server for every tenant until an operator
 fixes it. `storagePool` in `backend/internal/storage/content/pooled_usage.go`
-owns the pools. Hosted imports do not yet use this admission boundary. A sync
-pull is checked before it starts, as growth of nothing, and may then overshoot
-by what it brings; it refuses symbolic links and submodules.
-`WorkspaceFileStore.Pull` owns it.
+owns the pools. A hosted Notion import checks each node, with its downloaded
+assets, before writing it and stops at the first refusal;
+`WorkspaceFileStore.ImportNode` owns that contract. A sync pull is checked
+before it starts, as growth of nothing, and may then overshoot by what it
+brings; it refuses symbolic links and submodules. `WorkspaceFileStore.Pull`
+owns it.
 
 Lowering a limit does not delete content, cancel admitted work, or revoke
 existing sessions; limits are read at each check. Reads and deletion remain

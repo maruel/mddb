@@ -3,6 +3,7 @@
 package notion
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -34,16 +35,16 @@ func NewMarkdownConverterWithLinks(assets *AssetDownloader, nodeID ksid.ID, mapp
 }
 
 // Convert converts blocks to markdown, downloading assets if configured.
-func (c *MarkdownConverter) Convert(blocks []Block) string {
+func (c *MarkdownConverter) Convert(ctx context.Context, blocks []Block) string {
 	var sb strings.Builder
-	c.blocksToMarkdownRecursive(blocks, &sb, 0)
+	c.blocksToMarkdownRecursive(ctx, blocks, &sb, 0)
 	return sb.String()
 }
 
 // BlocksToMarkdown converts a slice of Notion blocks to markdown (without asset downloading).
 func BlocksToMarkdown(blocks []Block) string {
 	c := &MarkdownConverter{}
-	return c.Convert(blocks)
+	return c.Convert(context.Background(), blocks)
 }
 
 // resolveChildLink resolves a child page/database Notion ID to an mddb node link.
@@ -58,7 +59,7 @@ func (c *MarkdownConverter) resolveChildLink(notionID string) string {
 }
 
 // resolveMediaURL gets the URL for a media block, downloading if asset downloader is configured.
-func (c *MarkdownConverter) resolveMediaURL(media *MediaBlock) string {
+func (c *MarkdownConverter) resolveMediaURL(ctx context.Context, media *MediaBlock) string {
 	if media == nil {
 		return ""
 	}
@@ -72,7 +73,7 @@ func (c *MarkdownConverter) resolveMediaURL(media *MediaBlock) string {
 
 	// If we have an asset downloader, try to download and return local path
 	if c.assets != nil && !c.nodeID.IsZero() {
-		if localPath, err := c.assets.DownloadAsset(c.nodeID, url); err == nil && localPath != "" {
+		if localPath, err := c.assets.DownloadAsset(ctx, c.nodeID, url); err == nil && localPath != "" {
 			return localPath
 		}
 		// On error, fall back to original URL
@@ -82,10 +83,10 @@ func (c *MarkdownConverter) resolveMediaURL(media *MediaBlock) string {
 }
 
 // blocksToMarkdownRecursive converts blocks and their children to markdown.
-func (c *MarkdownConverter) blocksToMarkdownRecursive(blocks []Block, sb *strings.Builder, depth int) {
+func (c *MarkdownConverter) blocksToMarkdownRecursive(ctx context.Context, blocks []Block, sb *strings.Builder, depth int) {
 	listState := &listState{}
 	for i := range blocks {
-		md := c.blockToMarkdown(&blocks[i], listState, depth)
+		md := c.blockToMarkdown(ctx, &blocks[i], listState, depth)
 		if md != "" {
 			sb.WriteString(md)
 		}
@@ -95,7 +96,7 @@ func (c *MarkdownConverter) blocksToMarkdownRecursive(blocks []Block, sb *string
 			if blocks[i].Type == "table" {
 				renderTableChildren(blocks[i].Children, sb, blocks[i].Table)
 			} else {
-				c.blocksToMarkdownRecursive(blocks[i].Children, sb, depth+1)
+				c.blocksToMarkdownRecursive(ctx, blocks[i].Children, sb, depth+1)
 				// Close toggle if needed
 				if blocks[i].Type == "toggle" {
 					sb.WriteString(strings.Repeat("  ", depth) + "</details>\n\n")
@@ -138,7 +139,7 @@ type listState struct {
 }
 
 // blockToMarkdown converts a single block to markdown.
-func (c *MarkdownConverter) blockToMarkdown(block *Block, ls *listState, depth int) string {
+func (c *MarkdownConverter) blockToMarkdown(ctx context.Context, block *Block, ls *listState, depth int) string {
 	indent := strings.Repeat("  ", depth)
 
 	// Reset list state for non-list blocks
@@ -244,7 +245,7 @@ func (c *MarkdownConverter) blockToMarkdown(block *Block, ls *listState, depth i
 
 	case "image":
 		if block.Image != nil {
-			url := c.resolveMediaURL(block.Image)
+			url := c.resolveMediaURL(ctx, block.Image)
 			caption := richTextToPlain(block.Image.Caption)
 			if caption == "" {
 				caption = "image"
@@ -254,7 +255,7 @@ func (c *MarkdownConverter) blockToMarkdown(block *Block, ls *listState, depth i
 
 	case "video":
 		if block.Video != nil {
-			url := c.resolveMediaURL(block.Video)
+			url := c.resolveMediaURL(ctx, block.Video)
 			return fmt.Sprintf("[Video](%s)\n\n", url)
 		}
 
@@ -266,7 +267,7 @@ func (c *MarkdownConverter) blockToMarkdown(block *Block, ls *listState, depth i
 			media = block.PDF
 		}
 		if media != nil {
-			url := c.resolveMediaURL(media)
+			url := c.resolveMediaURL(ctx, media)
 			return fmt.Sprintf("[File](%s)\n\n", url)
 		}
 

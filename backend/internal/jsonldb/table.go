@@ -146,16 +146,56 @@ func (t *Table[T]) Properties() json.RawMessage {
 	return slices.Clone(t.schema.Properties)
 }
 
-// SetProperties sets the application-specific schema properties and persists the change.
-// The entire table is rewritten to update the header.
-func (t *Table[T]) SetProperties(props json.RawMessage) error {
+// Replace publishes props and rows as the complete table snapshot, with rows
+// in ID order. It rewrites the table once. A validation or write failure
+// keeps the previous snapshot and removes staging. Observers see every previous row deleted, then
+// every new row appended. A blob cleanup error describes the already persisted
+// replacement.
+func (t *Table[T]) Replace(props json.RawMessage, rows []T) error {
+	next := slices.Clone(rows)
+	for _, row := range next {
+		if err := row.Validate(); err != nil {
+			return fmt.Errorf("invalid row: %w", err)
+		}
+		if row.GetID().IsZero() {
+			return errZeroID
+		}
+	}
+	slices.SortFunc(next, func(a, b T) int { return a.GetID().Compare(b.GetID()) })
+	for i := 1; i < len(next); i++ {
+		if next[i].GetID() == next[i-1].GetID() {
+			return fmt.Errorf("duplicate ID %s", next[i].GetID())
+		}
+	}
+
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	prev := t.schema.Properties
-	t.schema.Properties = slices.Clone(props)
+	prevRows, prevProps := t.rows, t.schema.Properties
+	t.rows, t.schema.Properties = next, slices.Clone(props)
 	if err := t.saveLocked(); err != nil {
-		t.schema.Properties = prev
+		t.rows, t.schema.Properties = prevRows, prevProps
 		return err
+	}
+	t.byID = make(map[ksid.ID]int, len(next))
+	for i, row := range next {
+		t.byID[row.GetID()] = i
+		// Track new references first so a blob shared by both snapshots survives.
+		t.trackBlobRefsLocked(row)
+	}
+	var cleanupErr error
+	for _, row := range prevRows {
+		cleanupErr = errors.Join(cleanupErr, t.untrackBlobRefsLocked(row))
+		for _, obs := range t.observers {
+			obs.OnDelete(row)
+		}
+	}
+	for _, row := range next {
+		for _, obs := range t.observers {
+			obs.OnAppend(row)
+		}
+	}
+	if cleanupErr != nil {
+		return fmt.Errorf("table replacement persisted, but blob cleanup failed: %w", cleanupErr)
 	}
 	return nil
 }

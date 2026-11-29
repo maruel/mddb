@@ -1,4 +1,4 @@
-// Writes extracted Notion nodes through host-owned saved-file transactions or standalone exports.
+// Writes extracted Notion nodes and their assets through hosted workspace admission or standalone exports.
 
 package notion
 
@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -25,20 +27,22 @@ type Writer struct {
 	OutputDir   string
 	WorkspaceID string
 
-	writeTx func(context.Context, func() error) error
+	store func(context.Context) (*content.WorkspaceFileStore, error)
+	// minted reports node IDs that no stored node can have; see
+	// content.ImportedNode.New. Nil treats every ID as possibly stored.
+	minted func(ksid.ID) bool
 
-	mu     sync.Mutex
-	tables map[ksid.ID]*jsonldb.Table[*contentv1.DataRecord]
+	mu sync.Mutex // Serializes nodes.jsonl appends.
 }
 
-// NewWriter creates an import writer. App hosts supply their workspace import
-// transaction; nil selects standalone CLI exports without a running repository.
-func NewWriter(outputDir, workspaceID string, writeTx func(context.Context, func() error) error) *Writer {
+// NewWriter creates an import writer. App hosts supply the hosted workspace's
+// current store, whose admission governs every node and its assets; nil selects
+// a standalone CLI export without a running repository or service quotas.
+func NewWriter(outputDir, workspaceID string, store func(context.Context) (*content.WorkspaceFileStore, error)) *Writer {
 	return &Writer{
 		OutputDir:   outputDir,
 		WorkspaceID: workspaceID,
-		writeTx:     writeTx,
-		tables:      make(map[ksid.ID]*jsonldb.Table[*contentv1.DataRecord]),
+		store:       store,
 	}
 }
 
@@ -57,68 +61,98 @@ func (w *Writer) EnsureWorkspace() error {
 	return os.MkdirAll(w.workspacePath(), 0o755) //nolint:gosec // G301: 0o755 is intentional for data directories
 }
 
-// WriteNode writes a node within the host's saved-file transaction, when hosted.
-func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownContent string) error {
+// WriteNode writes one node unit: index.md for documents and hybrids;
+// metadata.json for views and data.jsonl, whose header holds the properties,
+// for tables and hybrids; and the node's staged assets. A hosted unit fits
+// workspace admission whole or publishes nothing. The caller keeps ownership of
+// the staged assets and discards any this call did not publish.
+func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownContent string, records []*contentv1.DataRecord, assets []*content.ImportedAsset) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if w.writeTx != nil {
-		return w.writeTx(ctx, func() error { return w.writeNode(node, markdownContent) })
+	unit := &content.ImportedNode{ID: node.ID, New: w.isMinted(node.ID), Assets: assets}
+	if node.Type == content.NodeTypeDocument || node.Type == content.NodeTypeHybrid {
+		unit.Page = fmt.Appendf(nil, "---\ntitle: %q\n---\n\n%s", node.Title, markdownContent)
 	}
-	return w.writeNode(node, markdownContent)
+	if node.Type == content.NodeTypeTable || node.Type == content.NodeTypeHybrid {
+		if len(node.Views) > 0 {
+			data, err := json.MarshalIndent(notionv1.TableMetadata{Views: node.Views}, "", "  ")
+			if err != nil {
+				return fmt.Errorf("failed to marshal metadata: %w", err)
+			}
+			unit.Metadata = data
+		}
+		unit.Table = &content.ImportedTable{Records: records}
+		if len(node.Properties) > 0 {
+			data, err := json.Marshal(node.Properties)
+			if err != nil {
+				return fmt.Errorf("failed to marshal properties: %w", err)
+			}
+			unit.Table.Properties = data
+		}
+	}
+	if w.store != nil {
+		ws, err := w.store(ctx)
+		if err != nil {
+			return err
+		}
+		return ws.ImportNode(ctx, unit)
+	}
+	return w.writeStandalone(unit)
 }
 
-func (w *Writer) writeNode(node *content.Node, markdownContent string) error {
-	nodeDir := w.nodePath(node.ID)
+func (w *Writer) writeStandalone(unit *content.ImportedNode) error {
+	nodeDir := w.nodePath(unit.ID)
 	if err := os.MkdirAll(nodeDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for data directories
 		return fmt.Errorf("failed to create node directory: %w", err)
 	}
-
-	// Write index.md for documents/hybrids
-	if node.Type == content.NodeTypeDocument || node.Type == content.NodeTypeHybrid {
-		if err := w.writeMarkdown(nodeDir, node.Title, markdownContent); err != nil {
+	if unit.Table != nil {
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(nodeDir, "data.jsonl"))
+		if err != nil {
+			return fmt.Errorf("failed to create table: %w", err)
+		}
+		if err := table.Replace(unit.Table.Properties, unit.Table.Records); err != nil {
+			return fmt.Errorf("failed to write records: %w", err)
+		}
+	}
+	if unit.Page != nil {
+		if err := storage.WriteFile(filepath.Join(nodeDir, "index.md"), unit.Page); err != nil {
 			return err
 		}
 	}
-
-	// Write metadata.json for tables/hybrids (views only, properties go in data.jsonl)
-	if node.Type == content.NodeTypeTable || node.Type == content.NodeTypeHybrid {
-		if err := w.writeMetadata(nodeDir, node); err != nil {
+	if unit.Metadata != nil {
+		if err := storage.WriteFile(filepath.Join(nodeDir, "metadata.json"), unit.Metadata); err != nil {
 			return err
 		}
 	}
-
+	for _, a := range unit.Assets {
+		if err := a.File.Publish(filepath.Join(nodeDir, a.Name)); err != nil {
+			return fmt.Errorf("failed to write asset %s: %w", a.Name, err)
+		}
+	}
 	return nil
 }
 
-// writeMarkdown writes the index.md file with front matter.
-func (w *Writer) writeMarkdown(nodeDir, title, mdContent string) error {
-	path := filepath.Join(nodeDir, "index.md")
-
-	// Create markdown with YAML front matter
-	md := fmt.Sprintf("---\ntitle: %q\n---\n\n%s", title, mdContent)
-
-	return storage.WriteFile(path, []byte(md))
+// StageAsset streams one downloaded asset into private staging for its node's
+// unit, bounded by the hosted workspace's asset ceiling. The caller passes it to
+// WriteNode and must Discard it unless WriteNode publishes it.
+func (w *Writer) StageAsset(ctx context.Context, nodeID ksid.ID, name string, data io.Reader) (*content.ImportedAsset, error) {
+	if w.store != nil {
+		ws, err := w.store(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ws.StageAsset(ctx, nodeID, w.isMinted(nodeID), name, data)
+	}
+	staged, err := storage.StageFile(w.workspacePath(), data, math.MaxInt64)
+	if err != nil {
+		return nil, fmt.Errorf("failed to write file: %w", err)
+	}
+	return &content.ImportedAsset{Name: name, File: staged}, nil
 }
 
-// writeMetadata writes the metadata.json file (views only, properties go in data.jsonl).
-func (w *Writer) writeMetadata(nodeDir string, node *content.Node) error {
-	// Only write metadata.json if there are views
-	if len(node.Views) == 0 {
-		return nil
-	}
-
-	path := filepath.Join(nodeDir, "metadata.json")
-	meta := notionv1.TableMetadata{
-		Views: node.Views,
-	}
-
-	data, err := json.MarshalIndent(meta, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal metadata: %w", err)
-	}
-
-	return storage.WriteFile(path, data)
+func (w *Writer) isMinted(id ksid.ID) bool {
+	return w.minted != nil && w.minted(id)
 }
 
 // ClearNodesManifest removes the nodes.jsonl file to prepare for a fresh import.
@@ -170,85 +204,6 @@ func (w *Writer) WriteNodeEntry(node *content.Node) (rerr error) {
 	return nil
 }
 
-// ClearNodeData removes the data.jsonl file for a node to prepare for re-import.
-func (w *Writer) ClearNodeData(nodeID ksid.ID) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	// Remove from cache if present
-	delete(w.tables, nodeID)
-
-	nodeDir := w.nodePath(nodeID)
-	path := filepath.Join(nodeDir, "data.jsonl")
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to remove data.jsonl: %w", err)
-	}
-	return nil
-}
-
-// getTable returns the jsonldb.Table for a node, creating it if needed.
-func (w *Writer) getTable(nodeID ksid.ID) (*jsonldb.Table[*contentv1.DataRecord], error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	if table, ok := w.tables[nodeID]; ok {
-		return table, nil
-	}
-
-	nodeDir := w.nodePath(nodeID)
-	path := filepath.Join(nodeDir, "data.jsonl")
-
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create table: %w", err)
-	}
-
-	w.tables[nodeID] = table
-	return table, nil
-}
-
-// WriteRecords writes records to a table's data.jsonl file using jsonldb.Table.
-// Properties are stored in the table header for schema-aware deserialization.
-func (w *Writer) WriteRecords(nodeID ksid.ID, properties []contentv1.Property, records []*contentv1.DataRecord) error {
-	table, err := w.getTable(nodeID)
-	if err != nil {
-		return err
-	}
-
-	// Store properties in the table header
-	if len(properties) > 0 {
-		propsJSON, err := json.Marshal(properties)
-		if err != nil {
-			return fmt.Errorf("failed to marshal properties: %w", err)
-		}
-		if err := table.SetProperties(propsJSON); err != nil {
-			return fmt.Errorf("failed to set properties: %w", err)
-		}
-	}
-
-	for _, record := range records {
-		if err := table.Append(record); err != nil {
-			return fmt.Errorf("failed to append record: %w", err)
-		}
-	}
-
-	return nil
-}
-
-// AppendRecord appends a single record to a table's data.jsonl file.
-func (w *Writer) AppendRecord(nodeID ksid.ID, record *contentv1.DataRecord) error {
-	table, err := w.getTable(nodeID)
-	if err != nil {
-		return err
-	}
-
-	if err := table.Append(record); err != nil {
-		return fmt.Errorf("failed to append record: %w", err)
-	}
-
-	return nil
-}
-
 // idMappingPath returns the path to the ID mapping file.
 func (w *Writer) idMappingPath() string {
 	return filepath.Join(w.workspacePath(), "notion_id_mapping.json")
@@ -289,8 +244,7 @@ func (w *Writer) SaveIDMapping(ids map[string]ksid.ID) error {
 		return fmt.Errorf("failed to marshal ID mapping: %w", err)
 	}
 
-	path := w.idMappingPath()
-	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // G306: 0o644 is intentional
+	if err := storage.WriteFile(w.idMappingPath(), data); err != nil {
 		return fmt.Errorf("failed to write ID mapping: %w", err)
 	}
 

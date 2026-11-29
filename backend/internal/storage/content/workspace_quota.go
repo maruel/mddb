@@ -1,14 +1,18 @@
-// Defines workspace quota refusals and the content that usage scans count.
+// Defines workspace quota refusals, hosted-import node units, and the content that usage scans count.
 
 package content
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"strings"
 
 	"github.com/maruel/mddb/backend/internal/storage"
+	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
 	"github.com/maruel/ksid"
 )
@@ -44,6 +48,40 @@ func (e *QuotaError) Error() string {
 // Unwrap preserves quota sentinel matching for storage callers.
 func (e *QuotaError) Unwrap() error { return errQuotaExceeded }
 
+// ImportedNode is one hosted-import node in the importer's saved-file format;
+// WorkspaceFileStore.ImportNode defines its admission. A nil Page, Metadata,
+// or Table leaves that file unchanged.
+type ImportedNode struct {
+	ID ksid.ID
+	// New reports that the importer minted ID during this import, so no node
+	// had it before: ImportNode places the unit at the workspace root without
+	// searching the workspace for an existing node. Callers must leave it
+	// false for an ID that may already exist.
+	New bool
+	// Page is the complete index.md.
+	Page []byte
+	// Metadata is the complete metadata.json.
+	Metadata []byte
+	// Table replaces data.jsonl.
+	Table *ImportedTable
+	// Assets are the node's downloaded files.
+	Assets []*ImportedAsset
+}
+
+// ImportedAsset is one downloaded file staged for its node.
+type ImportedAsset struct {
+	Name string
+	File *storage.StagedFile
+}
+
+// ImportedTable is the complete data.jsonl content of an imported node.
+type ImportedTable struct {
+	// Properties is the JSON array of columns stored in the JSONL header; nil
+	// omits it.
+	Properties json.RawMessage
+	Records    []*contentv1.DataRecord
+}
+
 type workspaceUsage struct {
 	pages, tables int
 	bytes         int64
@@ -57,14 +95,33 @@ func quotaGrowth(resource string, before, after, limit int64) error {
 }
 
 func fileBytes(name string) (int64, error) {
+	size, _, err := storedFile(name)
+	return size, err
+}
+
+// storedFile observes a saved file's exact size; a missing file stores
+// nothing.
+func storedFile(name string) (size int64, exists bool, err error) {
 	info, err := os.Stat(name)
-	if os.IsNotExist(err) {
-		return 0, nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, false, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return info.Size(), nil
+	return info.Size(), true, nil
+}
+
+// countColumns counts the columns of a JSONL header's properties array.
+func countColumns(props json.RawMessage) (int, error) {
+	if len(props) == 0 {
+		return 0, nil
+	}
+	var columns []json.RawMessage
+	if err := json.Unmarshal(props, &columns); err != nil {
+		return 0, fmt.Errorf("decode table properties: %w", err)
+	}
+	return len(columns), nil
 }
 
 // usageSkips reports whether usage accounting skips the entry at rel, a

@@ -1,16 +1,22 @@
-// Atomically replaces workspace snapshot files without exposing partial writes to readers.
+// Atomically publishes complete workspace files from private staging without exposing partial writes to readers.
 
 package storage
 
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
 
-// AtomicFilePrefix identifies incomplete workspace writes that asset listings omit.
+// AtomicFilePrefix identifies incomplete workspace writes that usage scans
+// and asset listings omit. A crash may leave such files behind; they are safe
+// to delete.
 const AtomicFilePrefix = ".mddb-write-"
+
+// ErrFileTooLarge reports a stream longer than its staging limit.
+var ErrFileTooLarge = errors.New("stream exceeds staging limit")
 
 // WriteFile replaces path with a complete workspace file, preserving its permissions.
 // New files use 0644. A failed write
@@ -42,36 +48,106 @@ func WriteFileReader(path string, data io.Reader, size int64) error {
 		if extra != 0 {
 			return errors.Join(errors.New("stream exceeds declared file size"), err)
 		}
-		if err != nil {
-			return err
-		}
-		return nil
+		return err
 	})
 }
 
-func writeFile(path string, write func(*os.File) error) (err error) {
-	mode := os.FileMode(0o644)
-	if st, e := os.Stat(path); e == nil {
-		mode = st.Mode().Perm()
-	} else if !os.IsNotExist(e) {
-		return e
+// StagedFile is complete private content awaiting publication on the
+// filesystem it was staged on. Its name starts with AtomicFilePrefix, so
+// usage scans and asset listings exclude it.
+type StagedFile struct {
+	// Size is the exact staged byte count. Immutable.
+	Size int64
+
+	path string
+}
+
+// StageFile streams data of unknown length into private staging in directory
+// dir with bounded memory, reading at most limit+1 bytes. A longer stream
+// returns ErrFileTooLarge. Any failure removes staging; otherwise the caller
+// owns the result and must Discard it unless Publish succeeds.
+func StageFile(dir string, data io.Reader, limit int64) (*StagedFile, error) {
+	if limit < 0 {
+		return nil, errors.New("negative staging limit")
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), AtomicFilePrefix+"*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() {
-		if e := os.Remove(tmp); e != nil && !os.IsNotExist(e) {
-			err = errors.Join(err, e)
+	return stage(dir, func(f *os.File) error {
+		copied, err := io.Copy(f, io.LimitReader(data, limit))
+		if err != nil || copied < limit {
+			return err
 		}
-	}()
-	if err = f.Chmod(mode); err == nil {
-		err = write(f)
+		// An overlong byte and a source error are independent outcomes of
+		// the probe.
+		extra, err := io.Copy(io.Discard, io.LimitReader(data, 1))
+		if extra != 0 {
+			return errors.Join(ErrFileTooLarge, err)
+		}
+		return err
+	})
+}
+
+// stage writes complete content to a private file in directory dir, removing
+// it on failure.
+func stage(dir string, write func(*os.File) error) (*StagedFile, error) {
+	f, err := os.CreateTemp(dir, AtomicFilePrefix+"*")
+	if err != nil {
+		return nil, err
 	}
-	err = errors.Join(err, f.Close())
+	s := &StagedFile{path: f.Name()}
+	err = write(f)
+	if err == nil {
+		var st os.FileInfo
+		if st, err = f.Stat(); err == nil {
+			s.Size = st.Size()
+		}
+	}
+	if err == nil {
+		err = f.Chmod(publishedMode)
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return nil, errors.Join(err, s.Discard())
+	}
+	return s, nil
+}
+
+// Publish atomically replaces path, on the staging filesystem, with the staged
+// content. It preserves an existing file's permissions; new files use 0644. A
+// failure keeps the previous file and the staging.
+func (s *StagedFile) Publish(path string) error {
+	switch st, err := os.Stat(path); {
+	case err == nil && st.Mode().Perm() != publishedMode:
+		if err := os.Chmod(s.path, st.Mode().Perm()); err != nil {
+			return err
+		}
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	if err := os.Rename(s.path, path); err != nil {
+		return err
+	}
+	s.path = ""
+	return nil
+}
+
+// Discard removes unpublished staging. It does nothing after a successful Publish.
+func (s *StagedFile) Discard() error {
+	if s.path == "" {
+		return nil
+	}
+	err := os.Remove(s.path)
+	s.path = ""
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// publishedMode is the permission of a new published file.
+const publishedMode = fs.FileMode(0o644)
+
+func writeFile(path string, write func(*os.File) error) error {
+	s, err := stage(filepath.Dir(path), write)
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return errors.Join(s.Publish(path), s.Discard())
 }

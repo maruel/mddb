@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/mddb/backend/internal/storage/content"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/ksid"
@@ -192,7 +193,7 @@ func (h *NotionImportHandler) CancelImport(_ context.Context, wsID ksid.ID, _ *i
 
 // runImport performs the actual Notion import in the background.
 func (h *NotionImportHandler) runImport(ctx context.Context, wsID ksid.ID, notionToken string, state *importState) {
-	// Imports bypass content mutations; retire indexes after every outcome.
+	// Imports publish new nodes without discovery; retire indexes after every outcome.
 	defer h.Svc.FileStore.InvalidateWorkspaceStore(wsID)
 	defer func() {
 		if r := recover(); r != nil {
@@ -209,12 +210,9 @@ func (h *NotionImportHandler) runImport(ctx context.Context, wsID ksid.ID, notio
 
 	// Create writer for workspace
 	rootDir := h.Svc.FileStore.RootDir()
-	writer := notion.NewWriter(rootDir, wsID.String(), func(ctx context.Context, fn func() error) error {
-		store, err := h.Svc.FileStore.GetWorkspaceStore(ctx, wsID)
-		if err != nil {
-			return err
-		}
-		return store.ImportTx(ctx, fn)
+	// Each unit resolves the current store so published quota changes apply.
+	writer := notion.NewWriter(rootDir, wsID.String(), func(ctx context.Context) (*content.WorkspaceFileStore, error) {
+		return h.Svc.FileStore.GetWorkspaceStore(ctx, wsID)
 	})
 
 	// Create progress reporter that updates state
@@ -233,6 +231,9 @@ func (h *NotionImportHandler) runImport(ctx context.Context, wsID ksid.ID, notio
 
 	state.mu.Lock()
 	defer state.mu.Unlock()
+
+	// Every outcome reports the units the workspace retained.
+	state.stats = stats
 
 	// Check if cancelled
 	if state.status == "cancelled" {
@@ -256,7 +257,6 @@ func (h *NotionImportHandler) runImport(ctx context.Context, wsID ksid.ID, notio
 	}
 
 	state.status = "completed"
-	state.stats = stats
 	state.message = "Import completed successfully"
 	slog.Info("Notion import completed", "wsID", wsID, "pages", stats.Pages, "databases", stats.Databases)
 }

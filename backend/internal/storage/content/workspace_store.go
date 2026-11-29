@@ -1,4 +1,4 @@
-// Owns quota-checked page, record, and sync-pull mutations, conditional writes, serialized imports, discovery, and canonical snapshots.
+// Owns quota-checked page, record, hosted-import, and sync-pull mutations, conditional writes, discovery, and canonical snapshots.
 
 // Package content provides versioned file storage for the mddb system.
 package content
@@ -81,13 +81,193 @@ func newWorkspaceFileStore(wsDir string, id, org ksid.ID, repo git.Repository, q
 	}
 }
 
-// ImportTx excludes readers while a background import replaces saved node files.
-// Ordinary document edits must use revision-conditional UpdatePage or AppendPage.
-// Existing-page snapshots refresh immediately; new-node discovery is published
-// when the importer retires workspace indexes after completion or failure.
-// The repository's recovery worker records imported changes in history later.
-func (ws *WorkspaceFileStore) ImportTx(ctx context.Context, fn func() error) error {
-	return ws.repo.WriteTx(ctx, fn)
+// ImportNode admits and publishes one hosted-import node: index.md,
+// metadata.json, data.jsonl with its schema header and every record, and the
+// node's downloaded assets, which StageAsset streamed into private staging
+// first.
+//
+// Admission happens once, before anything is written: the node's page and
+// table slots, its column and record counts, and its incoming size, the sum of
+// its files, records and assets, checked as for any growing write; see
+// admitGrowth. A node that creates no page or table and writes no more bytes
+// than the files it replaces hold is not checked, so a re-import stays usable
+// over a lowered limit. StageAsset already bounded each asset by the asset
+// ceiling. A refused node publishes nothing and leaves no new directory. The
+// caller owns the staged assets and discards whatever this call did not
+// publish. A filesystem failure can leave part of a node published; the node's
+// files precede its assets, so a partial node stays discoverable, and the
+// error reports it.
+//
+// Every published node is retained progress, so an interrupted or refused
+// import keeps the nodes published before it. Imports record no history: the
+// repository's recovery worker commits saved nodes later, and a node awaiting
+// that recovery is already retained content and usage. Existing-page snapshots
+// refresh immediately; new-node discovery is published when the importer
+// retires workspace indexes after completion or failure. Ordinary document
+// edits must use revision-conditional UpdatePage or AppendPage.
+func (ws *WorkspaceFileStore) ImportNode(ctx context.Context, n *ImportedNode) error {
+	if n.Page == nil && n.Metadata == nil && n.Table == nil && len(n.Assets) == 0 {
+		return nil
+	}
+	return ws.repo.WriteTx(ctx, func() (err error) {
+		var parent ksid.ID
+		if !n.New {
+			parent = ws.getParent(n.ID)
+		}
+		dir := ws.pageDir(n.ID, parent)
+		pagePath, metadataPath, recordsPath := filepath.Join(dir, "index.md"), filepath.Join(dir, "metadata.json"), filepath.Join(dir, "data.jsonl")
+		// old is what the files this node writes hold now.
+		oldPage, hasPage, err := storedFile(pagePath)
+		if err != nil {
+			return err
+		}
+		oldMetadata, hasMetadata, err := storedFile(metadataPath)
+		if err != nil {
+			return err
+		}
+		oldRecords, hasRecords, err := storedFile(recordsPath)
+		if err != nil {
+			return err
+		}
+		pages, tables, size, old := 0, 0, int64(len(n.Page)+len(n.Metadata)), int64(0)
+		if n.Page != nil {
+			old += oldPage
+			if !hasPage {
+				pages = 1
+			}
+		}
+		if n.Metadata != nil {
+			old += oldMetadata
+		}
+		if (n.Metadata != nil || n.Table != nil) && !hasMetadata && !hasRecords {
+			tables = 1
+		}
+		assetPaths := make([]string, len(n.Assets))
+		for i, a := range n.Assets {
+			if assetPaths[i], err = ws.assetPath(n.ID, parent, a.Name); err != nil {
+				return err
+			}
+			b, err := fileBytes(assetPaths[i])
+			if err != nil {
+				return err
+			}
+			size += a.File.Size
+			old += b
+		}
+		var table *jsonldb.Table[*contentv1.DataRecord]
+		if n.Table != nil {
+			if table, err = jsonldb.NewTable[*contentv1.DataRecord](recordsPath); err != nil {
+				return fmt.Errorf("open records: %w", err)
+			}
+			before, err := countColumns(table.Properties())
+			if err != nil {
+				return err
+			}
+			after, err := countColumns(n.Table.Properties)
+			if err != nil {
+				return err
+			}
+			if err := quotaGrowth("columns per table", int64(before), int64(after), int64(ws.quotas.MaxColumnsPerTable)); err != nil {
+				return err
+			}
+			if err := quotaGrowth("records per table", int64(table.Len()), int64(len(n.Table.Records)), int64(ws.quotas.MaxRecordsPerTable)); err != nil {
+				return err
+			}
+			old += oldRecords
+			size += int64(len(n.Table.Properties))
+			for _, r := range n.Table.Records {
+				b, err := json.Marshal(r)
+				if err != nil {
+					return err
+				}
+				size += int64(len(b))
+			}
+		}
+		if size > old || pages > 0 || tables > 0 {
+			if err := ws.admitGrowth(pages, tables, size); err != nil {
+				return err
+			}
+		}
+
+		// A failed new node leaves no empty directory behind.
+		created := false
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			created = true
+		} else if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+			return fmt.Errorf("failed to create directory: %w", err)
+		}
+		published := false
+		defer func() {
+			if err != nil && created && !published {
+				err = errors.Join(err, os.Remove(dir))
+			}
+			if err != nil && published {
+				err = errors.Join(err, ws.remeasure())
+			}
+		}()
+		if table != nil {
+			if err := table.Replace(n.Table.Properties, n.Table.Records); err != nil {
+				return err
+			}
+			published = true
+		}
+		if n.Page != nil {
+			if err := storage.WriteFile(pagePath, n.Page); err != nil {
+				return fmt.Errorf("failed to write page: %w", err)
+			}
+			published = true
+		}
+		if n.Metadata != nil {
+			if err := storage.WriteFile(metadataPath, n.Metadata); err != nil {
+				return fmt.Errorf("failed to write metadata: %w", err)
+			}
+			published = true
+		}
+		for i, a := range n.Assets {
+			if err := a.File.Publish(assetPaths[i]); err != nil {
+				return fmt.Errorf("failed to publish asset %s: %w", a.Name, err)
+			}
+			published = true
+		}
+		return nil
+	})
+}
+
+// StageAsset streams one downloaded asset of unknown length into private
+// staging for its node without taking the mutation gate; ImportNode admits
+// and publishes it. Staging reads at most the asset ceiling, or the existing
+// asset's size when larger, plus one byte; a longer stream is a quota
+// refusal. Every failure removes the staging. The caller must Discard the
+// returned file unless ImportNode publishes it. newNode has the meaning of
+// ImportedNode.New: such a node has no existing asset to look up.
+func (ws *WorkspaceFileStore) StageAsset(ctx context.Context, nodeID ksid.ID, newNode bool, name string, data io.Reader) (*ImportedAsset, error) {
+	old := int64(0)
+	if newNode {
+		if _, err := ws.assetPath(nodeID, 0, name); err != nil {
+			return nil, err
+		}
+	} else if err := ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
+		p, err := ws.assetPath(nodeID, ws.getParent(nodeID), name)
+		if err != nil {
+			return err
+		}
+		old, err = fileBytes(p)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	limit := ws.quotas.MaxAssetSizeBytes
+	staged, err := storage.StageFile(ws.wsDir, data, max(limit, old))
+	if errors.Is(err, storage.ErrFileTooLarge) {
+		return nil, &QuotaError{Scope: QuotaScopeWorkspace, Resource: "asset bytes", Limit: limit}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to stage asset: %w", err)
+	}
+	return &ImportedAsset{Name: name, File: staged}, nil
 }
 
 // Pull syncs branch from remote into the workspace and reports whether HEAD

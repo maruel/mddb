@@ -5,6 +5,10 @@ package notion
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maruel/ksid"
@@ -23,10 +27,10 @@ func TestAssetDownloader(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			tempDir := t.TempDir()
-			downloader := NewAssetDownloader(tempDir)
+			downloader := NewAssetDownloader(NewWriter(tempDir, "ws", nil))
 			nodeID := ksid.NewID()
 
-			result, err := downloader.DownloadAsset(nodeID, server.URL+"/test.png")
+			result, err := downloader.DownloadAsset(t.Context(), nodeID, server.URL+"/test.png")
 			if err != nil {
 				t.Fatalf("DownloadAsset() error = %v", err)
 			}
@@ -35,8 +39,45 @@ func TestAssetDownloader(t *testing.T) {
 				t.Errorf("DownloadAsset() for external URL = %q, want original URL", result)
 			}
 		})
+		t.Run("names stay inside the node directory", func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte("data"))
+			}))
+			t.Cleanup(server.Close)
+			target, err := url.Parse(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			if err := os.Mkdir(filepath.Join(out, "ws"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			downloader := NewAssetDownloader(NewWriter(out, "ws", nil))
+			// Route the Notion host to the test server.
+			downloader.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				r.URL.Scheme, r.URL.Host = target.Scheme, target.Host
+				return http.DefaultTransport.RoundTrip(r)
+			})}
+			nodeID := ksid.NewID()
+			for _, p := range []string{"/a/..%5C..%5Cevil.png", "/a/..%2F..%2Fevil.png", "/a/.."} {
+				name, err := downloader.DownloadAsset(t.Context(), nodeID, "https://secure.notion-static.com"+p)
+				if err != nil {
+					t.Fatalf("%s: %v", p, err)
+				}
+				if strings.ContainsAny(name, `/\`) || filepath.Base(name) != name || name == ".." {
+					t.Errorf("%s: name %q leaves the node directory", p, name)
+				}
+			}
+			if err := downloader.Release(nodeID); err != nil {
+				t.Fatal(err)
+			}
+		})
 	})
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestIsNotionAssetURL(t *testing.T) {
 	tests := []struct {

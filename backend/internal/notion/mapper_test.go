@@ -140,7 +140,7 @@ func TestMapper(t *testing.T) {
 			},
 		}
 
-		record, err := m.MapDatabasePage(page, schema)
+		record, err := m.MapDatabasePage(t.Context(), page, schema)
 		if err != nil {
 			t.Fatalf("MapDatabasePage failed: %v", err)
 		}
@@ -167,6 +167,29 @@ func TestMapper(t *testing.T) {
 	})
 	t.Run("ResolveRelations", testResolveRelations)
 	t.Run("ClearPendingRelations", testClearPendingRelations)
+	t.Run("Minted", func(t *testing.T) {
+		saved := ksid.NewID()
+		m := NewMapperWithIDs(map[string]ksid.ID{"saved": saved})
+		if got := m.AssignNodeID("saved"); got != saved || m.Minted(got) {
+			t.Fatalf("saved ID %v reported minted %t", got, m.Minted(got))
+		}
+		page, err := m.MapPage(&Page{ID: "page", Parent: Parent{Type: "workspace"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := m.MapDatabase(&Database{ID: "db", Parent: Parent{Type: "workspace"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []ksid.ID{m.AssignNodeID("assigned"), page.ID, db.ID} {
+			if !m.Minted(id) {
+				t.Fatalf("generated ID %v not reported minted", id)
+			}
+		}
+		if m.Minted(ksid.NewID()) {
+			t.Fatal("foreign ID reported minted")
+		}
+	})
 }
 
 func testMapDBProperty(t *testing.T) {

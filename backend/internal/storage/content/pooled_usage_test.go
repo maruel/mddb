@@ -381,6 +381,21 @@ func TestStoragePool(t *testing.T) {
 			})
 		}
 	})
+	t.Run("hosted import nodes charge the pools", func(t *testing.T) {
+		f := newPoolFixture(t)
+		f.setOrgLimit(f.orgA, f.usage(0, 1)+unit)
+		page := []byte("---\ntitle: \"Imported\"\n---\n\n" + strings.Repeat("x", unit))
+		id := ksid.NewID()
+		if err := f.stores[1].ImportNode(t.Context(), &ImportedNode{ID: id, New: true, Page: page}); quotaScope(err) != QuotaScopeOrganization {
+			t.Fatalf("import over the pool: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(f.stores[1].wsDir, id.String())); !os.IsNotExist(err) {
+			t.Fatalf("rejected node published: %v", err)
+		}
+		if err := f.stores[1].ImportNode(t.Context(), &ImportedNode{ID: id, New: true, Page: page[:len(page)-unit/2]}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("a pull starts only while the pools have room", func(t *testing.T) {
 		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {

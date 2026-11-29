@@ -3,6 +3,7 @@
 package notion
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"strings"
@@ -23,6 +24,9 @@ type Mapper struct {
 	// PendingRelations maps property names to Notion database IDs that need resolution.
 	PendingRelations map[string]string
 
+	// minted holds the IDs this mapper generated rather than loaded.
+	minted map[ksid.ID]struct{}
+
 	// Asset context for downloading files (set before mapping records)
 	assets *AssetDownloader
 	nodeID ksid.ID
@@ -30,10 +34,7 @@ type Mapper struct {
 
 // NewMapper creates a new type mapper.
 func NewMapper() *Mapper {
-	return &Mapper{
-		NotionToMddb:     make(map[string]ksid.ID),
-		PendingRelations: make(map[string]string),
-	}
+	return NewMapperWithIDs(nil)
 }
 
 // NewMapperWithIDs creates a new type mapper with pre-existing ID mappings.
@@ -44,7 +45,15 @@ func NewMapperWithIDs(existingIDs map[string]ksid.ID) *Mapper {
 	return &Mapper{
 		NotionToMddb:     ids,
 		PendingRelations: make(map[string]string),
+		minted:           make(map[ksid.ID]struct{}),
 	}
+}
+
+// Minted reports whether this mapper generated id, so no node stored before
+// the import can have it.
+func (m *Mapper) Minted(id ksid.ID) bool {
+	_, ok := m.minted[id]
+	return ok
 }
 
 // SetAssetContext configures the mapper to download assets for the given node.
@@ -114,6 +123,7 @@ func (m *Mapper) AssignNodeID(notionID string) ksid.ID {
 	}
 	id := ksid.NewID()
 	m.NotionToMddb[notionID] = id
+	m.minted[id] = struct{}{}
 	return id
 }
 
@@ -125,12 +135,7 @@ func (m *Mapper) AssignRecordID(notionID string) ksid.ID {
 
 // MapDatabase converts a Notion database to an mddb Node.
 func (m *Mapper) MapDatabase(db *Database) (*content.Node, error) {
-	// Use pre-assigned ID if available, otherwise create new
-	nodeID, ok := m.NotionToMddb[db.ID]
-	if !ok {
-		nodeID = ksid.NewID()
-		m.NotionToMddb[db.ID] = nodeID
-	}
+	nodeID := m.AssignNodeID(db.ID)
 
 	node := &content.Node{
 		ID:       nodeID,
@@ -155,21 +160,21 @@ func (m *Mapper) MapDatabase(db *Database) (*content.Node, error) {
 
 // MapDatabaseIconCover downloads and sets the icon and cover for a database node.
 // Call this after MapDatabase when you have an AssetDownloader available.
-func (m *Mapper) MapDatabaseIconCover(node *content.Node, db *Database, assets *AssetDownloader) {
+func (m *Mapper) MapDatabaseIconCover(ctx context.Context, node *content.Node, db *Database, assets *AssetDownloader) {
 	if assets == nil {
 		return
 	}
 
 	// Process icon
 	if db.Icon != nil {
-		if icon, err := assets.ProcessIcon(node.ID, db.Icon); err == nil && icon != "" {
+		if icon, err := assets.ProcessIcon(ctx, node.ID, db.Icon); err == nil && icon != "" {
 			node.Icon = icon
 		}
 	}
 
 	// Process cover
 	if db.Cover != nil {
-		if cover, err := assets.ProcessCover(node.ID, db.Cover); err == nil && cover != "" {
+		if cover, err := assets.ProcessCover(ctx, node.ID, db.Cover); err == nil && cover != "" {
 			node.Cover = cover
 		}
 	}
@@ -286,12 +291,7 @@ func mapStatusOptions(opts []StatusOption) []contentv1.SelectOption {
 
 // MapPage converts a Notion page (standalone) to an mddb Node.
 func (m *Mapper) MapPage(page *Page) (*content.Node, error) {
-	// Use pre-assigned ID if available, otherwise create new
-	nodeID, ok := m.NotionToMddb[page.ID]
-	if !ok {
-		nodeID = ksid.NewID()
-		m.NotionToMddb[page.ID] = nodeID
-	}
+	nodeID := m.AssignNodeID(page.ID)
 
 	title := extractPageTitle(page)
 
@@ -309,21 +309,21 @@ func (m *Mapper) MapPage(page *Page) (*content.Node, error) {
 
 // MapPageIconCover downloads and sets the icon and cover for a page node.
 // Call this after MapPage when you have an AssetDownloader available.
-func (m *Mapper) MapPageIconCover(node *content.Node, page *Page, assets *AssetDownloader) {
+func (m *Mapper) MapPageIconCover(ctx context.Context, node *content.Node, page *Page, assets *AssetDownloader) {
 	if assets == nil {
 		return
 	}
 
 	// Process icon
 	if page.Icon != nil {
-		if icon, err := assets.ProcessIcon(node.ID, page.Icon); err == nil && icon != "" {
+		if icon, err := assets.ProcessIcon(ctx, node.ID, page.Icon); err == nil && icon != "" {
 			node.Icon = icon
 		}
 	}
 
 	// Process cover
 	if page.Cover != nil {
-		if cover, err := assets.ProcessCover(node.ID, page.Cover); err == nil && cover != "" {
+		if cover, err := assets.ProcessCover(ctx, node.ID, page.Cover); err == nil && cover != "" {
 			node.Cover = cover
 		}
 	}
@@ -368,7 +368,7 @@ func (m *Mapper) resolveParentID(parent Parent) ksid.ID {
 }
 
 // MapDatabasePage converts a Notion page (database row) to an mddb DataRecord.
-func (m *Mapper) MapDatabasePage(page *Page, schema map[string]DBProperty) (*contentv1.DataRecord, error) {
+func (m *Mapper) MapDatabasePage(ctx context.Context, page *Page, schema map[string]DBProperty) (*contentv1.DataRecord, error) {
 	// Use pre-assigned ID if available (from AssignRecordID), otherwise create new
 	recordID, ok := m.NotionToMddb[page.ID]
 	if !ok {
@@ -386,7 +386,7 @@ func (m *Mapper) MapDatabasePage(page *Page, schema map[string]DBProperty) (*con
 	// Map each property value
 	for name := range page.Properties {
 		propValue := page.Properties[name]
-		value := m.mapPropertyValue(&propValue, schema[name].Type)
+		value := m.mapPropertyValue(ctx, &propValue, schema[name].Type)
 		if value != nil {
 			record.Data[name] = value
 		}
@@ -397,7 +397,7 @@ func (m *Mapper) MapDatabasePage(page *Page, schema map[string]DBProperty) (*con
 
 // mapPropertyValue converts a Notion property value to an mddb value.
 // schemaType is preserved for future use with relation/rollup mapping.
-func (m *Mapper) mapPropertyValue(pv *PropertyValue, _ string) any {
+func (m *Mapper) mapPropertyValue(ctx context.Context, pv *PropertyValue, _ string) any {
 	switch pv.Type {
 	case "title":
 		return richTextToPlain(pv.Title)
@@ -514,7 +514,7 @@ func (m *Mapper) mapPropertyValue(pv *PropertyValue, _ string) any {
 			}
 			// Download if asset context is set
 			if m.assets != nil && !m.nodeID.IsZero() {
-				if localPath, err := m.assets.DownloadAsset(m.nodeID, url); err == nil {
+				if localPath, err := m.assets.DownloadAsset(ctx, m.nodeID, url); err == nil {
 					paths = append(paths, localPath)
 					continue
 				}

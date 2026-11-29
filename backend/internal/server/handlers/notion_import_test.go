@@ -35,24 +35,27 @@ func TestNotionImportHandler(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		writer := notion.NewWriter(svc.FileStore.RootDir(), wsID.String(), store.ImportTx)
+		writer := notion.NewWriter(svc.FileStore.RootDir(), wsID.String(), func(ctx context.Context) (*content.WorkspaceFileStore, error) {
+			return svc.FileStore.GetWorkspaceStore(ctx, wsID)
+		})
 		node.Title = "Imported"
-		if err := writer.WriteNode(t.Context(), node, "new body"); err != nil {
+		if err := writer.WriteNode(t.Context(), node, "new body", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		after, err := store.ReadPageSnapshot(t.Context(), node.ID, 0, 4096)
 		if err != nil || after.Revision == before.Revision || after.Node.Title != `"Imported"` || after.Node.Content != "new body" {
 			t.Fatalf("cached import snapshot: %+v, %v", after, err)
 		}
-		// The markdown replacement succeeds before a malformed metadata destination
-		// fails. Both the imported bytes and invalidation survive this partial error.
+		// The admitted unit publishes its records and markdown before a malformed
+		// metadata destination fails. The imported bytes and invalidation survive
+		// this partial filesystem error.
 		metadata := filepath.Join(svc.FileStore.RootDir(), wsID.String(), node.ID.String(), "metadata.json")
 		if err := os.Mkdir(metadata, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		node.Type, node.Title = content.NodeTypeHybrid, "Partial"
 		node.Views = []contentv1.View{{Name: "View"}}
-		if err := writer.WriteNode(t.Context(), node, "partial body"); err == nil {
+		if err := writer.WriteNode(t.Context(), node, "partial body", nil, nil); err == nil {
 			t.Fatal("expected metadata destination failure")
 		}
 		if err := os.Remove(metadata); err != nil {
@@ -77,7 +80,7 @@ func TestNotionImportHandler(t *testing.T) {
 		}
 		id := ksid.NewID()
 		writer := notion.NewWriter(svc.FileStore.RootDir(), wsID.String(), nil)
-		if err := writer.WriteNode(t.Context(), &content.Node{ID: id, Title: "Imported", Type: content.NodeTypeDocument}, "body"); err != nil {
+		if err := writer.WriteNode(t.Context(), &content.Node{ID: id, Title: "Imported", Type: content.NodeTypeDocument}, "body", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		h := NewNotionImportHandler(svc, &Config{})
@@ -102,8 +105,8 @@ func TestNotionImportHandler(t *testing.T) {
 		if !found {
 			t.Fatal("imported node missing after worker retirement")
 		}
-		if state.status != "failed" || state.message != "Import exceeded the 24-hour time limit" {
-			t.Fatalf("deadline: got status %q, message %q", state.status, state.message)
+		if state.status != "failed" || state.message != "Import exceeded the 24-hour time limit" || state.stats == nil {
+			t.Fatalf("deadline: got status %q, message %q, stats %v", state.status, state.message, state.stats)
 		}
 	})
 }

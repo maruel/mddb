@@ -140,26 +140,61 @@ func (m *mockObserver) OnDelete(row *testRow) {
 
 // TestTable tests all Table methods using table-driven tests.
 func TestTable(t *testing.T) {
-	t.Run("SetProperties", func(t *testing.T) {
-		t.Run("failed publication", func(t *testing.T) {
-			checkFailedPublication(t, func(table *Table[*testRow]) error { return table.SetProperties(json.RawMessage(`{"label":"after"}`)) })
-		})
-		t.Run("owns properties", func(t *testing.T) {
-			table, _ := setupTable(t)
+	t.Run("Replace", func(t *testing.T) {
+		t.Run("valid", func(t *testing.T) {
+			table, path := setupTable(t)
+			for _, row := range []*testRow{{ID: 10, Name: "ten"}, {ID: 20, Name: "twenty"}} {
+				if err := table.Append(row); err != nil {
+					t.Fatal(err)
+				}
+			}
+			observer := &mockObserver{}
+			table.AddObserver(observer)
+			observer.appends = nil
 			props := json.RawMessage(`{"value":1}`)
-			if err := table.SetProperties(props); err != nil {
+			if err := table.Replace(props, []*testRow{{ID: 30, Name: "thirty"}, {ID: 5, Name: "five"}}); err != nil {
 				t.Fatal(err)
 			}
 			props[len(props)-2] = '2'
-			got := table.Properties()
-			if string(got) != `{"value":1}` {
+			if got := table.Properties(); string(got) != `{"value":1}` {
 				t.Errorf("caller changed cached properties: %s", got)
 			}
-			got[len(got)-2] = '3'
-			if got := table.Properties(); string(got) != `{"value":1}` {
-				t.Errorf("reader changed cached properties: %s", got)
+			if !reflect.DeepEqual(observer.deletes, []int{10, 20}) || !reflect.DeepEqual(observer.appends, []int{5, 30}) {
+				t.Errorf("observers: %+v", observer)
+			}
+			if table.Get(10) != nil || table.Get(5) == nil || table.Get(5).Name != "five" {
+				t.Errorf("cached rows: %v", table.rows)
+			}
+			reloaded, err := NewTable[*testRow](path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(reloaded.rows, []*testRow{{ID: 5, Name: "five"}, {ID: 30, Name: "thirty"}}) || string(reloaded.Properties()) != `{"value":1}` {
+				t.Errorf("stored snapshot: %v %s", reloaded.rows, reloaded.Properties())
 			}
 		})
+		t.Run("error", func(t *testing.T) {
+			t.Run("failed publication", func(t *testing.T) {
+				checkFailedPublication(t, func(table *Table[*testRow]) error {
+					return table.Replace(json.RawMessage(`{"label":"after"}`), []*testRow{{ID: 20, Name: "twenty"}, {ID: 40, Name: "forty"}})
+				})
+			})
+			t.Run("invalid rows", func(t *testing.T) {
+				table, path := setupTable(t)
+				for name, rows := range map[string][]*testRow{
+					"duplicate": {{ID: 1, Name: "a"}, {ID: 1, Name: "b"}},
+					"zero":      {{ID: 0, Name: "zero"}},
+				} {
+					if err := table.Replace(nil, rows); err == nil {
+						t.Errorf("%s rows accepted", name)
+					}
+				}
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatalf("invalid rows published: %v", err)
+				}
+			})
+		})
+		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "Replace") })
 	})
 	t.Run("Len", func(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
@@ -1733,13 +1768,8 @@ func TestDeriveBlobDir(t *testing.T) {
 // checkFailedPublication checks cached state, observers, stored bytes, and retry.
 func checkFailedPublication(t *testing.T, mutate func(*Table[*testRow]) error) {
 	table, path := setupTable(t)
-	for _, row := range []*testRow{{ID: 10, Name: "ten"}, {ID: 30, Name: "thirty"}} {
-		if err := table.Append(row); err != nil {
-			t.Fatal(err)
-		}
-	}
 	props := json.RawMessage(`{"label":"before"}`)
-	if err := table.SetProperties(props); err != nil {
+	if err := table.Replace(props, []*testRow{{ID: 10, Name: "ten"}, {ID: 30, Name: "thirty"}}); err != nil {
 		t.Fatal(err)
 	}
 	index := NewUniqueIndex(table, func(row *testRow) string { return row.Name })
@@ -1841,6 +1871,10 @@ func checkBlobCleanupFailure(t *testing.T, operation string) {
 		result, err = table.Update(&blobTestRow{ID: 10, Name: "after"})
 	case "Modify":
 		result, err = table.Modify(10, func(row *blobTestRow) error { row.Name = "after"; row.Content = Blob{}; return nil })
+	case "Replace":
+		if err = table.Replace(nil, []*blobTestRow{{ID: 10, Name: "after"}}); err != nil {
+			result = table.Get(10)
+		}
 	}
 	if err == nil {
 		t.Fatal("cleanup failure was hidden")

@@ -3295,6 +3295,487 @@ func TestWorkspaceFileStore(t *testing.T) {
 			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) { testWorkspacePull(t, backend) })
 		}
 	})
+	t.Run("ImportNode", func(t *testing.T) {
+		t.Run("page count, bytes, replacement and recovery", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			id := ksid.NewID()
+			unit := &ImportedNode{ID: id, Page: []byte("---\ntitle: \"Imported\"\n---\n\nbody")}
+			size := int64(len(unit.Page))
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxPages = 0 })
+			if err := ws.ImportNode(t.Context(), unit); quotaResource(err) != "pages" {
+				t.Fatalf("page count: %v", err)
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxPages = 1; q.MaxStorageBytes = size - 1 })
+			if err := ws.ImportNode(t.Context(), unit); quotaResource(err) != "storage bytes" {
+				t.Fatalf("page bytes: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+				t.Fatalf("rejected unit left its directory: %v", err)
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = size })
+			if err := ws.ImportNode(t.Context(), unit); err != nil {
+				t.Fatalf("exact fit: %v", err)
+			}
+			if _, used, err := ws.GetWorkspaceUsage(); err != nil || used != size {
+				t.Fatalf("usage %d, want %d (%v)", used, size, err)
+			}
+			// A growing replacement brings its whole size, not its net growth.
+			grown := &ImportedNode{ID: id, Page: append(slices.Clone(unit.Page), "++"...)}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = 2*size + 1 })
+			if err := ws.ImportNode(t.Context(), grown); quotaResource(err) != "storage bytes" {
+				t.Fatalf("replacement growth: %v", err)
+			}
+			if n, err := ws.ReadNode(t.Context(), id); err != nil || n.Content != "body" {
+				t.Fatalf("rejected replacement changed the page: %+v (%v)", n, err)
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = 2*size + 2 })
+			if err := ws.ImportNode(t.Context(), grown); err != nil {
+				t.Fatalf("replacement growth at the ceiling: %v", err)
+			}
+			// Equal and shrinking replacements stay available over zero ceilings,
+			// as do reads and deletion.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxPages = 0; q.MaxStorageBytes = 0 })
+			for _, body := range []string{"body++", "b"} {
+				if err := ws.ImportNode(t.Context(), &ImportedNode{ID: id, Page: []byte("---\ntitle: \"Imported\"\n---\n\n" + body)}); err != nil {
+					t.Fatalf("recovery %q: %v", body, err)
+				}
+			}
+			if n, err := ws.ReadNode(t.Context(), id); err != nil || n.Content != "b" {
+				t.Fatalf("over-quota read: %+v (%v)", n, err)
+			}
+			if _, err := ws.DeletePage(t.Context(), id, author); err != nil {
+				t.Fatalf("over-quota delete: %v", err)
+			}
+		})
+		t.Run("table slot, schema, records and replacement", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			id := ksid.NewID()
+			props := json.RawMessage(`[{"name":"Name","type":"text"},{"name":"Done","type":"checkbox"}]`)
+			at := storagev1.ToTime(time.Unix(1_700_000_000, 0))
+			records := make([]*contentv1.DataRecord, 4)
+			for i := range records {
+				records[i] = &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"Name": fmt.Sprintf("row %d %s", i, strings.Repeat("x", 1000))}, Created: at, Modified: at}
+			}
+			unit := func(n int) *ImportedNode {
+				return &ImportedNode{ID: id, Table: &ImportedTable{Properties: props, Records: records[:n]}}
+			}
+			recordsFile := func() int64 {
+				info, err := os.Stat(filepath.Join(ws.wsDir, id.String(), "data.jsonl"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return info.Size()
+			}
+			// A table brings its schema and serialized records.
+			incoming := func(n int) int64 {
+				size := int64(len(props))
+				for _, r := range records[:n] {
+					b, err := json.Marshal(r)
+					if err != nil {
+						t.Fatal(err)
+					}
+					size += int64(len(b))
+				}
+				return size
+			}
+			size3 := incoming(3)
+
+			for resource, limit := range map[string]func(*storagev1.ResourceQuotas){
+				"tables per workspace": func(q *storagev1.ResourceQuotas) { q.MaxTablesPerWorkspace = 0 },
+				"columns per table":    func(q *storagev1.ResourceQuotas) { q.MaxColumnsPerTable = 1 },
+				"records per table":    func(q *storagev1.ResourceQuotas) { q.MaxRecordsPerTable = 2 },
+				"storage bytes":        func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = size3 - 1 },
+			} {
+				restore := ws.quotas
+				limitImport(ws, limit)
+				if err := ws.ImportNode(t.Context(), unit(3)); quotaResource(err) != resource {
+					t.Fatalf("%s: %v", resource, err)
+				}
+				ws.quotas = restore
+				if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+					t.Fatalf("%s rejection left its directory: %v", resource, err)
+				}
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) {
+				q.MaxTablesPerWorkspace = 1
+				q.MaxRecordsPerTable = 3
+				q.MaxColumnsPerTable = 2
+				q.MaxStorageBytes = size3
+			})
+			if err := ws.ImportNode(t.Context(), unit(3)); err != nil {
+				t.Fatalf("table at the ceiling: %v", err)
+			}
+			stored := recordsFile()
+			table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(ws.wsDir, id.String(), "data.jsonl"))
+			if err != nil || table.Len() != 3 || !bytes.Equal(table.Properties(), props) {
+				t.Fatalf("stored table: len=%d props=%s (%v)", table.Len(), table.Properties(), err)
+			}
+			// A growing replacement brings its whole size and leaves no staging.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) {
+				q.MaxRecordsPerTable = 4
+				q.MaxStorageBytes = stored + incoming(4) - 1
+			})
+			if err := ws.ImportNode(t.Context(), unit(4)); quotaResource(err) != "storage bytes" {
+				t.Fatalf("replacement growth: %v", err)
+			}
+			if got := recordsFile(); got != stored {
+				t.Fatalf("rejected replacement stored %d bytes, want %d", got, stored)
+			}
+			staging, err := filepath.Glob(filepath.Join(ws.wsDir, id.String(), ".jsonldb-*"))
+			if err != nil || len(staging) != 0 {
+				t.Fatalf("retained JSONL staging: %v (%v)", staging, err)
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = stored + incoming(4) })
+			if err := ws.ImportNode(t.Context(), unit(4)); err != nil {
+				t.Fatalf("replacement growth at the ceiling: %v", err)
+			}
+			// Shrinking recovery passes every exceeded ceiling.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) {
+				q.MaxTablesPerWorkspace, q.MaxColumnsPerTable, q.MaxRecordsPerTable, q.MaxStorageBytes = 0, 0, 0, 0
+			})
+			if err := ws.ImportNode(t.Context(), unit(2)); err != nil {
+				t.Fatalf("shrinking table recovery: %v", err)
+			}
+			if rows, err := ws.ReadRecordsPage(id, 0, 10); err != nil || len(rows) != 2 {
+				t.Fatalf("over-quota read: %d rows (%v)", len(rows), err)
+			}
+		})
+		t.Run("hybrid unit is admitted whole", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			id := ksid.NewID()
+			unit := &ImportedNode{
+				ID:       id,
+				Page:     []byte("---\ntitle: \"Hybrid\"\n---\n\n"),
+				Metadata: []byte(`{"views":[{"name":"All"}]}`),
+				Table:    &ImportedTable{},
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxTablesPerWorkspace = 0 })
+			if err := ws.ImportNode(t.Context(), unit); quotaResource(err) != "tables per workspace" {
+				t.Fatalf("hybrid table slot: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+				t.Fatalf("rejected hybrid published a page: %v", err)
+			}
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxTablesPerWorkspace = 1 })
+			if err := ws.ImportNode(t.Context(), unit); err != nil {
+				t.Fatal(err)
+			}
+			pages, used, err := ws.GetWorkspaceUsage()
+			if err != nil || pages != 1 {
+				t.Fatalf("pages=%d (%v)", pages, err)
+			}
+			// The metadata and JSONL files share the hybrid's single table slot.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) {
+				q.MaxTablesPerWorkspace = 1
+				q.MaxPages = 1
+				q.MaxStorageBytes = used
+			})
+			if err := ws.ImportNode(t.Context(), unit); err != nil {
+				t.Fatalf("equal hybrid replacement: %v", err)
+			}
+		})
+		t.Run("saved units await history recovery as retained progress", func(t *testing.T) {
+			svc, ws, wsID := initWS(t)
+			index := filepath.Join(ws.wsDir, ".git", "index")
+			saved, err := os.ReadFile(index) //nolint:gosec // G304: test-owned repository.
+			if err != nil {
+				t.Fatal(err)
+			}
+			// History repair fails until the obstruction is removed.
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(index, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			first := &ImportedNode{ID: ksid.NewID(), Page: []byte("---\ntitle: \"First\"\n---\n\nsaved")}
+			if err := ws.ImportNode(t.Context(), first); err != nil {
+				t.Fatal(err)
+			}
+			if !svc.HasPendingHistory() {
+				t.Fatal("saved import unit reported recorded history")
+			}
+			// The pending unit consumes capacity like any other retained content.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxPages = 1 })
+			second := &ImportedNode{ID: ksid.NewID(), Page: []byte("---\ntitle: \"Second\"\n---\n\n")}
+			if err := ws.ImportNode(t.Context(), second); quotaResource(err) != "pages" {
+				t.Fatalf("pending unit not counted: %v", err)
+			}
+			recovering, err := NewFileStoreService(svc.rootDir, git.NewManager(svc.rootDir, "Test", "test@example.com"), svc.wsSvc, svc.orgSvc, svc.settings, failOnShutdown(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := recovering.ReconcileHistory(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if !recovering.HasPendingHistory() {
+				t.Fatal("obstructed recovery reported success")
+			}
+			if n, err := ws.ReadNode(t.Context(), first.ID); err != nil || n.Content != "saved" {
+				t.Fatalf("unit awaiting recovery unreadable: %+v (%v)", n, err)
+			}
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(index, saved, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			restarted, err := NewFileStoreService(svc.rootDir, git.NewManager(svc.rootDir, "Test", "test@example.com"), svc.wsSvc, svc.orgSvc, svc.settings, failOnShutdown(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := restarted.GetWorkspaceStore(t.Context(), wsID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if restarted.HasPendingHistory() {
+				t.Fatal("recovery left the saved unit pending")
+			}
+			history, err := store.GetHistory(t.Context(), first.ID, 10)
+			if err != nil || len(history) != 1 {
+				t.Fatalf("recovered history: %v (%v)", history, err)
+			}
+		})
+		t.Run("concurrent ordinary edits keep coherent snapshots when imports are rejected", func(t *testing.T) {
+			fs, ws, wsID := initWS(t)
+			page, err := ws.CreatePageUnderParent(t.Context(), 0, "Edited", "body", author)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap, err := ws.ReadPageSnapshot(t.Context(), page.ID, 0, 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// An imported page replacement invalidates the ordinary writer's revision.
+			if err := ws.ImportNode(t.Context(), &ImportedNode{ID: page.ID, Page: []byte("---\ntitle: \"Edited\"\n---\n\nimported")}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ws.UpdatePage(t.Context(), page.ID, "Edited", "stale", snap.Revision, author); !errors.Is(err, ErrRevisionConflict) {
+				t.Fatalf("stale revision after import: %v", err)
+			}
+			if snap, err = ws.ReadPageSnapshot(t.Context(), page.ID, 0, 4096); err != nil {
+				t.Fatal(err)
+			}
+			// Each round leaves room for the import unit or the edit, never both.
+			unitPage := []byte("---\ntitle: \"Raced\"\n---\n\n" + strings.Repeat("i", 64))
+			revisions := map[string]string{snap.Revision: snap.Node.Content}
+			var reader sync.WaitGroup
+			done := make(chan struct{})
+			var observed []PageSnapshot
+			var readErr error
+			reader.Go(func() {
+				for {
+					select {
+					case <-done:
+						return
+					default:
+					}
+					s, err := ws.ReadPageSnapshot(t.Context(), page.ID, 0, 4096)
+					if err != nil {
+						readErr = err
+						return
+					}
+					observed = append(observed, s)
+				}
+			})
+			for round := range 8 {
+				_, used, err := ws.GetWorkspaceUsage()
+				if err != nil {
+					t.Fatal(err)
+				}
+				limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = used + int64(len(unitPage)) })
+				id := ksid.NewID()
+				start := make(chan struct{})
+				var workers sync.WaitGroup
+				var importErr, editErr error
+				var edited *Node
+				workers.Go(func() { <-start; importErr = ws.ImportNode(t.Context(), &ImportedNode{ID: id, Page: unitPage}) })
+				workers.Go(func() {
+					<-start
+					edited, editErr = ws.AppendPage(t.Context(), page.ID, fmt.Sprintf(" edit %d", round), snap.Revision, author)
+				})
+				close(start)
+				workers.Wait()
+				if (importErr == nil) == (editErr == nil) {
+					t.Fatalf("round %d: import=%v edit=%v", round, importErr, editErr)
+				}
+				for _, err := range []error{importErr, editErr} {
+					if err != nil && !errors.Is(err, errQuotaExceeded) {
+						t.Fatalf("round %d: %v", round, err)
+					}
+				}
+				if importErr != nil {
+					if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+						t.Fatalf("rejected import left its directory: %v", err)
+					}
+				}
+				if _, after, err := ws.GetWorkspaceUsage(); err != nil || after > used+int64(len(unitPage)) {
+					t.Fatalf("round %d usage %d over ceiling (%v)", round, after, err)
+				}
+				current, err := ws.ReadPageSnapshot(t.Context(), page.ID, 0, 4096)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if editErr == nil && (current.Revision != edited.Revision || !strings.HasSuffix(current.Node.Content, fmt.Sprintf(" edit %d", round))) {
+					t.Fatalf("snapshot %+v does not match accepted edit %+v", current, edited)
+				}
+				if editErr != nil && current.Revision != snap.Revision {
+					t.Fatalf("rejected edit changed the snapshot revision")
+				}
+				snap = current
+				revisions[snap.Revision] = snap.Node.Content
+			}
+			close(done)
+			reader.Wait()
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			// Every concurrent snapshot pairs a published revision with its content.
+			for _, o := range observed {
+				if want, ok := revisions[o.Revision]; !ok || want != o.Node.Content {
+					t.Fatalf("snapshot %s=%q, published %q (%v)", o.Revision, o.Node.Content, want, ok)
+				}
+			}
+			fs.InvalidateWorkspaceStore(wsID)
+			fresh, err := fs.GetWorkspaceStore(t.Context(), wsID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again, err := fresh.ReadPageSnapshot(t.Context(), page.ID, 0, 4096); err != nil || again.Revision != snap.Revision {
+				t.Fatalf("fresh store revision %q, want %q (%v)", again.Revision, snap.Revision, err)
+			}
+		})
+		t.Run("assets", func(t *testing.T) {
+			t.Run("admitted and published with their node", func(t *testing.T) {
+				_, ws, _ := initWS(t)
+				id := ksid.NewID()
+				page := []byte("---\ntitle: \"Assets\"\n---\n\n![image](a.bin)")
+				// The node is new until its first unit publishes.
+				fresh := true
+				stage := func(data string) *ImportedAsset {
+					a, err := ws.StageAsset(t.Context(), id, fresh, "a.bin", strings.NewReader(data))
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() {
+						if err := a.File.Discard(); err != nil {
+							t.Error(err)
+						}
+					})
+					return a
+				}
+				unitSize := int64(len(page) + 4)
+				for resource, limit := range map[string]func(*storagev1.ResourceQuotas){
+					"pages":         func(q *storagev1.ResourceQuotas) { q.MaxPages = 0 },
+					"storage bytes": func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = unitSize - 1 },
+				} {
+					asset := stage("abcd")
+					restore := ws.quotas
+					limitImport(ws, limit)
+					if err := ws.ImportNode(t.Context(), &ImportedNode{ID: id, New: true, Page: page, Assets: []*ImportedAsset{asset}}); quotaResource(err) != resource {
+						t.Fatalf("%s: %v", resource, err)
+					}
+					ws.quotas = restore
+					if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+						t.Fatalf("%s rejection published part of its unit: %v", resource, err)
+					}
+					if err := asset.File.Discard(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				assertNoStaging(t, ws.wsDir)
+				limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = unitSize; q.MaxAssetSizeBytes = 4 })
+				if err := ws.ImportNode(t.Context(), &ImportedNode{ID: id, New: true, Page: page, Assets: []*ImportedAsset{stage("abcd")}}); err != nil {
+					t.Fatalf("node at the ceiling: %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(ws.wsDir, id.String(), "a.bin")); err != nil {
+					t.Fatalf("new unit not published at the workspace root: %v", err)
+				}
+				fresh = false
+				if _, used, err := ws.GetWorkspaceUsage(); err != nil || used != unitSize {
+					t.Fatalf("usage %d, want %d (%v)", used, unitSize, err)
+				}
+				// Over zero ceilings, equal and shrinking replacements stay available.
+				limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxAssetSizeBytes = 0; q.MaxStorageBytes = 0 })
+				for _, data := range []string{"wxyz", "xy"} {
+					if err := ws.ImportNode(t.Context(), &ImportedNode{ID: id, Assets: []*ImportedAsset{stage(data)}}); err != nil {
+						t.Fatalf("replacement %q: %v", data, err)
+					}
+				}
+				// Staging already bounds growth by the existing asset's size.
+				if _, err := ws.StageAsset(t.Context(), id, false, "a.bin", strings.NewReader("xyz")); quotaResource(err) != "asset bytes" {
+					t.Fatalf("replacement growth: %v", err)
+				}
+				if data, err := ws.ReadAsset(id, "a.bin"); err != nil || string(data) != "xy" {
+					t.Fatalf("rejected replacement published: %q (%v)", data, err)
+				}
+			})
+			t.Run("cancellation after staging publishes nothing", func(t *testing.T) {
+				_, ws, _ := initWS(t)
+				id := ksid.NewID()
+				ctx, cancel := context.WithCancel(t.Context())
+				asset, err := ws.StageAsset(ctx, id, false, "a.bin", &cancelingReader{data: []byte("complete"), cancel: cancel})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := ws.ImportNode(ctx, &ImportedNode{ID: id, Page: []byte("---\ntitle: \"Cancelled\"\n---\n\n"), Assets: []*ImportedAsset{asset}}); !errors.Is(err, context.Canceled) {
+					t.Fatalf("cancellation: %v", err)
+				}
+				if err := asset.File.Discard(); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(filepath.Join(ws.wsDir, id.String())); !os.IsNotExist(err) {
+					t.Fatalf("cancelled unit published: %v", err)
+				}
+				assertNoStaging(t, ws.wsDir)
+			})
+		})
+	})
+	t.Run("StageAsset", func(t *testing.T) {
+		t.Run("valid", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Assets", "", author)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ws.SaveAsset(t.Context(), n.ID, "large.bin", strings.NewReader("abcdef"), 6, author); err != nil {
+				t.Fatal(err)
+			}
+			// An existing larger asset raises the staging bound to its size.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxAssetSizeBytes = 4 })
+			asset, err := ws.StageAsset(t.Context(), n.ID, false, "large.bin", strings.NewReader("ghijkl"))
+			if err != nil || asset.File.Size != 6 {
+				t.Fatalf("equal replacement staging: %v (%v)", asset, err)
+			}
+			if err := asset.File.Discard(); err != nil {
+				t.Fatal(err)
+			}
+			assertNoStaging(t, ws.wsDir)
+		})
+		t.Run("error", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			id := ksid.NewID()
+			// An unknown-length download stops after one byte over its ceiling.
+			limitImport(ws, func(q *storagev1.ResourceQuotas) { q.MaxAssetSizeBytes = 4 })
+			source := &countingReader{r: bytes.NewReader(make([]byte, 1<<20))}
+			if _, err := ws.StageAsset(t.Context(), id, true, "a.bin", source); quotaResource(err) != "asset bytes" {
+				t.Fatalf("asset ceiling: %v", err)
+			}
+			if source.n > 5 {
+				t.Fatalf("staged %d bytes past a 4-byte ceiling", source.n)
+			}
+			failure := errors.New("connection reset")
+			if _, err := ws.StageAsset(t.Context(), id, false, "a.bin", io.MultiReader(strings.NewReader("ab"), &failingReader{err: failure})); !errors.Is(err, failure) {
+				t.Fatalf("source failure: %v", err)
+			}
+			for _, newNode := range []bool{false, true} {
+				if _, err := ws.StageAsset(t.Context(), id, newNode, "index.md", strings.NewReader("x")); err == nil {
+					t.Fatalf("reserved asset name staged for new node %t", newNode)
+				}
+			}
+			assertNoStaging(t, ws.wsDir)
+		})
+	})
 }
 
 func TestExtractLinkedNodeIDs(t *testing.T) {
@@ -3921,6 +4402,43 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			}
 		})
 	})
+	b.Run("ImportNode", func(b *testing.B) {
+		for _, nodes := range []int{100, 1000, 5000} {
+			b.Run(strconv.Itoa(nodes), func(b *testing.B) {
+				dir := b.TempDir()
+				repo, err := git.NewManager(dir, "bench", "bench@example.com").WorkspaceRepo(b.Context(), "workspace", true)
+				if err != nil {
+					b.Fatal(err)
+				}
+				quotas := storage.DefaultResourceQuotas()
+				quotas.MaxPages = math.MaxInt32
+				quotas.MaxStorageBytes = math.MaxInt64 / 2
+				root := filepath.Join(dir, "workspace")
+				page := []byte("---\ntitle: \"Imported\"\n---\n\n" + strings.Repeat("x", 1024))
+				for range nodes {
+					node := filepath.Join(root, ksid.NewID().String())
+					if err := os.Mkdir(node, 0o700); err != nil {
+						b.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(node, "index.md"), page, 0o600); err != nil {
+						b.Fatal(err)
+					}
+				}
+				ws := standaloneStore(b.Context(), b, root, repo, &quotas)
+				b.ReportAllocs()
+				for b.Loop() {
+					id := ksid.NewID()
+					asset, err := ws.StageAsset(b.Context(), id, true, "a.bin", strings.NewReader("asset"))
+					if err != nil {
+						b.Fatal(err)
+					}
+					if err := ws.ImportNode(b.Context(), &ImportedNode{ID: id, New: true, Page: page, Assets: []*ImportedAsset{asset}}); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	})
 	// ImportNode stages one asset and publishes one new hosted-import unit
 	// beside existing nodes, as the Notion importer does.
 }
@@ -3979,10 +4497,38 @@ func assertNoStaging(t *testing.T, dir string) {
 	}
 }
 
+// countingReader counts the bytes a consumer read.
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
 // failingReader fails every read.
 type failingReader struct{ err error }
 
 func (f *failingReader) Read([]byte) (int, error) { return 0, f.err }
+
+// cancelingReader cancels its owner while delivering complete content.
+type cancelingReader struct {
+	data   []byte
+	cancel context.CancelFunc
+}
+
+func (c *cancelingReader) Read(p []byte) (int, error) {
+	c.cancel()
+	if len(c.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, c.data)
+	c.data = c.data[n:]
+	return n, nil
+}
 
 func testWorkspacePull(t *testing.T, backend git.Backend) {
 	ctx := t.Context()

@@ -5,6 +5,7 @@ package notion
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -52,13 +53,24 @@ func NewExtractor(client *Client, writer *Writer, progress ProgressReporter) *Ex
 }
 
 // Extract performs the full extraction based on options.
+//
+// An import is a batch of units, each published whole or not at all: a page or
+// database node with its records and its downloaded assets, which are staged
+// just before the node is written. A hosted writer's workspace admission
+// defines them; see content.WorkspaceFileStore.ImportNode. Every failed unit
+// counts in Errors. A quota rejection or cancellation ends the batch: later
+// units would face the same exhausted ceiling or stopped owner, and continuing
+// could publish an arbitrary subset of them. Other failures let it continue.
+// The returned stats always count the units retained so far, including when
+// Extract returns an error, so callers can report an interrupted import
+// accurately. The ID mapping is saved after any discovered batch ends.
 func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractStats, error) {
 	startTime := time.Now()
 	stats := &ExtractStats{}
 
 	// Ensure workspace directory exists
 	if err := e.writer.EnsureWorkspace(); err != nil {
-		return nil, fmt.Errorf("failed to create workspace: %w", err)
+		return stats, fmt.Errorf("failed to create workspace: %w", err)
 	}
 
 	// Load existing ID mapping for incremental imports
@@ -71,6 +83,8 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 		e.progress.OnProgress(0, fmt.Sprintf("Loaded %d existing ID mappings", len(existingIDs)))
 		e.mapper = NewMapperWithIDs(existingIDs)
 	}
+	// Units of minted IDs skip the store's search for an existing node.
+	e.writer.minted = e.mapper.Minted
 
 	// Clear nodes manifest for fresh import (IDs are preserved via mapping)
 	if err := e.writer.ClearNodesManifest(); err != nil {
@@ -78,15 +92,36 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 	}
 
 	// Create asset downloader and import tracker
-	e.assets = NewAssetDownloader(e.writer.workspacePath())
+	e.assets = NewAssetDownloader(e.writer)
 	e.imported = make(map[string]bool)
 
 	// Discover content
 	databases, pages, err := e.discoverContent(ctx, opts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to discover content: %w", err)
+		stats.Duration = time.Since(startTime)
+		return stats, fmt.Errorf("failed to discover content: %w", err)
 	}
 
+	err = e.extractAll(ctx, opts, databases, pages, stats)
+	stats.Assets = e.assets.Downloaded
+
+	// Save ID mapping for future incremental imports, including after a
+	// stopped batch: retained nodes keep their IDs on a rerun.
+	if err := e.writer.SaveIDMapping(e.mapper.NotionToMddb); err != nil {
+		e.progress.OnWarning(fmt.Sprintf("Failed to save ID mapping: %v", err))
+	}
+
+	stats.Duration = time.Since(startTime)
+	if err != nil {
+		return stats, err
+	}
+	e.progress.OnComplete(*stats)
+	return stats, nil
+}
+
+// extractAll publishes discovered databases, then pages, counting retained
+// units in stats. It returns only an error that ends the batch.
+func (e *Extractor) extractAll(ctx context.Context, opts ExtractOptions, databases []*Database, pages []Page, stats *ExtractStats) error {
 	total := len(databases) + len(pages)
 	e.progress.OnStart(total)
 
@@ -103,18 +138,17 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 	for i := range databases {
 		node, err := e.mapper.MapDatabase(databases[i])
 		if err != nil {
-			e.progress.OnError(fmt.Errorf("database %s: failed to map: %w", databases[i].ID, err))
-			stats.Errors++
+			if err := e.fail(ctx, stats, fmt.Errorf("database %s: failed to map: %w", databases[i].ID, err)); err != nil {
+				return err
+			}
 			continue
 		}
 
-		// Download icon and cover
-		e.mapper.MapDatabaseIconCover(node, databases[i], e.assets)
-
 		rows, err := e.client.QueryDatabaseAll(ctx, databases[i].ID, nil)
 		if err != nil {
-			e.progress.OnError(fmt.Errorf("database %s: failed to query: %w", databases[i].ID, err))
-			stats.Errors++
+			if err := e.fail(ctx, stats, fmt.Errorf("database %s: failed to query: %w", databases[i].ID, err)); err != nil {
+				return err
+			}
 			continue
 		}
 
@@ -147,40 +181,9 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 		// Resolve relation target IDs in schema
 		e.mapper.ResolveRelations(data.node)
 
-		// Write node and manifest entry
-		if err := e.writer.WriteNode(ctx, data.node, ""); err != nil {
-			e.progress.OnError(fmt.Errorf("database %s: failed to write node: %w", data.db.ID, err))
-			stats.Errors++
-			continue
+		if err := e.writeDatabase(ctx, data.db, data.node, data.rows, stats); err != nil {
+			return err
 		}
-		if err := e.writer.WriteNodeEntry(data.node); err != nil {
-			e.progress.OnError(fmt.Errorf("database %s: failed to write manifest: %w", data.db.ID, err))
-		}
-
-		// Map and write records (set asset context for file downloads)
-		e.mapper.SetAssetContext(e.assets, data.node.ID)
-		var records []*contentv1.DataRecord
-		for i := range data.rows {
-			record, err := e.mapper.MapDatabasePage(&data.rows[i], data.db.Properties)
-			if err != nil {
-				e.progress.OnWarning(fmt.Sprintf("Failed to map row %s: %v", data.rows[i].ID, err))
-				continue
-			}
-			records = append(records, record)
-		}
-
-		// Clear existing data for re-import (IDs preserved via mapping)
-		if err := e.writer.ClearNodeData(data.node.ID); err != nil {
-			e.progress.OnWarning(fmt.Sprintf("Failed to clear existing data: %v", err))
-		}
-		if err := e.writer.WriteRecords(data.node.ID, data.node.Properties, records); err != nil {
-			e.progress.OnError(fmt.Errorf("database %s: failed to write records: %w", data.db.ID, err))
-			stats.Errors++
-			continue
-		}
-
-		stats.Databases++
-		stats.Records += len(records)
 	}
 
 	// Phase 3: Extract standalone pages
@@ -189,27 +192,66 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 		title := extractPageTitle(&pages[i])
 		e.progress.OnProgress(current, "Page: "+title)
 
-		if err := e.extractPage(ctx, &pages[i], opts); err != nil {
-			e.progress.OnError(fmt.Errorf("page %s: %w", pages[i].ID, err))
-			stats.Errors++
+		if err := e.extractPage(ctx, &pages[i], opts, stats); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fail reports and counts one unit failure, returning it when it ends the batch.
+func (e *Extractor) fail(ctx context.Context, stats *ExtractStats, err error) error {
+	e.progress.OnError(err)
+	stats.Errors++
+	if stopsImport(ctx, err) {
+		return err
+	}
+	return nil
+}
+
+// writeDatabase stages a database's icon, cover, and record assets, then writes
+// the node with every record and asset as one unit. A failure counts in stats;
+// it returns only an error that ends the batch.
+func (e *Extractor) writeDatabase(ctx context.Context, db *Database, node *content.Node, rows []Page, stats *ExtractStats) (err error) {
+	defer func() { err = errors.Join(err, e.release(ctx, stats, node.ID)) }()
+	e.mapper.MapDatabaseIconCover(ctx, node, db, e.assets)
+	e.mapper.SetAssetContext(e.assets, node.ID)
+	var records []*contentv1.DataRecord
+	for i := range rows {
+		record, err := e.mapper.MapDatabasePage(ctx, &rows[i], db.Properties)
+		if err != nil {
+			e.progress.OnWarning(fmt.Sprintf("Failed to map row %s: %v", rows[i].ID, err))
 			continue
 		}
-		stats.Pages++
+		records = append(records, record)
 	}
-
-	// Gather asset stats
-	if e.assets != nil {
-		stats.Assets = e.assets.Downloaded
+	if err := e.assets.Err(); err != nil {
+		return e.fail(ctx, stats, fmt.Errorf("database %s: %w", db.ID, err))
 	}
-
-	// Save ID mapping for future incremental imports
-	if err := e.writer.SaveIDMapping(e.mapper.NotionToMddb); err != nil {
-		e.progress.OnWarning(fmt.Sprintf("Failed to save ID mapping: %v", err))
+	if err := e.writer.WriteNode(ctx, node, "", records, e.assets.Staged(node.ID)); err != nil {
+		return e.fail(ctx, stats, fmt.Errorf("database %s: failed to write node: %w", db.ID, err))
 	}
+	e.assets.Published(node.ID)
+	stats.Databases++
+	stats.Records += len(records)
+	if err := e.writer.WriteNodeEntry(node); err != nil {
+		return e.fail(ctx, stats, fmt.Errorf("database %s: failed to write manifest: %w", db.ID, err))
+	}
+	return nil
+}
 
-	stats.Duration = time.Since(startTime)
-	e.progress.OnComplete(*stats)
-	return stats, nil
+// release discards the node's unpublished asset staging, counting a failure.
+func (e *Extractor) release(ctx context.Context, stats *ExtractStats, nodeID ksid.ID) error {
+	if err := e.assets.Release(nodeID); err != nil {
+		return e.fail(ctx, stats, fmt.Errorf("node %s: failed to discard staged assets: %w", nodeID, err))
+	}
+	return nil
+}
+
+// stopsImport reports whether err must end the import batch.
+func stopsImport(ctx context.Context, err error) bool {
+	_, quota := errors.AsType[*content.QuotaError](err)
+	return quota || ctx.Err() != nil
 }
 
 // discoverContent finds all databases and pages to extract.
@@ -289,8 +331,10 @@ func (e *Extractor) discoverContent(ctx context.Context, opts ExtractOptions) ([
 	return databases, pages, nil
 }
 
-// extractPage extracts a standalone page.
-func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOptions) error {
+// extractPage stages a standalone page's icon, cover, and content assets,
+// writes them with the page as one unit, then extracts its children. Every
+// unit failure counts in stats; it returns only an error that ends the batch.
+func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOptions, stats *ExtractStats) error {
 	// Skip if already imported
 	if e.imported[page.ID] {
 		return nil
@@ -300,18 +344,57 @@ func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOpt
 	// Map page to node
 	node, err := e.mapper.MapPage(page)
 	if err != nil {
-		return fmt.Errorf("failed to map page: %w", err)
+		return e.fail(ctx, stats, fmt.Errorf("page %s: failed to map page: %w", page.ID, err))
+	}
+	childRefs, err := e.writePage(ctx, page, node, opts, stats)
+	if err != nil {
+		return err
 	}
 
-	// Download icon and cover
-	e.mapper.MapPageIconCover(node, page, e.assets)
+	// Import child pages and databases
+	for _, ref := range childRefs {
+		switch ref.Type {
+		case "page":
+			childPage, err := e.client.GetPage(ctx, ref.ID)
+			if err != nil {
+				if err := e.fail(ctx, stats, fmt.Errorf("child page %s: failed to get: %w", ref.ID, err)); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := e.extractPage(ctx, childPage, opts, stats); err != nil {
+				return err
+			}
+		case "database":
+			db, err := e.client.GetDatabase(ctx, ref.ID)
+			if err != nil {
+				if err := e.fail(ctx, stats, fmt.Errorf("child database %s: failed to get: %w", ref.ID, err)); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := e.extractDatabase(ctx, db, opts, stats); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// writePage writes one page unit and returns its child references. A failure
+// counts in stats; it returns only an error that ends the batch.
+func (e *Extractor) writePage(ctx context.Context, page *Page, node *content.Node, opts ExtractOptions, stats *ExtractStats) (childRefs []ChildRef, err error) {
+	defer func() { err = errors.Join(err, e.release(ctx, stats, node.ID)) }()
+	e.mapper.MapPageIconCover(ctx, node, page, e.assets)
 
 	// Get page content if requested
 	var markdown string
-	var childRefs []ChildRef
 	if opts.IncludeContent {
 		blocks, err := e.client.GetBlockChildrenRecursive(ctx, page.ID, opts.MaxDepth)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, e.fail(ctx, stats, fmt.Errorf("page %s: %w", page.ID, err))
+			}
 			e.progress.OnWarning(fmt.Sprintf("Failed to get blocks for %s: %v", page.ID, err))
 		} else {
 			// Collect child page/database references
@@ -324,46 +407,28 @@ func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOpt
 
 			// Use markdown converter with asset downloading and child links
 			converter := NewMarkdownConverterWithLinks(e.assets, node.ID, e.mapper)
-			markdown = converter.Convert(blocks)
+			markdown = converter.Convert(ctx, blocks)
 		}
 	}
-
-	// Write node and manifest entry
-	if err := e.writer.WriteNode(ctx, node, markdown); err != nil {
-		return fmt.Errorf("failed to write node: %w", err)
+	if err := e.assets.Err(); err != nil {
+		return nil, e.fail(ctx, stats, fmt.Errorf("page %s: %w", page.ID, err))
 	}
+	if err := e.writer.WriteNode(ctx, node, markdown, nil, e.assets.Staged(node.ID)); err != nil {
+		return nil, e.fail(ctx, stats, fmt.Errorf("page %s: failed to write node: %w", page.ID, err))
+	}
+	e.assets.Published(node.ID)
+	stats.Pages++
 	if err := e.writer.WriteNodeEntry(node); err != nil {
-		return fmt.Errorf("failed to write manifest: %w", err)
-	}
-
-	// Import child pages and databases
-	for _, ref := range childRefs {
-		if ref.Type == "page" {
-			childPage, err := e.client.GetPage(ctx, ref.ID)
-			if err != nil {
-				e.progress.OnWarning(fmt.Sprintf("Failed to get child page %s: %v", ref.ID, err))
-				continue
-			}
-			if err := e.extractPage(ctx, childPage, opts); err != nil {
-				e.progress.OnWarning(fmt.Sprintf("Failed to extract child page %s: %v", ref.ID, err))
-			}
-		} else if ref.Type == "database" {
-			db, err := e.client.GetDatabase(ctx, ref.ID)
-			if err != nil {
-				e.progress.OnWarning(fmt.Sprintf("Failed to get child database %s: %v", ref.ID, err))
-				continue
-			}
-			if err := e.extractDatabase(ctx, db, opts); err != nil {
-				e.progress.OnWarning(fmt.Sprintf("Failed to extract child database %s: %v", ref.ID, err))
-			}
+		if err := e.fail(ctx, stats, fmt.Errorf("page %s: failed to write manifest: %w", page.ID, err)); err != nil {
+			return nil, err
 		}
 	}
-
-	return nil
+	return childRefs, nil
 }
 
-// extractDatabase extracts a single database and its records.
-func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts ExtractOptions) error {
+// extractDatabase extracts a single database and its records. A failure
+// counts in stats; it returns only an error that ends the batch.
+func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts ExtractOptions, stats *ExtractStats) error {
 	// Skip if already imported
 	if e.imported[db.ID] {
 		return nil
@@ -372,18 +437,15 @@ func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts Extr
 
 	node, err := e.mapper.MapDatabase(db)
 	if err != nil {
-		return fmt.Errorf("failed to map database: %w", err)
+		return e.fail(ctx, stats, fmt.Errorf("database %s: failed to map: %w", db.ID, err))
 	}
-
-	// Download icon and cover
-	e.mapper.MapDatabaseIconCover(node, db, e.assets)
 
 	// Clear pending relations for this database
 	e.mapper.ClearPendingRelations()
 
 	rows, err := e.client.QueryDatabaseAll(ctx, db.ID, nil)
 	if err != nil {
-		return fmt.Errorf("failed to query database: %w", err)
+		return e.fail(ctx, stats, fmt.Errorf("database %s: failed to query: %w", db.ID, err))
 	}
 
 	// Pre-assign mddb IDs to all rows
@@ -399,35 +461,7 @@ func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts Extr
 	// Resolve relation target IDs in schema
 	e.mapper.ResolveRelations(node)
 
-	// Write node and manifest entry
-	if err := e.writer.WriteNode(ctx, node, ""); err != nil {
-		return fmt.Errorf("failed to write node: %w", err)
-	}
-	if err := e.writer.WriteNodeEntry(node); err != nil {
-		return fmt.Errorf("failed to write manifest: %w", err)
-	}
-
-	// Map and write records (set asset context for file downloads)
-	e.mapper.SetAssetContext(e.assets, node.ID)
-	var records []*contentv1.DataRecord
-	for i := range rows {
-		record, err := e.mapper.MapDatabasePage(&rows[i], db.Properties)
-		if err != nil {
-			e.progress.OnWarning(fmt.Sprintf("Failed to map row %s: %v", rows[i].ID, err))
-			continue
-		}
-		records = append(records, record)
-	}
-
-	// Clear existing data for re-import (IDs preserved via mapping)
-	if err := e.writer.ClearNodeData(node.ID); err != nil {
-		e.progress.OnWarning(fmt.Sprintf("Failed to clear existing data: %v", err))
-	}
-	if err := e.writer.WriteRecords(node.ID, node.Properties, records); err != nil {
-		return fmt.Errorf("failed to write records: %w", err)
-	}
-
-	return nil
+	return e.writeDatabase(ctx, db, node, rows, stats)
 }
 
 // ChildRef represents a reference to a child page or database found in block content.
