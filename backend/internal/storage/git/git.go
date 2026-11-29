@@ -1,4 +1,4 @@
-// Defines git repositories, their manager, and bounded saved-file version identities.
+// Defines git repositories, their manager, pull conflicts, and bounded saved-file version identities.
 
 package git
 
@@ -60,14 +60,27 @@ type Repository interface {
 	Push(ctx context.Context, remoteName, branch string) error
 	// Fetch fetches from a remote repository.
 	Fetch(ctx context.Context, remoteName, branch string) error
-	// Pull fetches and merges from a remote. Returns true if files changed.
-	// Returns an error if there are merge conflicts.
+	// Pull fetches branch from a remote and moves HEAD to it: a fast-forward,
+	// or, when histories diverged, a merge commit of both; the go-git backend
+	// only fast-forwards. Before HEAD, index or working tree change, it
+	// refuses a symbolic link or submodule among the entries that differ
+	// between HEAD and the fetched branch. A *ConflictError or a refusal keeps
+	// the fetched objects and remote-tracking branch and leaves HEAD, index and
+	// working tree unchanged. changed reports that HEAD moved.
 	Pull(ctx context.Context, remoteName, branch string) (changed bool, err error)
-	// HasUnmergedFiles returns true if there are unmerged files (merge conflicts).
-	HasUnmergedFiles(ctx context.Context) (bool, error)
-	// AbortMerge aborts an in-progress merge.
-	AbortMerge(ctx context.Context) error
 }
+
+// ConflictError reports that a pull's histories diverged with conflicting
+// changes, so it cannot merge them.
+type ConflictError struct {
+	Err error
+}
+
+// Error describes the conflict.
+func (e *ConflictError) Error() string { return fmt.Sprintf("merge conflicts detected: %v", e.Err) }
+
+// Unwrap returns the Git failure.
+func (e *ConflictError) Unwrap() error { return e.Err }
 
 // FileVersion identifies one saved-file generation. Immutable.
 // Tokens remain distinct across eviction and repository reopenings.

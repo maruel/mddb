@@ -127,7 +127,9 @@ func (s *Service) Push(ctx context.Context, wsID ksid.ID) error {
 	return nil
 }
 
-// Pull fetches and merges from the remote into the workspace.
+// Pull syncs the remote branch into the workspace. A failure sets the sync
+// status to "conflict" or "error" with the failure's message and leaves
+// LastSync unchanged.
 func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 	if !s.tryAcquire(wsID) {
 		return nil
@@ -170,7 +172,7 @@ func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 	err = pullErr
 	if err != nil {
 		errStr := err.Error()
-		if strings.Contains(errStr, "conflict") {
+		if _, ok := errors.AsType[*git.ConflictError](err); ok {
 			s.setSyncStatus(wsID, "conflict", errStr)
 		} else {
 			s.setSyncStatus(wsID, "error", errStr)

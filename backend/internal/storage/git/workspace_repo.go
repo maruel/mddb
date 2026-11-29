@@ -173,28 +173,6 @@ func (r *workspaceRepo) Pull(ctx context.Context, name, branch string) (bool, er
 	return r.Repository.Pull(ctx, name, branch)
 }
 
-func (r *workspaceRepo) HasUnmergedFiles(ctx context.Context) (bool, error) {
-	if err := r.mu.LockContext(ctx); err != nil {
-		return false, err
-	}
-	defer r.mu.Unlock()
-	if err := r.refreshLocked(ctx); err != nil {
-		return false, err
-	}
-	return r.Repository.HasUnmergedFiles(ctx)
-}
-
-func (r *workspaceRepo) AbortMerge(ctx context.Context) error {
-	if err := r.mu.LockContext(ctx); err != nil {
-		return err
-	}
-	defer r.mu.Unlock()
-	if err := r.refreshLocked(ctx); err != nil {
-		return err
-	}
-	return r.Repository.AbortMerge(ctx)
-}
-
 func (r *workspaceRepo) recoverLocked(ctx context.Context) (err error) {
 	defer func() { r.pending.Store(err != nil) }()
 	if err := ctx.Err(); err != nil {

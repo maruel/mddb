@@ -1,4 +1,4 @@
-// Tests exec-backed Git failures and completion of automatic maintenance.
+// Tests exec-backed pull merges and conflicts, Git failures, and completion of automatic maintenance.
 
 package git
 
@@ -13,56 +13,43 @@ import (
 
 func TestExecRepo(t *testing.T) {
 	t.Run("Pull", func(t *testing.T) {
+		t.Run("valid", func(t *testing.T) {
+			remote, local, repo := newPullFixture(t, BackendExec, map[string]string{"a": "a\n"})
+			head := commitFiles(t, local, map[string]string{"local": "local\n"})
+			tip := commitFiles(t, remote, map[string]string{"remote": "remote\n"})
+			if changed, err := repo.Pull(t.Context(), "origin", ""); err != nil || !changed {
+				t.Fatalf("pull: changed=%v, err=%v", changed, err)
+			}
+			if parents := gitCLI(t, local, "rev-parse", "HEAD^1", "HEAD^2"); parents != head+"\n"+tip {
+				t.Fatalf("merge parents %q", parents)
+			}
+			if status := gitCLI(t, local, "status", "--porcelain"); status != "" {
+				t.Fatalf("merge left changes: %s", status)
+			}
+		})
 		t.Run("error", func(t *testing.T) {
-			t.Run("Conflict", func(t *testing.T) {
-				root := t.TempDir()
-				ctx := t.Context()
-				a := Author{Name: "Test", Email: "test@example.com"}
-				remote, err := NewManager(root, a.Name, a.Email).Repo(ctx, "remote")
-				if err != nil {
-					t.Fatal(err)
-				}
-				write := func(repo Repository, dir, body string) {
-					if err := repo.CommitTx(ctx, a, func() (string, []string, error) {
-						return "change", []string{"row"}, os.WriteFile(filepath.Join(dir, "row"), []byte(body), 0o600)
-					}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				remoteDir := filepath.Join(root, "remote")
-				write(remote, remoteDir, "base\n")
-				localDir := filepath.Join(root, "local")
-				if out, err := gitOutput(root, "clone", remoteDir, localDir); err != nil {
-					t.Fatalf("clone: %v %s", err, out)
-				}
-				local, err := NewManager(root, a.Name, a.Email).Repo(ctx, "local")
-				if err != nil {
-					t.Fatal(err)
-				}
-				for key, value := range map[string]string{"user.name": a.Name, "user.email": a.Email} {
-					if out, err := gitOutput(localDir, "config", key, value); err != nil {
-						t.Fatalf("config: %v %s", err, out)
-					}
-				}
-				write(local, localDir, "local\n")
-				write(remote, remoteDir, "remote\n")
-				if _, err := local.Pull(ctx, "origin", ""); err == nil {
-					t.Fatal("conflicting pull succeeded")
-				}
-				if err := local.ReadTx(ctx, func(*SavedFiles) error {
-					body, err := os.ReadFile(filepath.Join(localDir, "row")) //nolint:gosec // Test-owned temporary workspace path.
-					if err != nil {
-						return err
-					}
-					if string(body) != "local\n" {
-						t.Fatalf("conflict changed saved body: %q", body)
-					}
-					return nil
-				}); err != nil {
-					t.Fatal(err)
-				}
-				write(local, localDir, "after\n")
-			})
+			remote, local, repo := newPullFixture(t, BackendExec, map[string]string{"row": "base\n"})
+			head := commitFiles(t, local, map[string]string{"row": "local\n"})
+			commitFiles(t, remote, map[string]string{"row": "remote\n"})
+			if _, err := repo.Pull(t.Context(), "origin", ""); err == nil {
+				t.Fatal("merged conflicting histories")
+			} else if _, ok := errors.AsType[*ConflictError](err); !ok {
+				t.Fatalf("pull error %v", err)
+			}
+			if got := gitCLI(t, local, "rev-parse", "HEAD"); got != head {
+				t.Fatalf("conflict moved HEAD to %s", got)
+			}
+			if _, err := os.Stat(filepath.Join(local, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
+				t.Fatalf("conflict left a merge in progress: %v", err)
+			}
+			if b, err := os.ReadFile(filepath.Join(local, "row")); err != nil || string(b) != "local\n" { //nolint:gosec // G304: test-owned temporary repository.
+				t.Fatalf("conflict changed saved body: %q, %v", b, err)
+			}
+			if err := repo.CommitTx(t.Context(), Author{}, func() (string, []string, error) {
+				return "after", []string{"row"}, os.WriteFile(filepath.Join(local, "row"), []byte("after\n"), 0o600)
+			}); err != nil {
+				t.Fatalf("commit after conflict: %v", err)
+			}
 		})
 	})
 

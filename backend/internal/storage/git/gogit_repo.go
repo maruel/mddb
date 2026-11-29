@@ -615,8 +615,10 @@ func (r *GoGitRepo) Fetch(ctx context.Context, remoteName, branch string) error 
 	return err
 }
 
-// Pull fetches and merges from a remote. go-git doesn't support merge natively,
-// so this is a limited implementation that only works for fast-forward merges.
+// Pull fetches branch and fast-forwards to it; Repository.Pull defines the
+// contract. go-git cannot merge, so diverged histories fail with
+// gogit.ErrNonFastForwardUpdate. Publication is a merge reset: it refuses
+// modified files, then overwrites untracked ones.
 func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -627,11 +629,6 @@ func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 
-	w, err := r.repo.Worktree()
-	if err != nil {
-		return false, fmt.Errorf("failed to get worktree: %w", err)
-	}
-
 	head, err := r.resolveReference(ctx, plumbing.HEAD)
 	if err != nil && (!errors.Is(err, errUnbornHEAD) || branch == "") {
 		return false, fmt.Errorf("resolve current branch: %w", err)
@@ -639,31 +636,70 @@ func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, 
 	if branch == "" {
 		branch = head.Name().Short()
 	}
-
-	refName := plumbing.NewRemoteReferenceName(remoteName, branch)
-	err = w.PullContext(ctx, &gogit.PullOptions{
-		RemoteName:    remoteName,
-		ReferenceName: plumbing.NewBranchReferenceName(branch),
-	})
-	_ = refName
-	if err != nil {
-		if errors.Is(err, gogit.NoErrAlreadyUpToDate) {
-			return false, nil
-		}
+	if err := r.Fetch(ctx, remoteName, branch); err != nil {
 		return false, fmt.Errorf("pull failed: %w", err)
 	}
+	ref := remoteName + "/" + branch
+	fetched, err := r.resolveReference(ctx, plumbing.NewRemoteReferenceName(remoteName, branch))
+	if err != nil {
+		return false, fmt.Errorf("resolve fetched %s: %w", ref, err)
+	}
+	remote, err := r.repo.CommitObject(fetched.Hash())
+	if err != nil {
+		return false, fmt.Errorf("resolve fetched %s: %w", ref, err)
+	}
+	var current *object.Tree
+	if head != nil {
+		if head.Hash() == remote.Hash {
+			return false, nil
+		}
+		c, err := r.repo.CommitObject(head.Hash())
+		if err != nil {
+			return false, err
+		}
+		if ok, err := remote.IsAncestor(c); err != nil || ok {
+			return false, err
+		}
+		if ok, err := c.IsAncestor(remote); err != nil || !ok {
+			return false, errors.Join(gogit.ErrNonFastForwardUpdate, err)
+		}
+		if current, err = c.Tree(); err != nil {
+			return false, err
+		}
+	}
+	tree, err := remote.Tree()
+	if err != nil {
+		return false, err
+	}
+	// Workspace content holds no links or submodules; the fast-forward
+	// writes only the entries that differ from HEAD.
+	changes, err := object.DiffTreeWithOptions(ctx, current, tree, nil)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range changes {
+		if m := c.To.TreeEntry.Mode; m == filemode.Symlink || m == filemode.Submodule {
+			return false, fmt.Errorf("fetched %s at %s, published nothing: %s is a link or submodule", ref, remote.Hash, c.To.Name)
+		}
+	}
+	w, err := r.repo.Worktree()
+	if err != nil {
+		return false, err
+	}
+	if head == nil {
+		// A merge reset moves an existing branch only.
+		sym, err := r.repo.Storer.Reference(plumbing.HEAD)
+		if err == nil {
+			err = r.repo.Storer.SetReference(plumbing.NewHashReference(sym.Target(), remote.Hash))
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	if err := w.Reset(&gogit.ResetOptions{Mode: gogit.MergeReset, Commit: remote.Hash}); err != nil {
+		return false, fmt.Errorf("fetched %s at %s, publication failed: %w", ref, remote.Hash, err)
+	}
 	return true, nil
-}
-
-// HasUnmergedFiles returns true if there are unmerged files. go-git has limited
-// merge support, so this always returns false.
-func (r *GoGitRepo) HasUnmergedFiles(ctx context.Context) (bool, error) {
-	return false, ctx.Err()
-}
-
-// AbortMerge aborts an in-progress merge. go-git has limited merge support.
-func (r *GoGitRepo) AbortMerge(ctx context.Context) error {
-	return ctx.Err()
 }
 
 // contextCommitIter makes cancellation visible inside a path-filtered scan.

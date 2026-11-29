@@ -3,7 +3,6 @@
 package git
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -312,7 +311,8 @@ func (r *ExecRepo) Fetch(ctx context.Context, remoteName, branch string) error {
 	return nil
 }
 
-// Pull fetches and merges from a remote. Returns true if files changed.
+// Pull fetches branch and merges it; Repository.Pull defines the contract.
+// A conflicted merge is aborted, so no merge stays in progress.
 func (r *ExecRepo) Pull(ctx context.Context, remoteName, branch string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -324,40 +324,41 @@ func (r *ExecRepo) Pull(ctx context.Context, remoteName, branch string) (bool, e
 		}
 		branch = strings.TrimSpace(string(out))
 	}
-
-	// Get HEAD before merge.
-	headBefore, err := r.gitOutput(ctx, "rev-parse", "HEAD")
+	out, err := r.gitOutput(ctx, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return false, fmt.Errorf("resolve HEAD before pull: %w", err)
 	}
-
-	// Fetch first.
+	head := strings.TrimSpace(string(out))
 	if err := r.Fetch(ctx, remoteName, branch); err != nil {
 		return false, fmt.Errorf("fetch failed: %w", err)
 	}
-
-	// Merge.
 	ref := remoteName + "/" + branch
-	out, err := r.gitCombinedOutput(ctx, "merge", ref, "--no-edit")
-	if err != nil {
-		// Check for conflicts.
-		hasConflicts, inspectErr := r.HasUnmergedFiles(ctx)
+	// Workspace content holds no links or submodules. The merge brings only
+	// what differs between HEAD and the fetched branch.
+	if out, err = r.gitOutput(ctx, "diff-tree", "-r", "-z", "--no-renames", head, "refs/remotes/"+ref); err != nil {
+		return false, fmt.Errorf("compare fetched %s: %w", ref, err)
+	}
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		// Raw records are ":srcmode dstmode srcoid dstoid status", then the path.
+		if meta := strings.Fields(fields[i]); len(meta) == 5 && (meta[1] == "120000" || meta[1] == "160000") {
+			return false, fmt.Errorf("fetched %s, published nothing: %s is a link or submodule", ref, fields[i+1])
+		}
+	}
+	if out, err = r.gitCombinedOutput(ctx, "merge", "--no-edit", "refs/remotes/"+ref); err != nil {
+		conflicts, inspectErr := r.HasUnmergedFiles(ctx)
 		if inspectErr != nil {
 			return false, errors.Join(fmt.Errorf("merge failed: %w", err), inspectErr)
 		}
-		if hasConflicts {
-			return false, errors.Join(fmt.Errorf("merge conflicts detected: %w: %s", err, strings.TrimSpace(string(out))), r.abortMergeLocked(ctx))
+		if conflicts {
+			return false, errors.Join(&ConflictError{Err: fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))}, r.gitRun(ctx, "merge", "--abort"))
 		}
 		return false, fmt.Errorf("merge failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-
-	// Check if HEAD changed.
-	headAfter, err := r.gitOutput(ctx, "rev-parse", "HEAD")
-	if err != nil {
+	if out, err = r.gitOutput(ctx, "rev-parse", "HEAD"); err != nil {
 		return false, fmt.Errorf("resolve HEAD after pull: %w", err)
 	}
-	changed := !bytes.Equal(headBefore, headAfter)
-	return changed, nil
+	return strings.TrimSpace(string(out)) != head, nil
 }
 
 // HasUnmergedFiles returns true if there are unmerged files (merge conflicts).
@@ -367,18 +368,6 @@ func (r *ExecRepo) HasUnmergedFiles(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(string(out)) != "", nil
-}
-
-// AbortMerge aborts an in-progress merge.
-func (r *ExecRepo) AbortMerge(ctx context.Context) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.abortMergeLocked(ctx)
-}
-
-func (r *ExecRepo) abortMergeLocked(ctx context.Context) error {
-	defer r.saved.invalidate(nil, true)
-	return r.gitRun(ctx, "merge", "--abort")
 }
 
 // gitCmd creates an exec.Cmd for git with standard environment settings.

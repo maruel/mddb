@@ -40,6 +40,7 @@ func TestRepo(t *testing.T) {
 
 func testRepoAll(t *testing.T, backend Backend) {
 	t.Helper()
+	t.Run("Pull", func(t *testing.T) { testPull(t, backend) })
 	t.Run("WriteTx/FileVersions", func(t *testing.T) {
 		dir := t.TempDir()
 		manager := NewManagerWithBackend(dir, "test", "test@example.com", backend)
@@ -1240,4 +1241,127 @@ func checkConfig(t *testing.T, dir, key, expected string) {
 	if strings.TrimSpace(string(out)) != expected {
 		t.Errorf("expected %s=%s, got %s", key, expected, string(out))
 	}
+}
+
+func gitCLI(t *testing.T, dir string, args ...string) string {
+	out, err := gitOutput(dir, append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commitFiles writes files, removing those mapped to "", and commits them.
+func commitFiles(t *testing.T, dir string, files map[string]string) string {
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if body == "" {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitCLI(t, dir, "add", "-A")
+	gitCLI(t, dir, "commit", "-q", "-m", "change")
+	return gitCLI(t, dir, "rev-parse", "HEAD")
+}
+
+// newPullFixture returns a remote holding base and a clone of it opened as local.
+func newPullFixture(t *testing.T, backend Backend, base map[string]string) (remote, local string, repo Repository) {
+	root := t.TempDir()
+	remote, local = filepath.Join(root, "remote"), filepath.Join(root, "local")
+	gitCLI(t, root, "init", "-q", "-b", "main", remote)
+	commitFiles(t, remote, base)
+	gitCLI(t, root, "clone", "-q", remote, local)
+	gitCLI(t, local, "config", "user.name", "Test")
+	gitCLI(t, local, "config", "user.email", "test@example.com")
+	repo, err := NewManagerWithBackend(root, "Test", "test@example.com", backend).Repo(t.Context(), "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return remote, local, repo
+}
+
+func testPull(t *testing.T, backend Backend) {
+	base := map[string]string{"keep": "keep\n", "edit": "old\n", "gone": "gone\n"}
+	t.Run("valid", func(t *testing.T) {
+		t.Run("fast-forward", func(t *testing.T) {
+			remote, local, repo := newPullFixture(t, backend, base)
+			tip := commitFiles(t, remote, map[string]string{"edit": "new body\n", "gone": "", "dir/added": "added\n"})
+			changed, err := repo.Pull(t.Context(), "origin", "")
+			if err != nil || !changed {
+				t.Fatalf("pull: changed=%v, err=%v", changed, err)
+			}
+			if head := gitCLI(t, local, "rev-parse", "HEAD"); head != tip {
+				t.Fatalf("HEAD %s, want %s", head, tip)
+			}
+			if b, err := os.ReadFile(filepath.Join(local, "dir", "added")); err != nil || string(b) != "added\n" { //nolint:gosec // G304: test-owned temporary repository.
+				t.Fatalf("published %q, %v", b, err)
+			}
+			if _, err := os.Stat(filepath.Join(local, "gone")); !os.IsNotExist(err) {
+				t.Fatalf("removed file remains: %v", err)
+			}
+		})
+		t.Run("up to date", func(t *testing.T) {
+			_, _, repo := newPullFixture(t, backend, base)
+			changed, err := repo.Pull(t.Context(), "origin", "")
+			if err != nil || changed {
+				t.Fatalf("pull: changed=%v, err=%v", changed, err)
+			}
+		})
+	})
+	t.Run("error", func(t *testing.T) {
+		for name, add := range map[string]func(t *testing.T, remote string){
+			"link": func(t *testing.T, remote string) {
+				if err := os.Symlink("keep", filepath.Join(remote, "link")); err != nil {
+					t.Skip(err)
+				}
+				gitCLI(t, remote, "add", "link")
+			},
+			"submodule": func(t *testing.T, remote string) {
+				gitCLI(t, remote, "update-index", "--add", "--cacheinfo", "160000,"+gitCLI(t, remote, "rev-parse", "HEAD")+",sub")
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				remote, local, repo := newPullFixture(t, backend, base)
+				head := gitCLI(t, local, "rev-parse", "HEAD")
+				commitFiles(t, remote, map[string]string{"edit": "with " + name + "\n"})
+				add(t, remote)
+				gitCLI(t, remote, "commit", "-q", "-m", name)
+				if _, err := repo.Pull(t.Context(), "origin", ""); err == nil || !strings.Contains(err.Error(), "is a link or submodule") {
+					t.Fatalf("pull error %v", err)
+				}
+				if got := gitCLI(t, local, "rev-parse", "HEAD"); got != head {
+					t.Fatalf("refused pull moved HEAD to %s", got)
+				}
+				if status := gitCLI(t, local, "status", "--porcelain"); status != "" {
+					t.Fatalf("refused pull changed the working tree: %s", status)
+				}
+			})
+		}
+		t.Run("modified file", func(t *testing.T) {
+			remote, local, repo := newPullFixture(t, backend, base)
+			head := gitCLI(t, local, "rev-parse", "HEAD")
+			commitFiles(t, remote, map[string]string{"edit": "remote\n"})
+			if err := os.WriteFile(filepath.Join(local, "edit"), []byte("saved\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repo.Pull(t.Context(), "origin", ""); err == nil {
+				t.Fatal("pulled over a modified file")
+			}
+			if got := gitCLI(t, local, "rev-parse", "HEAD"); got != head {
+				t.Fatalf("refused pull moved HEAD to %s", got)
+			}
+			if b, err := os.ReadFile(filepath.Join(local, "edit")); err != nil || string(b) != "saved\n" { //nolint:gosec // G304: test-owned temporary repository.
+				t.Fatalf("refused pull replaced saved content: %q, %v", b, err)
+			}
+		})
+	})
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/go-git/go-billy/v5"
+	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/filesystem"
@@ -82,6 +83,21 @@ type cancelReferenceStorage struct {
 func (s *cancelReferenceStorage) Filesystem() billy.Filesystem { return s.disk }
 
 func TestGoGitRepo(t *testing.T) {
+	t.Run("Pull", func(t *testing.T) {
+		t.Run("error", func(t *testing.T) {
+			t.Run("Diverged", func(t *testing.T) {
+				remote, local, repo := newPullFixture(t, BackendGoGit, map[string]string{"a": "a\n"})
+				head := commitFiles(t, local, map[string]string{"local": "local\n"})
+				commitFiles(t, remote, map[string]string{"remote": "remote\n"})
+				if _, err := repo.Pull(t.Context(), "origin", ""); !errors.Is(err, gogit.ErrNonFastForwardUpdate) {
+					t.Fatalf("pull error %v", err)
+				}
+				if got := gitCLI(t, local, "rev-parse", "HEAD"); got != head {
+					t.Fatalf("diverged pull moved HEAD to %s", got)
+				}
+			})
+		})
+	})
 	t.Run("ReadReferences", func(t *testing.T) {
 		t.Run("packed refs", func(t *testing.T) {
 			dir := t.TempDir()
