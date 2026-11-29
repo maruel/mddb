@@ -460,6 +460,8 @@ func TestConditionalPageWrites(t *testing.T) {
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	token, wsID := setupGoModeWorkspace(t, env, "conditional@example.com")
+	// The HTTP and MCP writes below exceed one user's write burst.
+	env.publishWriteRate(t, token, 0)
 	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
 	var created dto.CreatePageResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Original", Content: "body"}, &created, token); status != http.StatusOK {

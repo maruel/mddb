@@ -72,7 +72,7 @@ func checkRateLimit(w http.ResponseWriter, tier *ratetier.Tier, identifier strin
 	if tier == nil {
 		return true
 	}
-	result := tier.Limiter.Allow(ratetier.BuildKey(tier.Scope, identifier, tier.Name))
+	result := tier.Allow(identifier)
 	ratelimit.WriteHeaders(w.Header(), result)
 	if !result.Allowed {
 		writeRateLimitError(w, result)

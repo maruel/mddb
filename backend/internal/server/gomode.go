@@ -27,11 +27,13 @@ import (
 	"slices"
 
 	"github.com/gomodedev/gomode"
+	"github.com/gomodedev/gomode/httpserver/ratelimit"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
 	"github.com/maruel/mddb/backend/internal/server/mcpschema"
+	"github.com/maruel/mddb/backend/internal/server/ratetier"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	"github.com/maruel/mddb/backend/internal/server/sse"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -79,7 +81,10 @@ func goModeSettings(version string, voiceEnabled bool) gomode.Settings {
 // one accessible workspace binds it implicitly. Every workspace member sees
 // readSpecs; editors and admins also see writeSpecs. Each write is a commit in
 // the workspace's git history, like any other edit.
-func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, nodeH *handlers.NodeHandler, focus *voiceFocusState) http.HandlerFunc {
+//
+// Each write tool call charges writes, the bucket the equivalent HTTP mutation
+// charges, before the tool runs; reads in the same session are never charged.
+func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, nodeH *handlers.NodeHandler, focus *voiceFocusState, writes *ratetier.Tier) http.HandlerFunc {
 	sessions := mcp.NewSessionStore(goModeSessionOwner)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !validGoModeOrigin(r, cfg.BaseURL) {
@@ -126,7 +131,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 			defer cancel()
 			ctx = bound
 		}
-		registry := &workspaceRegistry{svc: svc, nodeH: nodeH, user: u, wsID: wsID, role: role, focus: focus, released: r.Method != http.MethodPost || r.Header.Get("Mcp-Method") == ""}
+		registry := &workspaceRegistry{svc: svc, nodeH: nodeH, user: u, wsID: wsID, role: role, focus: focus, writes: writes, released: r.Method != http.MethodPost || r.Header.Get("Mcp-Method") == ""}
 		h := &mcp.Handler{Log: log, Registry: registry, Sessions: sessions, ServerInfo: mcp.Implementation{Name: "mddb", Version: cfg.Version}}
 		h.HandleMCP(w, r.WithContext(ctx))
 	}
@@ -177,6 +182,8 @@ type workspaceRegistry struct {
 	wsID  ksid.ID
 	role  identityv1.WorkspaceRole
 	focus *voiceFocusState
+	// writes is the user-scoped write-rate tier that HTTP mutations share.
+	writes *ratetier.Tier
 	// Released GET carries no per-POST conversation metadata.
 	released bool
 }
@@ -306,6 +313,12 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 		if s.Name == params.Name {
 			if !m.role.CanEdit() {
 				return mcp.RawToolResult{}, mcp.ErrInvalidParams("tool %s requires editor access to the active workspace", params.Name)
+			}
+			// Refused before the tool runs, as HTTP refuses before its handler:
+			// nothing changed, so the caller may resend after the delay.
+			if limit := m.writes.Allow(m.user.ID.String()); !limit.Allowed {
+				refusal := mutationToolError(dto.RateLimitExceeded(ratelimit.RetryAfterSeconds(limit.RetryAfter)))
+				return mcp.RawToolResult{Meta: refusal.Meta, Structured: refusal.Structured, IsError: refusal.IsError}, nil
 			}
 			result, err := s.Handler(ctx, params)
 			return m.contextualResult(ctx, result), err

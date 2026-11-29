@@ -54,6 +54,13 @@ type Tier struct {
 	Limiter *ratelimit.Limiter
 }
 
+// Allow charges one request from identifier's bucket in this tier. Every
+// transport that admits an operation of this tier charges the same bucket, so
+// an operation costs the same whichever transport carries it.
+func (t *Tier) Allow(identifier string) ratelimit.Result {
+	return t.Limiter.Allow(BuildKey(t.Scope, identifier, t.Name))
+}
+
 // Limiters holds active rate limiters.
 type Limiters struct {
 	Auth       Tier
@@ -127,7 +134,9 @@ func (l *Limiters) MatchAuth(method, path string) *Tier {
 	}
 
 	// Search, MCP, ephemeral selection, and voice signaling have their own access controls. Voice
-	// offers also pass voiceGateway.admit, a per-user and global offer and session limit.
+	// offers also pass voiceGateway.admit, a per-user and global offer and session limit. An MCP POST
+	// carries reads and writes alike, so its transport is a read; each MCP write tool call also
+	// charges the Write tier, the same bucket as the equivalent HTTP mutation.
 	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search") || strings.HasPrefix(path, "/api/voicegateway/v1/voice/rtc/") || strings.HasPrefix(path, "/api/voicegateway/v2/voice/rtc/")) {
 		return &l.ReadAuth
 	}

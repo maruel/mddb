@@ -150,7 +150,7 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	if err := (&workspaceRegistry{svc: svc}).validateToolSchemas(); err != nil {
 		log.Error("Go Mode MCP disabled: invalid tool schemas", "err", err)
 	} else {
-		mcpHandler := WrapAuthReadRaw(goModeMCP(log, svc, hcfg, nh, focus), svc, hcfg, identityv1.WSRoleViewer, limiters)
+		mcpHandler := WrapAuthReadRaw(goModeMCP(log, svc, hcfg, nh, focus, &limiters.Write), svc, hcfg, identityv1.WSRoleViewer, limiters)
 		mux.Handle("POST "+goModeMCPEndpoint, mcpHandler)
 		mux.Handle("GET "+goModeMCPEndpoint, mcpHandler)
 		mux.Handle("DELETE "+goModeMCPEndpoint, mcpHandler)

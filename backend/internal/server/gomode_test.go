@@ -732,6 +732,10 @@ func TestGoModeMCPWriteTools(t *testing.T) {
 func TestGoModeMCPRefusalsMatchHTTP(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
+	// The cases write more than a user's write burst; quota refusals, not the
+	// shared write rate, are under test.
+	admin, _ := setupGoModeWorkspace(t, env, "gomode-refusals-admin@example.com")
+	env.publishWriteRate(t, admin, 0)
 	token, wsID := setupGoModeWorkspace(t, env, "gomode-quota@example.com")
 	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
 	var page dto.CreatePageResponse
@@ -796,6 +800,88 @@ func TestGoModeMCPRefusalsMatchHTTP(t *testing.T) {
 				t.Fatalf("HTTP quota details = %+v", httpErr.Details)
 			}
 			expectMCPRefusal(t, env, token, c.tool, c.args(), httpErr)
+		})
+	}
+}
+
+// TestGoModeMCPWriteRate checks that equivalent HTTP and MCP mutations share
+// one write rate while reads stay uncharged.
+func TestGoModeMCPWriteRate(t *testing.T) {
+	t.Parallel()
+	env := setupTestEnv(t)
+	// The first account is the global administrator that publishes the rate.
+	admin, _ := setupGoModeWorkspace(t, env, "rate-admin@example.com")
+	type account struct{ token, base string }
+	httpWrite := func(t *testing.T, a account, title string) (int, dto.ErrorResponse) {
+		var failure dto.ErrorResponse
+		code := env.doJSON(t, http.MethodPost, a.base+"0/page/create", dto.CreatePageRequest{Title: title, Content: "Body"}, &failure, a.token)
+		return code, failure
+	}
+	mcpWrite := func(t *testing.T, a account, title string) mcpToolOutcome {
+		return callMCPTool(t, env, a.token, "page_create", map[string]any{"title": title, "content": "Body"})
+	}
+	roots := func(t *testing.T, a account) int {
+		var children dto.ListNodeChildrenResponse
+		if code := env.doJSON(t, http.MethodGet, a.base+"0/children", nil, &children, a.token); code != http.StatusOK {
+			t.Fatalf("HTTP read: %d", code)
+		}
+		return len(children.Nodes)
+	}
+	// One read of each kind: the bucket holds one write, so a read charged as
+	// a write would empty it.
+	reads := func(t *testing.T, a account) {
+		roots(t, a)
+		for _, tool := range []string{"workspaces_list", "nodes_list"} {
+			if out := callMCPTool(t, env, a.token, tool, map[string]any{}); out.IsError {
+				t.Fatalf("MCP %s refused: %+v", tool, out)
+			}
+		}
+	}
+	cases := []struct {
+		name  string
+		first func(t *testing.T, a account)
+	}{
+		{"http first", func(t *testing.T, a account) {
+			if code, failure := httpWrite(t, a, "HTTP"); code != http.StatusOK {
+				t.Fatalf("first HTTP write = %d %+v", code, failure)
+			}
+		}},
+		{"mcp first", func(t *testing.T, a account) {
+			if out := mcpWrite(t, a, "MCP"); out.IsError {
+				t.Fatalf("first MCP write = %+v", out)
+			}
+		}},
+		{"reads first", func(t *testing.T, a account) {
+			reads(t, a)
+			if out := mcpWrite(t, a, "MCP"); out.IsError {
+				t.Fatalf("MCP write after reads = %+v", out)
+			}
+		}},
+	}
+	// Accounts exist before the rate drops: creating one writes.
+	accounts := make([]account, len(cases))
+	for i := range cases {
+		token, ws := setupGoModeWorkspace(t, env, fmt.Sprintf("rate-%d@example.com", i))
+		accounts[i] = account{token, "/api/v1/workspaces/" + ws.String() + "/nodes/"}
+	}
+	// One write per minute leaves each user a single write in the bucket.
+	env.publishWriteRate(t, admin, 1)
+
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := accounts[i]
+			before := roots(t, a)
+			c.first(t, a)
+			// Reads in the same session as the write are not charged as writes.
+			reads(t, a)
+			code, httpErr := httpWrite(t, a, "refused")
+			if code != http.StatusTooManyRequests || httpErr.Error.Code != dto.ErrorCodeRateLimitExceeded {
+				t.Fatalf("HTTP write over the rate = %d %+v", code, httpErr)
+			}
+			expectMCPRefusal(t, env, a.token, "page_create", map[string]any{"title": "refused", "content": "Body"}, httpErr)
+			if after := roots(t, a); after != before+1 {
+				t.Fatalf("root nodes %d -> %d, want exactly the one admitted write", before, after)
+			}
 		})
 	}
 }

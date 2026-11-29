@@ -179,6 +179,22 @@ func setupTestEnv(t testing.TB) *testEnv {
 	}
 }
 
+// publishWriteRate publishes perMin as the server write rate through the
+// administrator API, keeping the other rates. The first registered account
+// is the administrator. HTTP and MCP writes share each user's write budget, so
+// a test that writes more than its burst raises the rate here.
+func (e *testEnv) publishWriteRate(t testing.TB, admin string, perMin int) {
+	var current dto.ServerConfigResponse
+	if code := e.doJSON(t, http.MethodGet, "/api/v1/server/config", nil, &current, admin); code != http.StatusOK {
+		t.Fatalf("read server config: %d", code)
+	}
+	r := current.RateLimits
+	limits := dto.RateLimitsConfigUpdate{AuthRatePerMin: r.AuthRatePerMin, WriteRatePerMin: perMin, ReadAuthRatePerMin: r.ReadAuthRatePerMin, ReadUnauthRatePerMin: r.ReadUnauthRatePerMin}
+	if code := e.doJSON(t, http.MethodPost, "/api/v1/server/config", dto.UpdateServerConfigRequest{RateLimits: &limits}, nil, admin); code != http.StatusOK {
+		t.Fatalf("publish write rate: %d", code)
+	}
+}
+
 // doJSON performs an HTTP request, decodes the JSON response, and returns the status code.
 // Body is always read and closed before returning.
 func (e *testEnv) doJSON(t testing.TB, method, path string, body, response any, token string) int {
