@@ -31,7 +31,7 @@ help:
 	@printf '  %-24s - %s\n' 'make fix' 'Apply every autofix and regenerate the SDK and file index'
 	@printf '  %-24s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
 	@printf '  %-24s - %s\n' 'make test' 'Run unit tests'
-	@printf '  %-24s - %s\n' 'make test-e2e' 'Run Playwright e2e tests (slow, parallel); SPEC=e2e/x.spec.ts[:LINE] runs one'
+	@printf '  %-24s - %s\n' 'make test-e2e' 'Run Playwright e2e tests (slow, parallel); FILES=e2e/x.spec.ts[:LINE] runs only those'
 	@printf '  %-24s - %s\n' 'make test-smoke' 'Run the live Gemini voice gateway smoke test (slow, needs GEMINI_API_KEY)'
 	@printf '  %-24s - %s\n' 'make benchmark' 'Run frontend micro-benchmarks (tinybench)'
 	@printf '  %-24s - %s\n' 'make build' 'Build the Go server (generates types and frontend)'
@@ -76,18 +76,18 @@ benchmark:
 	@pnpm exec tsx scripts/bench.ts 'frontend/src/**/*.bench.ts'
 
 # Run the complete browser suite and verify its saved data with normal pairing limits.
-# SPEC=e2e/file.spec.ts[:LINE] runs one spec and skips the tagged Go tests and
-# the saved-data verification, which expects the whole suite's pages. Both
-# rebuild the embedded frontend first, so a stale dist never serves superseded
-# browser code.
-test-e2e: $(FRONTEND_STAMP) $(if $(SPEC),frontend-build,test-e2e-go)
+# FILES=e2e/file.spec.ts[:LINE] runs only the named specs and skips the tagged
+# Go tests and the saved-data verification, which expects the whole suite's
+# pages. Both rebuild the embedded frontend first, so a stale dist never serves
+# superseded browser code.
+test-e2e: $(FRONTEND_STAMP) $(if $(FILES),frontend-build,test-e2e-go)
 	@pnpm exec playwright install --no-shell chromium
 	@uv run --locked python scripts/clean_data_e2e.py
-	@pnpm exec playwright test $(SPEC) $(PLAYWRIGHT_ARGS); \
+	@pnpm exec playwright test $(FILES) $(PLAYWRIGHT_ARGS); \
 	e2e_exit=$$?; \
 	cp -f ./data-e2e/server.log playwright-report/server.log 2>/dev/null || true; \
 	if [ $$e2e_exit -ne 0 ]; then echo 'Server Log: ./data-e2e/server.log'; exit $$e2e_exit; fi
-	@[ -n "$(SPEC)" ] || uv run --locked python scripts/verify_e2e_data.py
+	@[ -n "$(FILES)" ] || uv run --locked python scripts/verify_e2e_data.py
 	@pnpm exec node e2e/inject-tag-colors.cjs
 
 # Documentation captures for the websites. Rebuilds the embedded frontend and

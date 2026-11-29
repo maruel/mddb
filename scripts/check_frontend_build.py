@@ -36,7 +36,7 @@ def main() -> int:
         return 0
     print(
         f"The embedded frontend is older than {source.relative_to(ROOT_DIR)}.\n"
-        "Run `make frontend-build`, or use `make test-e2e SPEC=e2e/file.spec.ts`, which builds first.",
+        "Run `make frontend-build`, or use `make test-e2e FILES=e2e/file.spec.ts`, which builds first.",
         file=sys.stderr,
     )
     return 1
