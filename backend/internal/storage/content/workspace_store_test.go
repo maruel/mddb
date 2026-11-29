@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	notionv1 "github.com/maruel/mddb/backend/internal/notion/data/v1"
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -1312,7 +1313,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 		})
 
 		t.Run("DeleteTable", func(t *testing.T) {
-			if err := ws.DeleteTable(ctx, tableID, author); err != nil {
+			if _, _, err := ws.DeleteTableFromNode(ctx, tableID, author); err != nil {
 				t.Fatalf("failed to delete table: %v", err)
 			}
 			if _, err := ws.ReadTable(tableID); err == nil {
@@ -1933,6 +1934,46 @@ func TestWorkspaceFileStore(t *testing.T) {
 		}
 	})
 
+	t.Run("DeletePage commits the whole subtree", func(t *testing.T) {
+		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
+			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+				svc, id := testFileStore(t)
+				svc.git = git.NewManagerWithBackend(svc.rootDir, "Test", "test@example.com", backend)
+				if err := svc.InitWorkspace(t.Context(), id); err != nil {
+					t.Fatal(err)
+				}
+				ws, err := svc.GetWorkspaceStore(t.Context(), id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a := git.Author{Name: "Test", Email: "test@example.com"}
+				parent, err := ws.CreatePageUnderParent(t.Context(), 0, "Parent", "body", a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ws.CreatePageUnderParent(t.Context(), parent.ID, "Child", "child", a); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ws.SaveAsset(t.Context(), parent.ID, "photo.png", strings.NewReader("png"), 3, a); err != nil {
+					t.Fatal(err)
+				}
+				table, err := ws.CreateTableUnderParent(t.Context(), 0, "Table", []contentv1.Property{{Name: "Name", Type: "text"}}, a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// A table-only node has no index.md.
+				for _, node := range []ksid.ID{parent.ID, table.ID} {
+					if _, err := ws.DeletePage(t.Context(), node, a); err != nil {
+						t.Fatal(err)
+					}
+					if status := runGit(t.Context(), t, ws.wsDir, "status", "--porcelain"); status != "" {
+						t.Fatalf("deletion of %s left uncommitted changes:\n%s", node, status)
+					}
+				}
+			})
+		}
+	})
+
 	t.Run("ErrorHandling", func(t *testing.T) {
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
@@ -2448,7 +2489,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err := ws.WriteTable(t.Context(), n, false, author); !errors.Is(err, errQuotaExceeded) {
 				t.Fatalf("metadata growth: %v", err)
 			}
-			if err := ws.DeleteTable(t.Context(), n.ID, author); err != nil {
+			if _, _, err := ws.DeleteTableFromNode(t.Context(), n.ID, author); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -3440,6 +3481,312 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatalf("over-quota read: %d rows (%v)", len(rows), err)
 			}
 		})
+		t.Run("a JSONL-only table is a table node after a restart", func(t *testing.T) {
+			svc, ws, wsID := initWS(t)
+			id := ksid.NewID()
+			at := storagev1.ToTime(time.Unix(1_700_000_000, 0))
+			record := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"Name": "Alpha"}, Created: at, Modified: at}
+			unit := &ImportedNode{ID: id, Table: &ImportedTable{
+				Properties: json.RawMessage(`[{"name":"Name","type":"text"}]`),
+				Records:    []*contentv1.DataRecord{record},
+			}}
+			if err := ws.ImportNode(t.Context(), unit); err != nil {
+				t.Fatal(err)
+			}
+			// The importer records the title only in its manifest; page entries
+			// keep their title in index.md.
+			var manifest []byte
+			for _, e := range []notionv1.NodeEntry{{ID: ksid.NewID(), Title: "Page", Type: "document"}, {ID: id, Title: "Tasks", Type: "table"}} {
+				line, err := json.Marshal(e)
+				if err != nil {
+					t.Fatal(err)
+				}
+				manifest = append(append(manifest, line...), '\n')
+			}
+			if err := os.WriteFile(filepath.Join(ws.wsDir, "nodes.jsonl"), manifest, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			restarted, err := NewFileStoreService(svc.rootDir, git.NewManager(svc.rootDir, "Test", "test@example.com"), svc.wsSvc, svc.orgSvc, svc.settings, failOnShutdown(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := restarted.GetWorkspaceStore(t.Context(), wsID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed, err := store.ListNodeSummaries(t.Context(), nil, 0, 10)
+			if err != nil || len(listed.Nodes) != 1 {
+				t.Fatalf("discovered %+v (%v)", listed.Nodes, err)
+			}
+			want := listed.Nodes[0]
+			if want.ID != id || want.Type != NodeTypeTable || want.Title != "Tasks" || len(want.Properties) != 1 || want.Properties[0].Name != "Name" {
+				t.Fatalf("summary %+v", want)
+			}
+			// Every reader classifies and describes the node alike.
+			node, err := store.ReadNode(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			children, err := store.ListChildren(0)
+			if err != nil || len(children) != 1 {
+				t.Fatalf("children %+v (%v)", children, err)
+			}
+			table, err := store.ReadTable(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := store.ReadPageSnapshot(t.Context(), id, 0, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, got := range map[string]*Node{"ReadNode": node, "ListChildren": children[0], "ReadTable": table, "ReadPageSnapshot": &snapshot.Node} {
+				if got.Type != NodeTypeTable || got.Title != want.Title || got.SchemaRevision != want.SchemaRevision {
+					t.Errorf("%s: type=%s title=%q schema=%s, want %s %q %s", name, got.Type, got.Title, got.SchemaRevision, want.Type, want.Title, want.SchemaRevision)
+				}
+			}
+			if !store.TableExists(id) {
+				t.Error("TableExists disagrees with discovery")
+			}
+			revision, err := RecordRevision(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.ReplaceRecord(t.Context(), id, record.ID, map[string]any{"Name": "Beta"}, revision, want.SchemaRevision, author); err != nil {
+				t.Fatal(err)
+			}
+			if rows, err := store.ReadRecordsPage(id, 0, 10); err != nil || len(rows) != 1 || rows[0].Data["Name"] != "Beta" {
+				t.Fatalf("records %+v (%v)", rows, err)
+			}
+			// Adding metadata.json keeps the table's single allocation and its title.
+			limitImport(store, func(q *storagev1.ResourceQuotas) { q.MaxTablesPerWorkspace = 1 })
+			renamed, err := store.MutateTable(t.Context(), id, author, func(n *Node) error {
+				n.Properties = append(n.Properties, contentv1.Property{Name: "Done", Type: contentv1.PropertyTypeCheckbox})
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("schema edit charged a second table: %v", err)
+			}
+			if renamed.Title != "Tasks" || len(renamed.Properties) != 2 {
+				t.Fatalf("edited table %+v", renamed)
+			}
+			if u, err := scanUsage(store.wsDir); err != nil || u.tables != 1 {
+				t.Fatalf("tables=%d (%v)", u.tables, err)
+			}
+			// Deletion stays available over every exceeded ceiling and frees the table.
+			limitImport(store, func(q *storagev1.ResourceQuotas) {
+				q.MaxTablesPerWorkspace, q.MaxColumnsPerTable, q.MaxRecordsPerTable, q.MaxStorageBytes = 0, 0, 0, 0
+			})
+			remaining, deleted, err := store.DeleteTableFromNode(t.Context(), id, author)
+			if err != nil || remaining != nil || deleted.NodeID != id {
+				t.Fatalf("delete: remaining=%+v deleted=%+v (%v)", remaining, deleted, err)
+			}
+			if _, err := os.Stat(filepath.Join(store.wsDir, id.String())); !os.IsNotExist(err) {
+				t.Fatalf("deleted table directory: %v", err)
+			}
+			if listed, err := store.ListNodeSummaries(t.Context(), nil, 0, 10); err != nil || len(listed.Nodes) != 0 {
+				t.Fatalf("listed after deletion %+v (%v)", listed.Nodes, err)
+			}
+			if u, err := scanUsage(store.wsDir); err != nil || u.tables != 0 || u.bytes != 0 {
+				t.Fatalf("usage after deletion %+v (%v)", u, err)
+			}
+		})
+		t.Run("a bad import manifest only loses titles", func(t *testing.T) {
+			entry := func(id ksid.ID, title string) string {
+				line, err := json.Marshal(notionv1.NodeEntry{ID: id, Title: title, Type: "table"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(line)
+			}
+			for name, tc := range map[string]struct {
+				// manifest writes nodes.jsonl for tables a and b.
+				manifest       func(t *testing.T, path string, a, b ksid.ID)
+				titleA, titleB string
+			}{
+				"corrupt and overlong lines": {func(t *testing.T, path string, a, b ksid.ID) {
+					data := entry(a, "A") + "\n{\"id\":\n" + strings.Repeat("x", MaxSnapshotMetadataBytes+1) + "\n" + entry(b, "B") + "\n"
+					if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}, "A", "B"},
+				"partial last line": {func(t *testing.T, path string, a, b ksid.ID) {
+					line := entry(b, "B")
+					if err := os.WriteFile(path, []byte(entry(a, "A")+"\n"+line[:len(line)-5]), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}, "A", ""},
+				"unreadable manifest": {func(t *testing.T, path string, _, _ ksid.ID) {
+					// A directory opens but fails every read, even for root.
+					if err := os.Mkdir(path, 0o755); err != nil { //nolint:gosec // G301: test-owned directory.
+						t.Fatal(err)
+					}
+				}, "", ""},
+			} {
+				t.Run(name, func(t *testing.T) {
+					_, ws, _ := initWS(t)
+					a, b := ksid.NewID(), ksid.NewID()
+					for _, id := range []ksid.ID{a, b} {
+						unit := &ImportedNode{ID: id, Table: &ImportedTable{Properties: json.RawMessage(`[{"name":"Name","type":"text"}]`)}}
+						if err := ws.ImportNode(t.Context(), unit); err != nil {
+							t.Fatal(err)
+						}
+					}
+					tc.manifest(t, filepath.Join(ws.wsDir, "nodes.jsonl"), a, b)
+					want := map[ksid.ID]string{a: tc.titleA, b: tc.titleB}
+					children, err := ws.ListChildren(0)
+					if err != nil || len(children) != 2 {
+						t.Fatalf("children %+v (%v)", children, err)
+					}
+					listed, err := ws.ListNodeSummaries(t.Context(), nil, 0, 10)
+					if err != nil || len(listed.Nodes) != 2 {
+						t.Fatalf("summaries %+v (%v)", listed.Nodes, err)
+					}
+					for _, n := range slices.Concat(children, listed.Nodes) {
+						if n.Type != NodeTypeTable || n.Title != want[n.ID] {
+							t.Errorf("node %s: type=%s title=%q, want %q", n.ID, n.Type, n.Title, want[n.ID])
+						}
+					}
+					for id, title := range want {
+						if n, err := ws.ReadNode(t.Context(), id); err != nil || n.Title != title {
+							t.Errorf("ReadNode %s: %+v (%v)", id, n, err)
+						}
+						if n, err := ws.ReadTable(id); err != nil || n.Title != title {
+							t.Errorf("ReadTable %s: %+v (%v)", id, n, err)
+						}
+					}
+					if _, _, err := ws.DeleteTableFromNode(t.Context(), a, author); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := ws.DeletePage(t.Context(), b, author); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+		})
+		t.Run("an imported schema header past 64 KiB stays listed, editable and deletable", func(t *testing.T) {
+			options := make([]contentv1.SelectOption, 2000)
+			for i := range options {
+				options[i] = contentv1.SelectOption{ID: fmt.Sprintf("option-%04d", i), Name: fmt.Sprintf("Option number %04d", i)}
+			}
+			props, err := json.Marshal([]contentv1.Property{{Name: "Status", Type: contentv1.PropertyTypeSelect, Options: options}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, metadata := range map[string][]byte{"JSONL-only": nil, "views-only metadata.json": []byte(`{"views":[{"name":"All"}]}`)} {
+				t.Run(name, func(t *testing.T) {
+					_, ws, _ := initWS(t)
+					id := ksid.NewID()
+					if err := ws.ImportNode(t.Context(), &ImportedNode{ID: id, Metadata: metadata, Table: &ImportedTable{Properties: props}}); err != nil {
+						t.Fatal(err)
+					}
+					if info, err := os.Stat(filepath.Join(ws.wsDir, id.String(), "data.jsonl")); err != nil || info.Size() <= MaxSnapshotMetadataBytes {
+						t.Fatalf("header is not past the metadata bound: %v", err)
+					}
+					listed, err := ws.ListNodeSummaries(t.Context(), nil, 0, 10)
+					if err != nil || len(listed.Nodes) != 1 || len(listed.Nodes[0].Properties) != 1 || len(listed.Nodes[0].Properties[0].Options) != len(options) {
+						t.Fatalf("summaries (%v)", err)
+					}
+					if snapshot, err := ws.ReadPageSnapshot(t.Context(), id, 0, 64); err != nil || snapshot.Node.SchemaRevision != listed.Nodes[0].SchemaRevision {
+						t.Fatalf("snapshot (%v)", err)
+					}
+					if n, err := ws.ReadNode(t.Context(), id); err != nil || len(n.Properties) != 1 {
+						t.Fatalf("ReadNode (%v)", err)
+					}
+					edited, err := ws.MutateTable(t.Context(), id, author, func(n *Node) error { n.Title = "Edited"; return nil })
+					if err != nil || edited.Title != "Edited" || len(edited.Properties[0].Options) != len(options) {
+						t.Fatalf("MutateTable (%v)", err)
+					}
+					if n, err := ws.ReadTable(id); err != nil || n.Title != "Edited" {
+						t.Fatalf("ReadTable after edit (%v)", err)
+					}
+					if _, err := ws.DeletePage(t.Context(), id, author); err != nil {
+						t.Fatal(err)
+					}
+					if listed, err := ws.ListNodeSummaries(t.Context(), nil, 0, 10); err != nil || len(listed.Nodes) != 0 {
+						t.Fatalf("listed after deletion (%v)", err)
+					}
+				})
+			}
+		})
+		t.Run("oversized table metadata stays listed, readable and deletable", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			n, err := ws.CreateTableUnderParent(t.Context(), 0, "Small", nil, author)
+			if err != nil {
+				t.Fatal(err)
+			}
+			big := strings.Repeat("t", MaxSnapshotMetadataBytes)
+			// No writer bounds metadata.json; the post-write read must not either.
+			grown, err := ws.MutateTable(t.Context(), n.ID, author, func(n *Node) error { n.Title = big; return nil })
+			if err != nil || grown.Title != big {
+				t.Fatalf("growth past the snapshot bound: %v", err)
+			}
+			metadata := filepath.Join(ws.wsDir, n.ID.String(), "metadata.json")
+			stored, err := os.ReadFile(metadata) //nolint:gosec // G304: test-owned workspace.
+			if err != nil || len(stored) <= MaxSnapshotMetadataBytes {
+				t.Fatalf("stored %d bytes (%v)", len(stored), err)
+			}
+			if children, err := ws.ListChildren(0); err != nil || len(children) != 1 || children[0].Title != big {
+				t.Fatalf("children %d (%v)", len(children), err)
+			}
+			if got, err := ws.ReadNode(t.Context(), n.ID); err != nil || got.Type != NodeTypeTable || got.Title != big {
+				t.Fatalf("ReadNode: %v", err)
+			}
+			// ReadTable reads it whole too.
+			got, err := ws.ReadTable(n.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Title != big || got.Created != n.Created || got.Modified.Before(n.Created) {
+				t.Fatalf("ReadTable: created=%v modified=%v, want created %v", got.Created, got.Modified, n.Created)
+			}
+			// Snapshot readers keep their bound, so a mutation fails before it writes.
+			if _, err := ws.ReadNodeSummary(t.Context(), n.ID); err == nil {
+				t.Fatal("summary read oversized metadata")
+			}
+			if _, err := ws.MutateTable(t.Context(), n.ID, author, func(n *Node) error { n.Title = "Small"; return nil }); err == nil {
+				t.Fatal("mutation of oversized metadata succeeded past its summary read")
+			}
+			if after, err := os.ReadFile(metadata); err != nil || !bytes.Equal(after, stored) { //nolint:gosec // G304: test-owned workspace.
+				t.Fatalf("failed mutation changed metadata (%v)", err)
+			}
+			remaining, _, err := ws.DeleteTableFromNode(t.Context(), n.ID, author)
+			if err != nil || remaining != nil {
+				t.Fatalf("delete: %+v (%v)", remaining, err)
+			}
+			if _, err := os.Stat(filepath.Dir(metadata)); !os.IsNotExist(err) {
+				t.Fatalf("deleted table directory: %v", err)
+			}
+		})
+		t.Run("a page's data.jsonl becomes a table only without the page", func(t *testing.T) {
+			_, ws, _ := initWS(t)
+			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Page", "body", author)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ws.AppendRecord(t.Context(), n.ID, &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{}}, author); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := ws.ReadNodeSummary(t.Context(), n.ID); err != nil || got.Type != NodeTypeDocument {
+				t.Fatalf("page with records: %+v (%v)", got, err)
+			}
+			if ws.TableExists(n.ID) {
+				t.Error("a page's data.jsonl made a table")
+			}
+			if _, err := ws.ReadTable(n.ID); !errors.Is(err, ErrTableNotFound) {
+				t.Fatalf("ReadTable: %v", err)
+			}
+			if _, _, err := ws.DeleteTableFromNode(t.Context(), n.ID, author); !errors.Is(err, ErrTableNotFound) {
+				t.Fatalf("DeleteTableFromNode removed a page's records: %v", err)
+			}
+			remaining, _, err := ws.DeletePageFromNode(t.Context(), n.ID, author)
+			if err != nil || remaining == nil || remaining.Type != NodeTypeTable || remaining.Title != "" || !remaining.Changes.Title {
+				t.Fatalf("remaining %+v (%v)", remaining, err)
+			}
+			listed, err := ws.ListNodeSummaries(t.Context(), nil, 0, 10)
+			if err != nil || len(listed.Nodes) != 1 || listed.Nodes[0].Type != NodeTypeTable {
+				t.Fatalf("listed %+v (%v)", listed.Nodes, err)
+			}
+		})
 		t.Run("hybrid unit is admitted whole", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			id := ksid.NewID()
@@ -4402,6 +4749,8 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			}
 		})
 	})
+	// ImportNode stages one asset and publishes one new hosted-import unit
+	// beside existing nodes, as the Notion importer does.
 	b.Run("ImportNode", func(b *testing.B) {
 		for _, nodes := range []int{100, 1000, 5000} {
 			b.Run(strconv.Itoa(nodes), func(b *testing.B) {
@@ -4439,8 +4788,6 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			})
 		}
 	})
-	// ImportNode stages one asset and publishes one new hosted-import unit
-	// beside existing nodes, as the Notion importer does.
 }
 
 // assetFinalErrorReader reports a source failure together with its final bytes.

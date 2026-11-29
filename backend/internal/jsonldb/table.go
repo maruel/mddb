@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"os"
 	"path/filepath"
@@ -761,4 +762,40 @@ func (t *Table[T]) writeLocked(f *os.File) error {
 		return fmt.Errorf("failed to flush writer: %w", err)
 	}
 	return nil
+}
+
+// ReadSchemaHeader reads and validates only the schema header of the JSONL
+// table at path, so a caller needing the schema does not load every row.
+// Like the writer, it holds the whole header line in memory. It skips blank
+// lines and treats an empty file as a zero header, as NewTable does. A
+// missing file returns an error matching fs.ErrNotExist.
+func ReadSchemaHeader(path string) (h *jsonldbv1.SchemaHeader, err error) {
+	f, err := os.Open(path) //nolint:gosec // G304: callers pass owned table paths.
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	return readSchemaHeader(bufio.NewReader(f), path)
+}
+
+func readSchemaHeader(r *bufio.Reader, name string) (*jsonldbv1.SchemaHeader, error) {
+	for {
+		line, e := r.ReadBytes('\n')
+		if line = bytes.TrimSuffix(line, []byte{'\n'}); len(line) > 0 {
+			h := &jsonldbv1.SchemaHeader{}
+			if err := json.Unmarshal(line, h); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal schema header in %s: %w", name, err)
+			}
+			if err := h.Validate(); err != nil {
+				return nil, fmt.Errorf("invalid schema header in %s: %w", name, err)
+			}
+			return h, nil
+		}
+		if e == io.EOF {
+			return &jsonldbv1.SchemaHeader{}, nil
+		}
+		if e != nil {
+			return nil, e
+		}
+	}
 }

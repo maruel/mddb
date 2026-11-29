@@ -1,4 +1,4 @@
-// Tests hosted Notion import admission, retained progress, and parity with standalone exports.
+// Tests hosted Notion import admission, discoverable retained progress, and parity with standalone exports.
 
 package notion
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,7 +45,7 @@ func TestExtractor(t *testing.T) {
 					t.Fatalf("standalone stats %+v, want %+v", got, want)
 				}
 				// Reusing the export's ID mapping makes both outputs comparable.
-				svc, wsID := hostedWorkspace(t, nil)
+				svc, _, wsID := hostedWorkspace(t, nil)
 				hostedDir := filepath.Join(svc.RootDir(), wsID.String())
 				exported := filepath.Join(exportDir, "export")
 				mapping, err := os.ReadFile(filepath.Join(exported, "notion_id_mapping.json")) //nolint:gosec // G304: test-owned path.
@@ -97,6 +98,78 @@ func TestExtractor(t *testing.T) {
 				checkRetained(t, svc, wsID, want)
 			})
 		})
+		t.Run("a database without views is listed, edited and deleted over quota", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				api := newFakeNotion(t)
+				svc, workspaces, wsID := hostedWorkspace(t, nil)
+				if _, err := NewExtractor(api.client(), hostedWriter(svc, wsID), nil).Extract(t.Context(), ExtractOptions{IncludeContent: true}); err != nil {
+					t.Fatal(err)
+				}
+				// runImport retires the workspace indexes after the import.
+				svc.InvalidateWorkspaceStore(wsID)
+				store, err := svc.GetWorkspaceStore(t.Context(), wsID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// The sidebar lists the workspace root's children.
+				tasks := findChild(t, store, "Tasks")
+				if tasks == nil || tasks.Type != content.NodeTypeTable || len(tasks.Properties) != 3 {
+					t.Fatalf("imported database %+v", tasks)
+				}
+				if _, err := os.Stat(filepath.Join(svc.RootDir(), wsID.String(), tasks.ID.String(), "metadata.json")); !os.IsNotExist(err) {
+					t.Fatalf("a database without views stored metadata.json: %v", err)
+				}
+				rows, err := store.ReadRecordsPage(tasks.ID, 0, 10)
+				if err != nil || len(rows) != 2 {
+					t.Fatalf("records %+v (%v)", rows, err)
+				}
+				revision, err := content.RecordRevision(rows[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.ReplaceRecord(t.Context(), tasks.ID, rows[0].ID, map[string]any{"Name": "Renamed"}, revision, tasks.SchemaRevision, git.Author{}); err != nil {
+					t.Fatal(err)
+				}
+				if rows, err := store.ReadRecordsPage(tasks.ID, 0, 1); err != nil || rows[0].Data["Name"] != "Renamed" {
+					t.Fatalf("updated record %+v (%v)", rows, err)
+				}
+				_, before, err := store.GetWorkspaceUsage()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var tableBytes int64
+				err = filepath.WalkDir(filepath.Join(svc.RootDir(), wsID.String(), tasks.ID.String()), func(_ string, entry fs.DirEntry, err error) error {
+					if err != nil || entry.IsDir() {
+						return err
+					}
+					info, err := entry.Info()
+					tableBytes += info.Size()
+					return err
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := workspaces.Modify(wsID, func(w *identityv1.Workspace) error { w.Quotas.MaxStorageBytes = 0; return nil }); err != nil {
+					t.Fatal(err)
+				}
+				svc.InvalidateWorkspaceStore(wsID)
+				if store, err = svc.GetWorkspaceStore(t.Context(), wsID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.CreatePageUnderParent(t.Context(), 0, "Growth", "", git.Author{}); quotaResource(err) != "storage bytes" {
+					t.Fatalf("growth over quota: %v", err)
+				}
+				if _, err := store.DeletePage(t.Context(), tasks.ID, git.Author{}); err != nil {
+					t.Fatalf("delete over quota: %v", err)
+				}
+				if _, after, err := store.GetWorkspaceUsage(); err != nil || after != before-tableBytes {
+					t.Fatalf("usage %d after deleting %d of %d bytes (%v)", after, tableBytes, before, err)
+				}
+				if findChild(t, store, "Tasks") != nil {
+					t.Fatal("deleted database still listed")
+				}
+			})
+		})
 		t.Run("a quota rejection ends the batch with retained progress", func(t *testing.T) {
 			for name, tc := range map[string]struct {
 				limit    func(*storagev1.ResourceQuotas)
@@ -114,7 +187,7 @@ func TestExtractor(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					synctest.Test(t, func(t *testing.T) {
 						api := newFakeNotion(t)
-						svc, wsID := hostedWorkspace(t, tc.limit)
+						svc, _, wsID := hostedWorkspace(t, tc.limit)
 						stats, err := NewExtractor(api.client(), hostedWriter(svc, wsID), nil).Extract(t.Context(), ExtractOptions{IncludeContent: true})
 						if q, ok := errors.AsType[*content.QuotaError](err); !ok || q.Resource != tc.resource {
 							t.Fatalf("Extract error %v, want %s quota", err, tc.resource)
@@ -144,7 +217,7 @@ func TestExtractor(t *testing.T) {
 					{Object: "block", ID: "child1", Type: "child_page", ChildPage: &ChildPageBlock{Title: "Gone"}},
 					{Object: "block", ID: "child2", Type: "child_database", ChildDatabase: &ChildDatabaseBlock{Title: "Gone"}},
 				}
-				svc, wsID := hostedWorkspace(t, nil)
+				svc, _, wsID := hostedWorkspace(t, nil)
 				stats, err := NewExtractor(api.client(), hostedWriter(svc, wsID), nil).Extract(t.Context(), ExtractOptions{IncludeContent: true})
 				if err != nil {
 					t.Fatal(err)
@@ -178,7 +251,7 @@ func TestExtractor(t *testing.T) {
 							}
 							return &interruptedBody{data: data, cancel: cancel, eof: tc.eof}
 						}
-						svc, wsID := hostedWorkspace(t, nil)
+						svc, _, wsID := hostedWorkspace(t, nil)
 						stats, err := NewExtractor(api.client(), hostedWriter(svc, wsID), nil).Extract(ctx, ExtractOptions{IncludeContent: true})
 						if !errors.Is(err, context.Canceled) || !strings.HasPrefix(err.Error(), tc.stage) {
 							t.Fatalf("Extract error %v, want cancellation at %q", err, tc.stage)
@@ -327,7 +400,7 @@ func (b *interruptedBody) Read(p []byte) (int, error) {
 }
 
 // hostedWorkspace initializes a hosted workspace whose quotas limit adjusts.
-func hostedWorkspace(t *testing.T, limit func(*storagev1.ResourceQuotas)) (*content.FileStoreService, ksid.ID) {
+func hostedWorkspace(t *testing.T, limit func(*storagev1.ResourceQuotas)) (*content.FileStoreService, *identity.WorkspaceService, ksid.ID) {
 	dir := t.TempDir()
 	orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"))
 	if err != nil {
@@ -358,7 +431,7 @@ func hostedWorkspace(t *testing.T, limit func(*storagev1.ResourceQuotas)) (*cont
 	if err := svc.InitWorkspace(t.Context(), ws.ID); err != nil {
 		t.Fatal(err)
 	}
-	return svc, ws.ID
+	return svc, workspaces, ws.ID
 }
 
 func hostedWriter(svc *content.FileStoreService, wsID ksid.ID) *Writer {
@@ -379,6 +452,7 @@ func retained(s *ExtractStats) ExtractStats {
 // asset survives without its node, and no private staging may remain.
 func checkRetained(t *testing.T, svc *content.FileStoreService, wsID ksid.ID, want ExtractStats) {
 	dir := filepath.Join(svc.RootDir(), wsID.String())
+	units := map[ksid.ID]content.NodeType{}
 	var pages, tables, assets int
 	var stored int64
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
@@ -404,7 +478,7 @@ func checkRetained(t *testing.T, svc *content.FileStoreService, wsID ksid.ID, wa
 		if err != nil {
 			return err
 		}
-		unit := false
+		unit, page := false, false
 		for _, f := range files {
 			info, err := f.Info()
 			if err != nil {
@@ -414,7 +488,7 @@ func checkRetained(t *testing.T, svc *content.FileStoreService, wsID ksid.ID, wa
 			switch f.Name() {
 			case "index.md":
 				pages++
-				unit = true
+				unit, page = true, true
 			case "data.jsonl":
 				tables++
 				unit = true
@@ -426,6 +500,14 @@ func checkRetained(t *testing.T, svc *content.FileStoreService, wsID ksid.ID, wa
 		}
 		if !unit {
 			t.Errorf("orphan node directory %s holds %d files", name, len(files))
+		}
+		id, err := ksid.Parse(name)
+		if err != nil {
+			return err
+		}
+		units[id] = content.NodeTypeTable
+		if page {
+			units[id] = content.NodeTypeDocument
 		}
 		return filepath.SkipDir
 	})
@@ -444,6 +526,42 @@ func checkRetained(t *testing.T, svc *content.FileStoreService, wsID ksid.ID, wa
 	if usedPages, used, err := store.GetWorkspaceUsage(); err != nil || usedPages != pages || used != stored {
 		t.Errorf("usage pages=%d bytes=%d, retained pages=%d bytes=%d (%v)", usedPages, used, pages, stored, err)
 	}
+	listed, err := store.ListNodeSummaries(t.Context(), nil, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovered := map[ksid.ID]content.NodeType{}
+	for _, n := range listed.Nodes {
+		discovered[n.ID] = n.Type
+		if n.Title == "" {
+			t.Errorf("discovered %s %s without its imported title", n.Type, n.ID)
+		}
+	}
+	if !maps.Equal(discovered, units) {
+		t.Errorf("discovered %v, retained %v", discovered, units)
+	}
+}
+
+// quotaResource names the resource a quota error rejects, or "" for another error.
+func quotaResource(err error) string {
+	if q, ok := errors.AsType[*content.QuotaError](err); ok {
+		return q.Resource
+	}
+	return ""
+}
+
+// findChild returns the workspace root child titled title, or nil.
+func findChild(t *testing.T, store *content.WorkspaceFileStore, title string) *content.Node {
+	children, err := store.ListChildren(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range children {
+		if n.Title == title {
+			return n
+		}
+	}
+	return nil
 }
 
 // isNodeDir reports whether a workspace root directory name is a node ID.

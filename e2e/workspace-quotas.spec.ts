@@ -1,4 +1,4 @@
-// Exercises actionable quota refusals without resends and recovery.
+// Exercises actionable quota refusals without resends, recovery, and deleting imported tables over quota.
 
 import type { Page } from "@playwright/test";
 import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
@@ -127,4 +127,42 @@ test("a write is never resent after a server error", async ({ page, request }) =
   // An uncertain write asks the user to review rather than repeating it.
   await expect(page.getByTestId("workspace-feedback")).toContainText("The save could not be confirmed.");
   expect(writes()).toBe(1);
+});
+
+test("an imported JSONL-only table opens and deletes over quota", async ({ page, request }) => {
+  const { access, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { token } = await registerUser(request, "jsonl-only-table");
+  await gotoWithSession(page, token);
+  const wsID = await waitForWorkspace(page);
+  const ws = createClient(request, token).ws(wsID);
+  const table = await ws.createTable("0", { title: "Stored title", properties: [{ name: "Name", type: "text" }] });
+  await ws.createRecord(table.id, { data: { Name: "Imported row" } });
+  // The Notion importer stores a database without views as data.jsonl alone and
+  // records its title only in its manifest. Reuse the API-produced rows; only
+  // the manifest line is written here.
+  const dir = `data-e2e/${wsID}/${table.id}`;
+  await rm(`${dir}/metadata.json`);
+  expect(await readFile(`${dir}/data.jsonl`, "utf8")).toContain("Imported row");
+  const entry = { id: table.id, title: "Imported tasks", type: "table", created: 0, modified: 0 };
+  await writeFile(`data-e2e/${wsID}/nodes.jsonl`, `${JSON.stringify(entry)}\n`);
+  await page.reload();
+  await waitForWorkspace(page);
+  const node = page.getByTestId(`sidebar-node-${table.id}`);
+  await expect(node).toContainText("Imported tasks");
+  await node.click();
+  await expect(page).toHaveURL(new RegExp(table.id), { timeout: 10000 });
+  await expect(page.locator("table")).toBeVisible();
+  const read = await ws.getNode(table.id);
+  expect([read.has_table, read.has_page, read.title]).toEqual([true, false, "Imported tasks"]);
+  const records = await ws.listRecords(table.id, { ViewID: "", Filters: "", Sorts: "", Offset: 0, Limit: 10 });
+  expect((records.records ?? []).map((r) => r.data?.Name)).toEqual(["Imported row"]);
+  const config = await ws.getWorkspace();
+  await ws.updateWorkspace({ quotas: { ...config.quotas, max_storage_bytes: 0 } });
+  page.once("dialog", (dialog) => dialog.accept());
+  const item = node.locator("> div").first();
+  await item.hover();
+  await item.getByTestId("delete-node-button").click();
+  await expect(node).not.toBeVisible();
+  await expect(access(dir)).rejects.toThrow();
+  await expect(ws.getNode(table.id)).rejects.toThrow();
 });

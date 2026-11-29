@@ -433,7 +433,7 @@ type NodeResponse struct {
 	Icon           string            `json:"icon,omitempty" jsonschema:"description=Page icon: emoji character or MDI icon name"`
 	Cover          string            `json:"cover,omitempty" jsonschema:"description=Cover image asset filename"`
 	HasPage        bool              `json:"has_page" jsonschema:"description=Whether node has page content (index.md exists)"`
-	HasTable       bool              `json:"has_table" jsonschema:"description=Whether node has table content (metadata.json exists)"`
+	HasTable       bool              `json:"has_table" jsonschema:"description=Whether node has table content (metadata.json or a data.jsonl without index.md exists)"`
 	HasChildren    bool              `json:"has_children,omitempty" jsonschema:"description=Whether node has child nodes"`
 	Children       []NodeResponse    `json:"children,omitempty" jsonschema:"description=Nested nodes"`
 	AssetURLs      map[string]string `json:"asset_urls,omitempty" jsonschema:"description=Map of asset filename to signed URL"`

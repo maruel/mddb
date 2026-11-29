@@ -12,8 +12,10 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"io/fs"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"unicode/utf8"
@@ -229,43 +231,67 @@ func newNodePathIndex(discovery bool) *nodePathIndex {
 	return out
 }
 
-func (idx *nodePathIndex) scan(check func() error, dir string, parent ksid.ID) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
+// scan indexes the node directories of the workspace directory dir; a missing
+// directory holds none.
+func (idx *nodePathIndex) scan(check func() error, dir string) error {
+	// files holds the presence of index.md, metadata.json and data.jsonl.
+	type nodeDir struct {
+		id    ksid.ID
+		files [3]bool
 	}
-	for _, entry := range entries {
+	dirs := map[string]*nodeDir{".": {}}
+	var order []*nodeDir
+	err := filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if p == dir && errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
+			return err
+		}
 		if err := check(); err != nil {
 			return err
 		}
-		if !entry.IsDir() {
-			continue
+		if p == dir {
+			return nil
 		}
-		id, err := ksid.Parse(entry.Name())
+		rel, err := filepath.Rel(dir, p)
 		if err != nil {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		idx.parents[id] = parent
-		if idx.children != nil {
-			idx.children[parent] = insertID(idx.children[parent], id)
-			_, p := os.Stat(filepath.Join(path, "index.md"))
-			_, t := os.Stat(filepath.Join(path, "metadata.json"))
-			if p != nil && !os.IsNotExist(p) {
-				return p
-			}
-			if t != nil && !os.IsNotExist(t) {
-				return t
-			}
-			if p == nil || t == nil {
-				idx.discoverable[id] = struct{}{}
-			}
-		}
-		if err := idx.scan(check, path, id); err != nil {
 			return err
+		}
+		rel = filepath.ToSlash(rel)
+		parent := dirs[path.Dir(rel)]
+		if e.IsDir() {
+			id, err := ksid.Parse(e.Name())
+			if parent == nil || err != nil {
+				return fs.SkipDir
+			}
+			idx.parents[id] = parent.id
+			if idx.children != nil {
+				idx.children[parent.id] = insertID(idx.children[parent.id], id)
+			}
+			n := &nodeDir{id: id}
+			dirs[rel] = n
+			order = append(order, n)
+			return nil
+		}
+		if parent != nil && parent.id != 0 {
+			switch e.Name() {
+			case "index.md":
+				parent.files[0] = true
+			case "metadata.json":
+				parent.files[1] = true
+			case "data.jsonl":
+				parent.files[2] = true
+			}
+		}
+		return nil
+	})
+	if err != nil || idx.discoverable == nil {
+		return err
+	}
+	for _, n := range order {
+		if classifyNode(n.files[0], n.files[1], n.files[2]) != "" {
+			idx.discoverable[n.id] = struct{}{}
 		}
 	}
 	return nil

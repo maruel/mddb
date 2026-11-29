@@ -1924,3 +1924,58 @@ func obstructBlobRemoval(t *testing.T, table *Table[*blobTestRow], blob Blob) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadSchemaHeader(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		t.Run("published table", func(t *testing.T) {
+			table, path := setupTable(t)
+			props := json.RawMessage(`[{"name":"Name","type":"text"}]`)
+			if err := table.Replace(props, []*testRow{{ID: 1, Name: "a"}}); err != nil {
+				t.Fatal(err)
+			}
+			h, err := ReadSchemaHeader(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h.Version != jsonldbv1.CurrentVersion || len(h.Columns) != 2 || !bytes.Equal(h.Properties, props) {
+				t.Fatalf("header %+v", h)
+			}
+		})
+		t.Run("blank lines precede the header", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "t.jsonl")
+			if err := os.WriteFile(path, []byte("\n\n{\"version\":\"1.2\",\"columns\":[]}\n{\"id\":1}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if h, err := ReadSchemaHeader(path); err != nil || h.Version != "1.2" {
+				t.Fatalf("header %+v (%v)", h, err)
+			}
+		})
+		t.Run("empty file", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "t.jsonl")
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if h, err := ReadSchemaHeader(path); err != nil || h.Version != "" {
+				t.Fatalf("header %+v (%v)", h, err)
+			}
+		})
+	})
+	t.Run("error", func(t *testing.T) {
+		dir := t.TempDir()
+		if _, err := ReadSchemaHeader(filepath.Join(dir, "missing.jsonl")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing file: %v", err)
+		}
+		for name, data := range map[string]string{
+			"unsupported version": `{"version":"2.0","columns":[]}`,
+			"malformed header":    `{"version":`,
+		} {
+			path := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".jsonl")
+			if err := os.WriteFile(path, []byte(data+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if h, err := ReadSchemaHeader(path); err == nil {
+				t.Errorf("%s: header %+v", name, h)
+			}
+		}
+	})
+}

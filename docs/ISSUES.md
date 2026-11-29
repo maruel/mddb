@@ -7,6 +7,7 @@ Outstanding issues identified during full-stack review.
 ### Backend
 
 - **Unimplemented search** — `search_service.go` returns "not implemented" for full-text search. Two TODOs remain.
+- **Oversized table `metadata.json` breaks listings** — Editing an imported table whose `data.jsonl` header exceeds 64 KiB copies it into `metadata.json`; summary listings, including Go Mode node listing, then fail for every page holding the table. Bound it at writers (rejecting input v1 accepts needs v2) or degrade listings past it.
 
 ### Frontend
 
@@ -27,7 +28,9 @@ Outstanding issues identified during full-stack review.
 - **Dead code** — `convert.go:39` has `orgMembershipToResponse()` marked `//nolint:unused // Reserved for future use`. Remove or implement.
 - **No filter depth DoS protection** — `views.go:309` limits nesting to 10 but doesn't cap the number of top-level filters.
 - **Cross-organization workspace role** — `UpdateWSMemberRole` accepts a user outside the workspace's organization; the membership grants no access but takes a member slot. Refuse it.
+- **No shared table predicate** — Record appends to a plain page succeed, and usage scans, imports and table-shape checks disagree: `index.md` plus `data.jsonl` without `metadata.json` is a hidden, charged table. Reject the append at the store and share one predicate.
 - **Nondeterministic imported column order** — The Notion mapper iterates a Go map, so a re-import rewrites the `data.jsonl` header.
+- **Re-import loses table titles** — The Notion manifest is cleared before discovery, a re-import reverts app renames, and stale app `metadata.json` properties shadow a new `data.jsonl` header.
 
 ### Frontend
 
@@ -59,3 +62,4 @@ Outstanding issues identified during full-stack review.
 - **CI workflow duplication** — `.github/ci.yml` and `.github/pr.yml` are nearly identical; extract common steps.
 - **Large test files** — `editor-toolbar.spec.ts` (943 lines), `page-crud.spec.ts` (998 lines) could be split.
 - **Missing e2e helpers** — `waitForSidebar`, `waitForEditorReady`, `clickTableHeader` are repeated patterns that should be in `helpers.ts`.
+- **Imported table icons and covers hidden** — Only the Notion manifest records them, though their assets are stored and charged.
