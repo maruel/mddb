@@ -781,7 +781,7 @@ func (r *MoveNodeRequest) Validate() error {
 // ListNodeAssetsRequest is a request to list assets in a node.
 type ListNodeAssetsRequest struct {
 	WsID   ksid.ID `path:"wsID" json:"-"`
-	NodeID ksid.ID `path:"id" json:"-"` // Node ID; 0 = root
+	NodeID ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
 }
 
 // Validate validates the list node assets request fields.
@@ -789,14 +789,14 @@ func (r *ListNodeAssetsRequest) Validate() error {
 	if r.WsID.IsZero() {
 		return MissingField("wsID")
 	}
-	// NodeID can be zero (root)
+	// NodeID can be zero; the root node has no assets.
 	return nil
 }
 
 // UploadNodeAssetRequest is a request to upload an asset to a node.
 type UploadNodeAssetRequest struct {
 	WsID   ksid.ID `path:"wsID" json:"-"`
-	NodeID ksid.ID `path:"id" json:"-"` // Node ID; 0 = root
+	NodeID ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
 }
 
 // Validate validates the upload node asset request fields.
@@ -804,14 +804,14 @@ func (r *UploadNodeAssetRequest) Validate() error {
 	if r.WsID.IsZero() {
 		return MissingField("wsID")
 	}
-	// NodeID can be zero (root)
+	// NodeID can be zero; the root node has no assets.
 	return nil
 }
 
 // DeleteNodeAssetRequest is a request to delete an asset from a node.
 type DeleteNodeAssetRequest struct {
 	WsID      ksid.ID `path:"wsID" json:"-"`
-	NodeID    ksid.ID `path:"id" json:"-"` // Node ID; 0 = root
+	NodeID    ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
 	AssetName string  `path:"name" json:"-"`
 }
 
@@ -820,7 +820,7 @@ func (r *DeleteNodeAssetRequest) Validate() error {
 	if r.WsID.IsZero() {
 		return MissingField("wsID")
 	}
-	// NodeID can be zero (root)
+	// NodeID can be zero; the root node has no assets.
 	if r.AssetName == "" {
 		return MissingField("assetName")
 	}
@@ -830,7 +830,7 @@ func (r *DeleteNodeAssetRequest) Validate() error {
 // ServeAssetRequest is a request to serve an asset file directly.
 type ServeAssetRequest struct {
 	WsID      ksid.ID `path:"wsID" json:"-"`
-	NodeID    ksid.ID `path:"id" json:"-"` // Node ID; 0 = root
+	NodeID    ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
 	AssetName string  `path:"name" json:"-"`
 }
 
@@ -839,7 +839,7 @@ func (r *ServeAssetRequest) Validate() error {
 	if r.WsID.IsZero() {
 		return MissingField("wsID")
 	}
-	// NodeID can be zero (root)
+	// NodeID can be zero; the root node has no assets.
 	if r.AssetName == "" {
 		return MissingField("assetName")
 	}

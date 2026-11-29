@@ -1473,6 +1473,95 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Error("expected error reading deleted asset")
 			}
 		})
+
+		t.Run("RefusesNamesOutsideNode", func(t *testing.T) {
+			// A name must not reach the workspace root, a sibling workspace or
+			// the node's own content files.
+			outside := filepath.Join(filepath.Dir(ws.wsDir), "victim.txt")
+			inside := filepath.Join(ws.wsDir, "victim.txt")
+			for _, p := range []string{outside, inside} {
+				if err := os.WriteFile(p, []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, c := range []struct {
+				node ksid.ID
+				name string
+			}{
+				{0, "victim.txt"},
+				{0, "../victim.txt"},
+				{nodeID, "../victim.txt"},
+				{nodeID, "../../victim.txt"},
+				{nodeID, ".."},
+				{nodeID, "."},
+				{nodeID, "index.md"},
+			} {
+				if _, err := ws.ReadAsset(c.node, c.name); err == nil {
+					t.Errorf("ReadAsset(%v, %q) succeeded", c.node, c.name)
+				}
+				if err := ws.DeleteAsset(ctx, c.node, c.name, author); err == nil {
+					t.Errorf("DeleteAsset(%v, %q) succeeded", c.node, c.name)
+				}
+				if _, err := ws.SaveAsset(ctx, c.node, c.name, strings.NewReader("x"), 1, author); err == nil {
+					t.Errorf("SaveAsset(%v, %q) succeeded", c.node, c.name)
+				}
+			}
+			for _, p := range []string{outside, inside, ws.pageIndexFile(nodeID, 0)} {
+				if _, err := os.Stat(p); err != nil {
+					t.Errorf("%s: %v", p, err)
+				}
+			}
+			data, err := os.ReadFile(inside) //nolint:gosec // G304: test-owned path
+			if err != nil || string(data) != "keep" {
+				t.Errorf("workspace file changed: %q, %v", data, err)
+			}
+		})
+	})
+
+	t.Run("ListedAssetsAreServable", func(t *testing.T) {
+		_, ws, _ := initWS(t)
+		ctx := t.Context()
+		n, err := ws.CreatePageUnderParent(ctx, 0, "Assets", "content", author)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ws.SaveAsset(ctx, n.ID, "a.txt", strings.NewReader("a"), 1, author); err != nil {
+			t.Fatal(err)
+		}
+		// A crash can leave temporary files beside the assets.
+		for _, name := range []string{".jsonldb-leftover", storage.AtomicFilePrefix + "leftover"} {
+			if err := os.WriteFile(filepath.Join(ws.pageDir(n.ID, 0), name), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Workspace files such as nodes.jsonl are not root assets.
+		if err := os.WriteFile(filepath.Join(ws.wsDir, "root.txt"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		root, err := ws.IterAssets(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for a := range root {
+			t.Errorf("root lists %q", a.Name)
+		}
+		it, err := ws.IterAssets(n.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for a := range it {
+			names = append(names, a.Name)
+			if _, err := ws.ReadAsset(n.ID, a.Name); err != nil {
+				t.Errorf("listed %q cannot be served: %v", a.Name, err)
+			}
+			if err := ws.DeleteAsset(ctx, n.ID, a.Name, author); err != nil {
+				t.Errorf("listed %q cannot be deleted: %v", a.Name, err)
+			}
+		}
+		if !slices.Equal(names, []string{"a.txt"}) {
+			t.Errorf("listed %q, want [a.txt]", names)
+		}
 	})
 
 	t.Run("UpdatePageFrontmatter", func(t *testing.T) {

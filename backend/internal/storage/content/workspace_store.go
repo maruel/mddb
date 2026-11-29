@@ -1141,10 +1141,11 @@ func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName stri
 
 // ReadAsset reads an asset.
 func (ws *WorkspaceFileStore) ReadAsset(nodeID ksid.ID, assetName string) ([]byte, error) {
-	parentID := ws.getParent(nodeID)
-	filePath := filepath.Join(ws.pageDir(nodeID, parentID), assetName)
-
-	data, err := os.ReadFile(filePath) //nolint:gosec // G304: filePath is constructed from validated ids
+	filePath, err := ws.assetPath(nodeID, ws.getParent(nodeID), assetName)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filePath) //nolint:gosec // G304: assetPath validated the name
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, errAssetNotFound
@@ -1168,8 +1169,10 @@ func (ws *WorkspaceFileStore) DeleteAsset(ctx context.Context, nodeID ksid.ID, a
 
 // deleteAsset deletes an asset without committing.
 func (ws *WorkspaceFileStore) deleteAsset(nodeID, parentID ksid.ID, assetName string) error {
-	filePath := filepath.Join(ws.pageDir(nodeID, parentID), assetName)
-
+	filePath, err := ws.assetPath(nodeID, parentID, assetName)
+	if err != nil {
+		return err
+	}
 	if err := os.Remove(filePath); err != nil {
 		if os.IsNotExist(err) {
 			return errAssetNotFound
@@ -1179,8 +1182,12 @@ func (ws *WorkspaceFileStore) deleteAsset(nodeID, parentID ksid.ID, assetName st
 	return nil
 }
 
-// IterAssets returns an iterator over all assets for a page.
+// IterAssets returns an iterator over all assets for a page. The root node has
+// no assets.
 func (ws *WorkspaceFileStore) IterAssets(nodeID ksid.ID) (iter.Seq[*Asset], error) {
+	if nodeID.IsZero() {
+		return func(yield func(*Asset) bool) {}, nil
+	}
 	parentID := ws.getParent(nodeID)
 	dir := ws.pageDir(nodeID, parentID)
 
@@ -1200,7 +1207,7 @@ func (ws *WorkspaceFileStore) IterAssets(nodeID ksid.ID) (iter.Seq[*Asset], erro
 		}
 
 		for _, entry := range entries {
-			if entry.IsDir() || strings.HasPrefix(entry.Name(), storage.AtomicFilePrefix) || entry.Name() == "index.md" || entry.Name() == "metadata.json" || entry.Name() == "data.jsonl" || strings.HasSuffix(entry.Name(), ".blobs") {
+			if entry.IsDir() || !isAssetName(entry.Name()) {
 				continue
 			}
 
@@ -2313,12 +2320,22 @@ func (ws *WorkspaceFileStore) AssetSize(ctx context.Context, nodeID ksid.ID, nam
 	return
 }
 
+// assetPath resolves the asset name of node nodeID. The root node has no
+// assets.
 func (ws *WorkspaceFileStore) assetPath(nodeID, parentID ksid.ID, name string) (string, error) {
 	if nodeID.IsZero() {
 		return "", ErrNodeNotFound
 	}
-	if name == "" || filepath.Base(name) != name || strings.ContainsAny(name, "/\\") || name == "index.md" || name == "metadata.json" || name == "data.jsonl" || name == ".git" || strings.HasPrefix(name, storage.AtomicFilePrefix) || strings.HasPrefix(name, ".jsonldb-") {
+	if !isAssetName(name) {
 		return "", errors.New("invalid asset name")
 	}
 	return filepath.Join(ws.pageDir(nodeID, parentID), name), nil
+}
+
+// isAssetName reports whether name can name an asset: one path element inside
+// a node directory that is not node content, Git metadata or a temporary file.
+func isAssetName(name string) bool {
+	return name != "" && name != "." && name != ".." && filepath.Base(name) == name && !strings.ContainsAny(name, "/\\") &&
+		name != "index.md" && name != "metadata.json" && name != "data.jsonl" && name != ".git" &&
+		!strings.HasPrefix(name, storage.AtomicFilePrefix) && !strings.HasPrefix(name, ".jsonldb-")
 }
