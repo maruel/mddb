@@ -1,11 +1,11 @@
-// Tests invitation ownership by the selected workspace and workspace-admin-only management.
+// Tests that invitations and quotas belong to the selected workspace, and workspace-admin-only management.
 
 import { afterEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
-import type { UserResponse, WorkspaceRole } from "@sdk/types.gen";
+import type { ResourceQuotas, UserResponse, WorkspaceResponse, WorkspaceRole } from "@sdk/types.gen";
 import { AuthContext, type AuthContextValue } from "../../contexts/AuthContext";
 import { createApi } from "../../useApi";
 import { I18nProvider } from "../../i18n";
@@ -18,7 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(roleB: WorkspaceRole) {
+function mount(roleB: WorkspaceRole, section?: string) {
   const user: UserResponse = {
     id: "user",
     email: "user@example.test",
@@ -68,7 +68,7 @@ function mount(roleB: WorkspaceRole) {
           <I18nProvider>
             <AuthContext.Provider value={auth}>
               <output data-testid="selected-workspace">{selected()}</output>
-              <WorkspaceSettingsPanel wsId={selected()} onNavigateToOrgSettings={() => undefined} />
+              <WorkspaceSettingsPanel wsId={selected()} section={section} onNavigateToOrgSettings={() => undefined} />
             </AuthContext.Provider>
           </I18nProvider>
         )}
@@ -88,6 +88,32 @@ function invitation(workspace: string) {
     created: 1,
     expires_at: 1900000000,
     invite_url: `https://example.test/accept-invitation/ws?token=${workspace}`,
+  };
+}
+
+// Returns quotas whose every value is n, so each workspace's numbers are distinct.
+function quotas(n: number): ResourceQuotas {
+  return {
+    max_pages: n,
+    max_storage_bytes: n,
+    max_records_per_table: n,
+    max_asset_size_bytes: n,
+    max_tables_per_workspace: n,
+    max_columns_per_table: n,
+  };
+}
+
+// Returns a workspace response whose own quotas are own and whose parent ceilings are parent.
+function workspaceResponse(id: string, own: number, parent: number): WorkspaceResponse {
+  return {
+    id,
+    organization_id: "org",
+    name: `Name of ${id}`,
+    quotas: quotas(own),
+    settings: { public_access: false, git_auto_push: false },
+    member_count: 1,
+    created: 1,
+    parent_resource_limits: quotas(parent),
   };
 }
 
@@ -172,5 +198,59 @@ describe("WorkspaceSettingsPanel", () => {
     mount("ws:viewer");
     await screen.findByText("Only admins can view member list.");
     expect(screen.queryByRole("button", { name: "Create invite link" })).toBeNull();
+  });
+
+  describe("quotas after the selection changes", () => {
+    // Serves workspace-b's GET only when released, and workspace-a's with reply.
+    const serve = (reply: () => Response) => {
+      const pending = Promise.withResolvers<Response>();
+      const writes: { url: string; body: unknown }[] = [];
+      globalThis.fetch = async (input, init) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          writes.push({ url, body: JSON.parse(String(init.body)) });
+          return Response.json(workspaceResponse("workspace-a", 2222, 4444));
+        }
+        if (url.endsWith("/workspaces/workspace-b")) return pending.promise;
+        if (url.endsWith("/workspaces/workspace-a")) return reply();
+        throw new Error(`Unexpected request ${url}`);
+      };
+      return { release: () => pending.resolve(Response.json(workspaceResponse("workspace-b", 1111, 3333))), writes };
+    };
+    // Reports whether any of workspace-b's values is on screen.
+    const showsB = () =>
+      screen.queryAllByDisplayValue("1111").length > 0 ||
+      screen.queryAllByText(/3,?333/).length > 0 ||
+      screen.queryByDisplayValue("Name of workspace-b") !== null;
+
+    it("shows and saves only the selected workspace's values when the previous read lands late", async () => {
+      const { release, writes } = serve(() => Response.json(workspaceResponse("workspace-a", 2222, 4444)));
+      const select = mount("ws:admin", "quotas");
+      select("workspace-a");
+      await waitFor(() => expect(screen.getAllByDisplayValue("2222")).toHaveLength(6));
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(showsB()).toBe(false);
+      expect(screen.getAllByDisplayValue("2222")).toHaveLength(6);
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toEqual({ url: "/api/v1/workspaces/workspace-a", body: { quotas: quotas(2222) } });
+      expect(showsB()).toBe(false);
+    });
+
+    it("offers no save when the selected workspace cannot be read", async () => {
+      const { release, writes } = serve(() =>
+        Response.json({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 }),
+      );
+      const select = mount("ws:admin", "quotas");
+      select("workspace-a");
+      await screen.findByText(/Forbidden/);
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(showsB()).toBe(false);
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(writes).toHaveLength(0);
+    });
   });
 });

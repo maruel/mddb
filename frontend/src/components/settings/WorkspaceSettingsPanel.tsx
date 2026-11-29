@@ -1,6 +1,6 @@
 // Workspace settings panel for managing workspace members, settings, and git sync.
 
-import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
+import { createSignal, createEffect, createMemo, on, Show, For } from "solid-js";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { useAuth, useAuthScope } from "../../contexts";
 import AddIcon from "@material-symbols/svg-400/outlined/add.svg?solid";
@@ -21,6 +21,7 @@ import {
   type GitHubAppRepoResponse,
   type GitHubAppInstallationResponse,
   type ResourceQuotas,
+  type WorkspaceResponse,
 } from "@sdk/types.gen";
 import MembersTable from "./MembersTable";
 import InviteForm from "./InviteForm";
@@ -35,6 +36,16 @@ interface WorkspaceSettingsPanelProps {
 
 type Tab = "members" | "settings" | "quotas" | "sync";
 
+// -1 inherits each resource's limit from the organization and server.
+const INHERIT_QUOTAS: ResourceQuotas = {
+  max_pages: -1,
+  max_storage_bytes: -1,
+  max_records_per_table: -1,
+  max_asset_size_bytes: -1,
+  max_tables_per_workspace: -1,
+  max_columns_per_table: -1,
+};
+
 export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -42,6 +53,12 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
   const { user, api } = useAuth();
   const wsApi = createMemo(() => api().ws(props.wsId));
   const captureScope = useAuthScope();
+  // Returns whether the account and workspace in view are still those of the call.
+  const captureView = () => {
+    const isCurrent = captureScope();
+    const scopeID = props.wsId;
+    return () => isCurrent() && props.wsId === scopeID;
+  };
 
   const getInitialTab = (): Tab => {
     if (props.section === "settings") return "settings";
@@ -79,17 +96,12 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
   const [gitAutoPush, setGitAutoPush] = createSignal(false);
 
   // Resource quotas: -1 = inherit from parent, 0 = disabled, positive = limit
-  const [resourceQuotas, setResourceQuotas] = createSignal<ResourceQuotas>({
-    max_pages: -1,
-    max_storage_bytes: -1,
-    max_records_per_table: -1,
-    max_asset_size_bytes: -1,
-    max_tables_per_workspace: -1,
-    max_columns_per_table: -1,
-  });
+  const [resourceQuotas, setResourceQuotas] = createSignal<ResourceQuotas>(INHERIT_QUOTAS);
 
   // Server+org upper bounds for workspace quotas (shown as ceiling hints)
   const [parentLimits, setParentLimits] = createSignal<ResourceQuotas | null>(null);
+  // The workspace as last read or saved in this view; the forms save only once it is set.
+  const [workspace, setWorkspace] = createSignal<WorkspaceResponse | null>(null);
 
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -108,11 +120,25 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
     navigate(location.pathname + newHash, { replace: true });
   };
 
+  // Clears every value read for the previous account or workspace, so none shows or saves under the next.
+  const resetView = () => {
+    setMembers([]);
+    setInvitations([]);
+    setGitRemote(null);
+    setSyncStatus("");
+    setLastSyncError("");
+    setWsName("");
+    setOriginalWsName("");
+    setGitAutoPush(false);
+    setResourceQuotas(INHERIT_QUOTAS);
+    setParentLimits(null);
+    setWorkspace(null);
+    setSuccess(null);
+  };
+
   const loadData = async () => {
     setInvitations([]);
-    const isCurrent = captureScope();
-    const scopeID = props.wsId;
-    const current = () => isCurrent() && props.wsId === scopeID;
+    const current = captureView();
     const client = api();
 
     try {
@@ -147,6 +173,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
       if (activeTab() === "settings" || activeTab() === "quotas") {
         const wsData = await ws.getWorkspace();
+        if (!current()) return;
         setWsName(wsData.name);
         setOriginalWsName(wsData.name);
         setGitAutoPush(wsData.settings.git_auto_push);
@@ -159,37 +186,44 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
           max_columns_per_table: wsData.quotas.max_columns_per_table,
         });
         setParentLimits(wsData.parent_resource_limits);
+        setWorkspace(wsData);
       }
 
       if (activeTab() === "sync" && isAdmin()) {
         try {
           const availResp = await client.isGitHubAppAvailable();
+          if (!current()) return;
           setGitHubAppAvailable(availResp.available);
           if (availResp.available) {
             try {
               const instResp = await client.listGitHubAppInstallations();
-
+              if (!current()) return;
               setGhInstallations(instResp.installations || []);
             } catch {
+              if (!current()) return;
               setGhInstallations([]);
             }
           } else {
             setSyncSetupMode("manual");
           }
         } catch {
+          if (!current()) return;
           setGitHubAppAvailable(false);
           setSyncSetupMode("manual");
         }
 
         try {
           const remoteData = await ws.getGitRemote();
+          if (!current()) return;
           setGitRemote(remoteData);
         } catch {
+          if (!current()) return;
           setGitRemote(null);
         }
 
         try {
           const statusData = await ws.getSyncStatus();
+          if (!current()) return;
           setSyncStatus(statusData.sync_status || "");
           setLastSyncError(statusData.last_sync_error || "");
         } catch {
@@ -202,6 +236,8 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       if (current()) setLoading(false);
     }
   };
+
+  createEffect(on(wsApi, resetView, { defer: true }));
 
   createEffect(() => {
     void loadData().catch((backgroundError: unknown) => reportError(backgroundError));
@@ -217,9 +253,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
   const handleInvite = async (email: string, role: WorkspaceRole): Promise<boolean> => {
     const ws = wsApi();
-    const isCurrent = captureScope();
-    const scopeID = props.wsId;
-    const current = () => isCurrent() && props.wsId === scopeID;
+    const current = captureView();
     try {
       setLoading(true);
       setError(null);
@@ -238,9 +272,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
   const handleRevoke = async (id: string) => {
     const ws = wsApi();
-    const isCurrent = captureScope();
-    const scopeID = props.wsId;
-    const current = () => isCurrent() && props.wsId === scopeID;
+    const current = captureView();
     try {
       setLoading(true);
       setError(null);
@@ -256,62 +288,77 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
   const handleUpdateRole = async (userId: string, role: WorkspaceRole) => {
     const ws = wsApi();
+    const current = captureView();
 
     try {
       setLoading(true);
       await ws.updateWSMemberRole({ user_id: userId, role });
+      if (!current()) return;
       setSuccess(t("success.roleUpdated") || "Role updated");
       void loadData().catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
-      setError(`${t("errors.failedToUpdateRole")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToUpdateRole")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const saveWorkspaceSettings = async (e: Event) => {
     e.preventDefault();
+    // The form holds this view's workspace only once it is read.
+    if (!workspace()) return;
     const ws = wsApi();
+    const current = captureView();
+    const name = wsName().trim();
 
     try {
       setLoading(true);
       setError(null);
       setSuccess(null);
 
-      if (wsName() !== originalWsName() && wsName().trim()) {
-        await ws.updateWorkspace({ name: wsName().trim() });
-        setOriginalWsName(wsName().trim());
+      if (name !== originalWsName() && name) {
+        const saved = await ws.updateWorkspace({ name });
+        if (!current()) return;
+        setOriginalWsName(saved.name);
+        setWorkspace(saved);
       }
 
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const saveWorkspaceQuotas = async (e: Event) => {
     e.preventDefault();
+    // Before the read, the form holds defaults that would reset this workspace's limits.
+    if (!workspace()) return;
     const ws = wsApi();
+    const current = captureView();
+    const quotas = resourceQuotas();
 
     try {
       setLoading(true);
       setError(null);
       setSuccess(null);
 
-      await ws.updateWorkspace({ quotas: resourceQuotas() });
+      const saved = await ws.updateWorkspace({ quotas });
+      if (!current()) return;
+      setWorkspace(saved);
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const handleAddOrUpdateRemote = async (e: Event) => {
     e.preventDefault();
     const ws = wsApi();
+    const current = captureView();
 
     try {
       setLoading(true);
@@ -322,48 +369,53 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
         type: "custom",
         auth_type: newRemoteToken() ? "token" : "none",
       });
+      if (!current()) return;
       setGitRemote(remoteData);
       setSuccess(t("success.remoteAdded") || "Git remote configured");
       setNewRemoteURL("");
       setNewRemoteToken("");
     } catch (err) {
-      setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const handlePush = async () => {
     const ws = wsApi();
+    const current = captureView();
 
     try {
       setLoading(true);
       setError(null);
       setSuccess(null);
       await ws.pushGit();
+      if (!current()) return;
       setSuccess(t("success.pushSuccessful") || "Push successful");
       await loadData();
     } catch (err) {
-      setError(`${t("errors.pushFailed")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.pushFailed")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const handlePull = async () => {
     const ws = wsApi();
+    const current = captureView();
 
     try {
       setLoading(true);
       setError(null);
       setSuccess(null);
       await ws.pullGit();
+      if (!current()) return;
       setSuccess(t("success.pullSuccessful") || "Pull successful");
       await loadData();
     } catch (err) {
-      setError(`${t("errors.pullFailed")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.pullFailed")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -371,17 +423,19 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
     if (!confirm(t("settings.confirmRemoveRemote") || "Are you sure you want to remove this remote?")) return;
 
     const ws = wsApi();
+    const current = captureView();
 
     try {
       setLoading(true);
       setError(null);
       await ws.deleteGitRemote();
+      if (!current()) return;
       setGitRemote(null);
       setSuccess(t("success.remoteRemoved") || "Remote removed");
     } catch (err) {
-      setError(`${t("errors.failedToRemoveRemote")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToRemoveRemote")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -408,6 +462,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
   const handleSetupGitHubApp = async (e: Event) => {
     e.preventDefault();
     const ws = wsApi();
+    const current = captureView();
 
     const selected = ghAppRepos().find((r) => r.full_name === ghSelectedRepo());
     if (!selected) return;
@@ -421,34 +476,38 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
         repo_name: selected.name,
         branch: ghBranch() || "main",
       });
+      if (!current()) return;
       setGitRemote(remoteData);
       setSuccess(t("success.gitHubAppConfigured") || "GitHub App remote configured");
       setGhAppRepos([]);
       setGhSelectedInstallation("");
       setGhSelectedRepo("");
     } catch (err) {
-      setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const handleToggleAutoPush = async () => {
     const ws = wsApi();
+    const current = captureView();
 
     const newVal = !gitAutoPush();
     try {
       setLoading(true);
       setError(null);
       const wsData = await ws.getWorkspace();
-      await ws.updateWorkspace({
+      if (!current()) return;
+      const saved = await ws.updateWorkspace({
         settings: { ...wsData.settings, git_auto_push: newVal },
       });
-      setGitAutoPush(newVal);
+      if (!current()) return;
+      setGitAutoPush(saved.settings.git_auto_push);
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -536,7 +595,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
                 variant="unstyled"
                 type="submit"
                 class={styles.saveButton}
-                disabled={loading()}
+                disabled={loading() || !workspace()}
                 aria-label={t("settings.saveWorkspaceSettings")}
                 title={t("settings.saveWorkspaceSettings")}
               >
@@ -569,25 +628,27 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
         <section class={styles.section}>
           <h3>{t("settings.quotas")}</h3>
           <Show when={isAdmin()} fallback={<p>{t("settings.adminOnlyWorkspace")}</p>}>
-            <form onSubmit={saveWorkspaceQuotas} class={styles.settingsForm}>
-              <ResourceQuotaForm
-                value={resourceQuotas}
-                onChange={setResourceQuotas}
-                ceiling={parentLimits}
-                ceilingLabel={t("settings.parentCeiling")}
-                allowInherit={true}
-              />
-              <IconButton
-                variant="unstyled"
-                type="submit"
-                class={styles.saveButton}
-                disabled={loading()}
-                aria-label={t("common.save")}
-                title={t("common.save")}
-              >
-                <SaveIcon aria-hidden="true" />
-              </IconButton>
-            </form>
+            <Show when={workspace()}>
+              <form onSubmit={saveWorkspaceQuotas} class={styles.settingsForm}>
+                <ResourceQuotaForm
+                  value={resourceQuotas}
+                  onChange={setResourceQuotas}
+                  ceiling={parentLimits}
+                  ceilingLabel={t("settings.parentCeiling")}
+                  allowInherit={true}
+                />
+                <IconButton
+                  variant="unstyled"
+                  type="submit"
+                  class={styles.saveButton}
+                  disabled={loading()}
+                  aria-label={t("common.save")}
+                  title={t("common.save")}
+                >
+                  <SaveIcon aria-hidden="true" />
+                </IconButton>
+              </form>
+            </Show>
           </Show>
         </section>
       </Show>
