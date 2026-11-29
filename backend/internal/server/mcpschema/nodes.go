@@ -102,13 +102,19 @@ type WriteNodeOutput struct {
 }
 
 // MutationError is the machine-facing com.fghbuild.mddb/mutationError entry in
-// a failed tool result's _meta. CurrentRevision was observed when the mutation
-// was rejected; recovery "read_current" requires inspecting the latest content
-// before deciding whether to write. A conflict cannot prove whether a previous
-// attempt succeeded, so clients must not automatically rebase and repeat append.
+// a failed tool result's _meta. Error, Code and Details equal the message,
+// code and details of the HTTP error response for the same refusal: 429
+// QUOTA_EXCEEDED names its "resource" and "limit"; it does not change the node,
+// and resending the same growth fails the same way until capacity is freed.
+//
+// CurrentRevision was observed when the mutation was rejected; recovery
+// "read_current" requires inspecting the latest content before deciding
+// whether to write. A conflict cannot prove whether a previous attempt
+// succeeded, so clients must not automatically rebase and repeat append.
 type MutationError struct {
-	Error           string        `json:"error"`
-	Code            dto.ErrorCode `json:"code"`
-	CurrentRevision string        `json:"currentRevision,omitempty"`
-	Recovery        string        `json:"recovery,omitempty"`
+	Error           string         `json:"error"`
+	Code            dto.ErrorCode  `json:"code"`
+	Details         map[string]any `json:"details,omitempty"`
+	CurrentRevision string         `json:"currentRevision,omitempty"`
+	Recovery        string         `json:"recovery,omitempty"`
 }

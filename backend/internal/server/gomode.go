@@ -403,7 +403,7 @@ func (m *workspaceRegistry) updateNode(ctx context.Context, req *mcp.ToolRequest
 	}
 	node, err := m.nodeH.ReplacePage(ctx, m.wsID, m.user, request)
 	if err != nil {
-		return pageToolError(err)
+		return mutationToolError(err)
 	}
 	return m.writtenResult(ctx, node, read)
 }
@@ -420,7 +420,7 @@ func (m *workspaceRegistry) createPage(ctx context.Context, req *mcp.ToolRequest
 	}
 	resp, err := m.nodeH.CreatePage(ctx, m.wsID, m.user, &dto.CreatePageRequest{ParentID: parentID, Title: in.Title, Content: in.Content})
 	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+		return mutationToolError(err)
 	}
 	node, err := m.loadNode(ctx, resp.ID)
 	if err != nil {
@@ -442,7 +442,7 @@ func (m *workspaceRegistry) createTable(ctx context.Context, req *mcp.ToolReques
 	}
 	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: in.Properties})
 	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+		return mutationToolError(err)
 	}
 	node, err := m.loadNode(ctx, resp.ID)
 	if err != nil {
@@ -471,18 +471,24 @@ func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest
 	}
 	node, err := m.nodeH.AppendToPage(ctx, m.wsID, m.user, request)
 	if err != nil {
-		return pageToolError(err)
+		return mutationToolError(err)
 	}
 	return m.writtenResult(ctx, node, read)
 }
 
-func pageToolError(err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+// mutationToolError reports a rejected write tool call with the code, message
+// and details that HTTP returns for the same refusal, such as 429
+// QUOTA_EXCEEDED with its resource and limit.
+func mutationToolError(err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	err = handlers.StorageError(err)
 	out := mcpschema.MutationError{Error: err.Error(), Code: dto.ErrorCodeInternal}
-	if api, ok := errors.AsType[*dto.APIError](err); ok {
+	if api, ok := errors.AsType[dto.ErrorWithStatus](err); ok {
 		out.Code = api.Code()
-		details := api.Details()
-		out.CurrentRevision, _ = details["current_revision"].(string)
-		out.Recovery, _ = details["recovery"].(string)
+		if details := api.Details(); len(details) > 0 {
+			out.Details = details
+			out.CurrentRevision, _ = details["current_revision"].(string)
+			out.Recovery, _ = details["recovery"].(string)
+		}
 	}
 	return mcp.ToolErrorWithMeta[mcpschema.WriteNodeOutput](err.Error(), mcp.MetaObject{
 		"com.fghbuild.mddb/mutationError": out,

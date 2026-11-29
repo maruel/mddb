@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -722,6 +723,94 @@ func TestGoModeMCPWriteTools(t *testing.T) {
 	missing := callMCPTool(t, env, token, "node_update", map[string]any{"nodeId": ksid.ID(0).String(), "title": "x", "content": "y"})
 	if !missing.IsError {
 		t.Fatalf("node_update on a missing node = %#v, want a tool error", missing)
+	}
+}
+
+// TestGoModeMCPRefusalsMatchHTTP verifies that each MCP write tool reports a
+// quota refusal with the code, message and details that the equivalent HTTP
+// route returns.
+func TestGoModeMCPRefusalsMatchHTTP(t *testing.T) {
+	t.Parallel()
+	env := setupTestEnv(t)
+	token, wsID := setupGoModeWorkspace(t, env, "gomode-quota@example.com")
+	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	var page dto.CreatePageResponse
+	if code := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Page", Content: "Body"}, &page, token); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	revision := func() string {
+		var node dto.NodeResponse
+		if code := env.doJSON(t, http.MethodGet, base+page.ID.String(), nil, &node, token); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		return node.Revision
+	}
+	if _, err := env.wsService.Modify(wsID, func(w *identityv1.Workspace) error {
+		w.Quotas.MaxStorageBytes = 0
+		w.Quotas.MaxPages = 7
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	env.fileStore.InvalidateWorkspaceStore(wsID)
+
+	for _, c := range []struct {
+		tool  string
+		args  func() map[string]any
+		route string
+		body  func() any
+	}{
+		{
+			"page_create", func() map[string]any { return map[string]any{"title": "New", "content": "Grown body"} },
+			"0/page/create", func() any { return dto.CreatePageRequest{Title: "New", Content: "Grown body"} },
+		},
+		{
+			"table_create", func() map[string]any {
+				return map[string]any{"title": "New", "properties": []map[string]any{{"name": "key", "type": "text"}}}
+			},
+			"0/table/create", func() any {
+				return dto.CreateTableRequest{Title: "New", Properties: []dto.Property{{Name: "key", Type: "text"}}}
+			},
+		},
+		{
+			"node_update", func() map[string]any {
+				return map[string]any{"nodeId": page.ID.String(), "expectedRevision": revision(), "title": "Page", "content": "A much longer body that grows the page"}
+			},
+			page.ID.String() + "/page", func() any {
+				return dto.UpdatePageRequest{ExpectedRevision: revision(), Title: "Page", Content: "A much longer body that grows the page"}
+			},
+		},
+		{
+			"node_append", func() map[string]any {
+				return map[string]any{"nodeId": page.ID.String(), "expectedRevision": revision(), "content": "More"}
+			},
+			page.ID.String() + "/page/append", func() any { return dto.AppendPageRequest{ExpectedRevision: revision(), Content: "More"} },
+		},
+	} {
+		t.Run(c.tool, func(t *testing.T) {
+			var httpErr dto.ErrorResponse
+			if code := env.doJSON(t, http.MethodPost, base+c.route, c.body(), &httpErr, token); code != http.StatusTooManyRequests {
+				t.Fatalf("HTTP %s = %d %+v, want 429", c.route, code, httpErr)
+			}
+			if httpErr.Details["resource"] != "storage bytes" || httpErr.Details["limit"] != float64(0) {
+				t.Fatalf("HTTP quota details = %+v", httpErr.Details)
+			}
+			expectMCPRefusal(t, env, token, c.tool, c.args(), httpErr)
+		})
+	}
+}
+
+// expectMCPRefusal calls tool and fails unless it returns a mutation error with
+// the code, message and details of the HTTP refusal httpErr.
+func expectMCPRefusal(t *testing.T, env *testEnv, token, tool string, args map[string]any, httpErr dto.ErrorResponse) {
+	out := callMCPTool(t, env, token, tool, args)
+	var mcpErr mcpschema.MutationError
+	if err := json.Unmarshal(out.Meta["com.fghbuild.mddb/mutationError"], &mcpErr); !out.IsError || err != nil {
+		t.Fatalf("MCP %s = %+v (%v), want a mutation error", tool, out, err)
+	}
+	// Both sides decode JSON, so numeric details compare as float64.
+	if mcpErr.Code != httpErr.Error.Code || mcpErr.Error != httpErr.Error.Message || !reflect.DeepEqual(mcpErr.Details, httpErr.Details) {
+		t.Fatalf("MCP refusal %+v, HTTP refusal %+v", mcpErr, httpErr)
 	}
 }
 
