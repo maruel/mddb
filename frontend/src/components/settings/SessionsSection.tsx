@@ -14,13 +14,13 @@ export default function SessionsSection() {
     () => auth.user()?.session_id,
     async (sessionID) => ({ sessionID, response: await auth.api().listSessions() }),
   );
-  const [error, setError] = createSignal(false);
+  const [error, setError] = createSignal<unknown>(null);
   const [busy, setBusy] = createSignal("");
   createEffect(
     on(
       () => auth.user()?.session_id,
       () => {
-        setError(false);
+        setError(null);
         setBusy("");
       },
     ),
@@ -31,7 +31,7 @@ export default function SessionsSection() {
     if (current && auth.user()?.session_id !== id) return;
     const api = auth.api();
     setBusy(id);
-    setError(false);
+    setError(null);
     try {
       if (current) {
         await auth.logout();
@@ -39,8 +39,8 @@ export default function SessionsSection() {
         await api.revokeSession({ session_id: id });
         if (isCurrent()) await refetch();
       }
-    } catch {
-      if (isCurrent()) setError(true);
+    } catch (err) {
+      if (isCurrent()) setError(err);
     } finally {
       if (isCurrent()) setBusy("");
     }
@@ -51,8 +51,10 @@ export default function SessionsSection() {
       <Show when={sessions.loading}>
         <p role="status">{t("common.loading")}</p>
       </Show>
-      <Show when={Boolean(sessions.error) || error()}>
-        <p role="alert">{t("deviceLogin.sessionsError")}</p>
+      <Show when={sessions.error !== undefined || error() !== null}>
+        <p role="alert">
+          {t("deviceLogin.sessionsError")} {String(error() ?? sessions.error)}
+        </p>
       </Show>
       <ul>
         <For each={sessions()?.sessionID === auth.user()?.session_id ? sessions()?.response.sessions : []}>
