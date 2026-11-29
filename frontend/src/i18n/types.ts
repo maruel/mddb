@@ -279,20 +279,6 @@ export interface Dictionary {
 
   onboarding: {
     noWorkspace: string;
-    welcome: string;
-    letsGetStarted: string;
-    confirmWorkspaceName: string;
-    workspaceName: string;
-    workspaceNameHint: string;
-    nextGitSync: string;
-    advancedSyncTitle: string;
-    advancedSyncHint: string;
-    repoUrl: string;
-    repoUrlPlaceholder: string;
-    patLabel: string;
-    patPlaceholder: string;
-    skipForNow: string;
-    setupAndFinish: string;
     defaultOrgName: string;
     defaultOrgNameFallback: string;
     defaultWorkspaceName: string;
