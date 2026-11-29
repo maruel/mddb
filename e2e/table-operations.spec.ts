@@ -626,10 +626,16 @@ test.describe("Table Creation and Basic Operations", () => {
     release();
     expect((await undoResponse).status()).toBe(200);
     await expect.poll(async () => (await ws.getRecord(tableId, record.id)).data?.Name).toBe("Second");
+    // The server commits the edit before the page reads its response; the cell
+    // shows it once the edit's undo step exists.
+    await expect(page.locator("td").getByText("Second", { exact: true })).toBeVisible();
     await page.unroute(`**/nodes/${tableId}/table/records/${record.id}`);
     await page.getByRole("button", { name: "All", exact: true }).click();
     const latestUndo = page.waitForResponse(
-      (res) => res.request().method() === "POST" && res.url().endsWith(`/records/${record.id}`),
+      (res) =>
+        res.request().method() === "POST" &&
+        res.url().endsWith(`/records/${record.id}`) &&
+        res.request().postDataJSON()?.data?.Name === "Original",
     );
     await page.keyboard.press("Control+z");
     expect((await latestUndo).status()).toBe(200);
