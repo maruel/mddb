@@ -236,9 +236,12 @@ func (r *ExecRepo) GetHistory(ctx context.Context, path string, n int) ([]*Commi
 }
 
 // GetFileAtCommit retrieves the content of a file at a specific commit.
+//
+// hash comes from requests, so --end-of-options keeps a value such as
+// "--output=<path>" a revision rather than an option.
 func (r *ExecRepo) GetFileAtCommit(ctx context.Context, hash, filePath string) ([]byte, error) {
 	fullPath := fmt.Sprintf("%s:%s", hash, filePath)
-	out, err := r.gitOutput(ctx, "show", fullPath)
+	out, err := r.gitOutput(ctx, "show", "--end-of-options", fullPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get file at commit: %w", err)
 	}
@@ -435,7 +438,7 @@ func (c *commitFS) Open(name string) (fs.File, error) {
 	}
 
 	// Check if it's a directory using git ls-tree
-	out, err := c.repo.gitCombinedOutput(c.ctx, "ls-tree", c.hash, name)
+	out, err := c.repo.gitCombinedOutput(c.ctx, "ls-tree", "--end-of-options", c.hash, name)
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
@@ -443,7 +446,7 @@ func (c *commitFS) Open(name string) (fs.File, error) {
 	line := strings.TrimSpace(string(out))
 	if line == "" {
 		// Could be a directory - check with trailing slash
-		out, err = c.repo.gitCombinedOutput(c.ctx, "ls-tree", c.hash, name+"/")
+		out, err = c.repo.gitCombinedOutput(c.ctx, "ls-tree", "--end-of-options", c.hash, name+"/")
 		if err != nil {
 			return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 		}

@@ -953,6 +953,19 @@ func testRepoAll(t *testing.T, backend Backend) {
 		if _, err := repo.GetFileAtCommit(ctx, "HEAD", "missing.txt"); err == nil {
 			t.Error("GetFileAtCommit(missing) should fail")
 		}
+
+		// A request-supplied hash shaped like an option stays a revision.
+		outDir := t.TempDir()
+		option := "--output=" + filepath.Join(outDir, "written")
+		if _, err := repo.GetFileAtCommit(ctx, option, file); err == nil {
+			t.Error("GetFileAtCommit(--output) should fail")
+		}
+		if _, err := repo.FSAtCommit(ctx, option).Open(file); err == nil {
+			t.Error("FSAtCommit(--output).Open should fail")
+		}
+		if entries, err := os.ReadDir(outDir); err != nil || len(entries) != 0 {
+			t.Errorf("an option-shaped hash wrote %v, %v", entries, err)
+		}
 	})
 
 	t.Run("RepoIdempotent", func(t *testing.T) {
