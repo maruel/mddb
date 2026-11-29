@@ -359,8 +359,8 @@ type WorkspaceResponse struct {
 
 	// ParentResourceLimits shows the effective upper bound imposed by the server and organization.
 	// The workspace's resource quotas cannot exceed these combined limits.
-	// Zero means unlimited at the parent level.
-	ParentResourceLimits ResourceQuotas `json:"parent_resource_limits" jsonschema:"description=Effective upper bounds from server and organization layers"`
+	// For each resource, it is the lower of the server and organization values; 0 admits no growth.
+	ParentResourceLimits ResourceQuotas `json:"parent_resource_limits" jsonschema:"description=Effective upper bounds from server and organization layers (0=no growth)"`
 }
 
 // GitRemoteResponse is the API representation of a git remote.
@@ -511,13 +511,15 @@ type DataRecordResponse struct {
 
 // AdminServerDetail contains server-wide dashboard data.
 type AdminServerDetail struct {
-	UserCount      int                 `json:"user_count" jsonschema:"description=Total number of users"`
-	OrgCount       int                 `json:"org_count" jsonschema:"description=Total number of organizations"`
-	WorkspaceCount int                 `json:"workspace_count" jsonschema:"description=Total number of workspaces"`
-	TotalStorage   int64               `json:"total_storage" jsonschema:"description=Total storage usage in bytes"`
-	ActiveSessions int                 `json:"active_sessions" jsonschema:"description=Number of active sessions"`
-	Organizations  []AdminOrgDetail    `json:"organizations" jsonschema:"description=Organizations with workspace details"`
-	RequestMetrics AdminRequestMetrics `json:"request_metrics" jsonschema:"description=Request throughput metrics"`
+	UserCount          int                 `json:"user_count" jsonschema:"description=Total number of users"`
+	OrgCount           int                 `json:"org_count" jsonschema:"description=Total number of organizations"`
+	WorkspaceCount     int                 `json:"workspace_count" jsonschema:"description=Total number of workspaces"`
+	TotalStorage       int64               `json:"total_storage" jsonschema:"description=Total storage usage in bytes: every file in the data directory outside Git directories"`
+	ActiveSessions     int                 `json:"active_sessions" jsonschema:"description=Number of active sessions"`
+	Organizations      []AdminOrgDetail    `json:"organizations" jsonschema:"description=Organizations with workspace details"`
+	RequestMetrics     AdminRequestMetrics `json:"request_metrics" jsonschema:"description=Request throughput metrics"`
+	PooledStorageBytes int64               `json:"pooled_storage_bytes" jsonschema:"description=Logical workspace bytes that the server storage limit admits growth against"`
+	DataDirectoryBytes int64               `json:"data_directory_bytes" jsonschema:"description=Raw size of the data directory, including Git history and staging"`
 }
 
 // AdminOrgDetail contains organization details for the admin dashboard.

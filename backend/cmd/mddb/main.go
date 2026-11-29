@@ -125,7 +125,12 @@ Flags:
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
+	// shutdown stops the server on a fatal runtime failure; its cause becomes
+	// the exit error. Signals, updates and executable changes call stop and
+	// exit cleanly.
+	fatalCtx, shutdown := context.WithCancelCause(context.Background())
+	defer shutdown(nil)
+	ctx, stop := signal.NotifyContext(fatalCtx, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	ll := &slog.LevelVar{}
 	ll.Set(cfg.LogLevel)
@@ -261,7 +266,7 @@ Flags:
 		return fmt.Errorf("failed to initialize root repo: %w", err)
 	}
 
-	fileStore, err := content.NewFileStoreService(cfg.DataDir, gitMgr, wsService, orgService, settings)
+	fileStore, err := content.NewFileStoreService(cfg.DataDir, gitMgr, wsService, orgService, settings, shutdown)
 	if err != nil {
 		return fmt.Errorf("failed to initialize file store: %w", err)
 	}
@@ -490,11 +495,11 @@ Flags:
 		defer cancel()
 
 		if err := shutdownHTTPServer(shutdownCtx, httpServer); err != nil {
-			return fmt.Errorf("shutdown error: %w", err)
+			return errors.Join(fmt.Errorf("shutdown error: %w", err), context.Cause(fatalCtx))
 		}
 		slog.InfoContext(ctx, "Server stopped")
 	}
-	return nil
+	return context.Cause(fatalCtx)
 }
 
 // runAutoUpdate initiates shutdown on a committed install, including when later

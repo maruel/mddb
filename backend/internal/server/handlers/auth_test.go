@@ -86,7 +86,7 @@ func TestAuthHandler(t *testing.T) {
 		gitMgr := git.NewManager(tempDir, "test", "test@test.com")
 
 		serverQuotas := storage.DefaultResourceQuotas()
-		fileStore, err := content.NewFileStoreService(tempDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}))
+		fileStore, err := content.NewFileStoreService(tempDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}), func(err error) { t.Errorf("server shutdown: %v", err) })
 		if err != nil {
 			t.Fatalf("NewFileStore failed: %v", err)
 		}

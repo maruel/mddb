@@ -30,7 +30,6 @@ var (
 	// ErrRevisionConflict means the content changed since the supplied revision.
 	ErrRevisionConflict = errors.New("content changed; read the latest revision before writing")
 	errWSIDRequired     = errors.New("workspace ID is required")
-	errOrgIDRequired    = errors.New("organization ID is required")
 	// ErrNodeNotFound identifies missing node content, distinct from I/O failures.
 	ErrNodeNotFound = errors.New("page not found")
 	// ErrTableNotFound identifies a missing table.
@@ -40,6 +39,4 @@ var (
 	errAssetNotFound  = errors.New("asset not found")
 	errQuotaExceeded  = errors.New("quota exceeded")
 	errCycleDetected  = errors.New("move would create a cycle")
-	// ErrServerStorageQuotaExceeded is returned when the server-wide storage limit is reached.
-	ErrServerStorageQuotaExceeded = errors.New("server storage quota exceeded")
 )

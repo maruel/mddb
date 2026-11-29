@@ -35,7 +35,7 @@ func TestServices(t *testing.T) {
 			t.Fatal(err)
 		}
 		settings := storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storage.DefaultServerQuotas(false)})
-		fs, err := content.NewFileStoreService(dir, git.NewManager(dir, "test", "test@test.com"), workspaces, orgs, settings)
+		fs, err := content.NewFileStoreService(dir, git.NewManager(dir, "test", "test@test.com"), workspaces, orgs, settings, func(err error) { t.Errorf("server shutdown: %v", err) })
 		if err != nil {
 			t.Fatal(err)
 		}

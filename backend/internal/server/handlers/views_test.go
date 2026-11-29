@@ -45,7 +45,7 @@ func setupTestServices(t *testing.T) (*Services, ksid.ID) {
 
 	gitMgr := git.NewManager(dir, "test", "test@test.com")
 	quotas := storage.DefaultResourceQuotas()
-	fileStore, err := content.NewFileStoreService(dir, gitMgr, wsSvc, orgSvc, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: quotas}}))
+	fileStore, err := content.NewFileStoreService(dir, gitMgr, wsSvc, orgSvc, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: quotas}}), func(err error) { t.Errorf("server shutdown: %v", err) })
 	if err != nil {
 		t.Fatal(err)
 	}

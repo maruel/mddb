@@ -116,7 +116,7 @@ func (s *UserService) Create(email, password, name string, maxUsers int) (*ident
 		},
 		PasswordHash: string(hash),
 	}
-	if err := s.table.Append(stored, nil); err != nil {
+	if err := s.table.Append(stored); err != nil {
 		return nil, err
 	}
 	user := stored.User

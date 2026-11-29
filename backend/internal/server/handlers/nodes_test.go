@@ -59,7 +59,7 @@ func testServices(t *testing.T) (*Services, ksid.ID) {
 	})
 
 	serverQuotas := storage.DefaultResourceQuotas()
-	fs, err := content.NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}))
+	fs, err := content.NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}), func(err error) { t.Errorf("server shutdown: %v", err) })
 	if err != nil {
 		t.Fatalf("failed to create FileStoreService: %v", err)
 	}

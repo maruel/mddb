@@ -3547,6 +3547,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "data_directory_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
           "org_count": {
             "type": "integer",
             "format": "int64"
@@ -3559,6 +3563,10 @@
             "items": {
               "$ref": "#/components/schemas/AdminOrgDetail"
             }
+          },
+          "pooled_storage_bytes": {
+            "type": "integer",
+            "format": "int64"
           },
           "request_metrics": {
             "$ref": "#/components/schemas/AdminRequestMetrics"
@@ -3583,7 +3591,9 @@
           "total_storage",
           "active_sessions",
           "organizations",
-          "request_metrics"
+          "request_metrics",
+          "pooled_storage_bytes",
+          "data_directory_bytes"
         ]
       },
       "AdminWorkspaceDetail": {
@@ -7157,7 +7167,7 @@
           },
           "parent_resource_limits": {
             "$ref": "#/components/schemas/ResourceQuotas",
-            "description": "ParentResourceLimits shows the effective upper bound imposed by the server and organization.\nThe workspace's resource quotas cannot exceed these combined limits.\nZero means unlimited at the parent level."
+            "description": "ParentResourceLimits shows the effective upper bound imposed by the server and organization.\nThe workspace's resource quotas cannot exceed these combined limits.\nFor each resource, it is the lower of the server and organization values; 0 admits no growth."
           },
           "quotas": {
             "$ref": "#/components/schemas/ResourceQuotas"

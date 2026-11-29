@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
-import { test, expect, createClient, gotoWithSession, registerUser, waitForWorkspace } from "./helpers";
+import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 import { nodeUrl } from "../frontend/src/utils/urls";
 
 // Fixed viewport, scheme, locale, timezone, and clock keep every pixel repeatable. Partial raster repaints
@@ -18,12 +18,6 @@ test.use({
 });
 
 const NOW = new Date("2026-03-02T09:30:00Z");
-
-// The server makes its first account a global administrator, which adds Server Settings to the settings sidebar.
-// Every worker registers a filler account before its first scene, so the first account is never a scene's.
-test.beforeAll(async ({ request }) => {
-  await registerUser(request, "docs-filler");
-});
 
 const ROADMAP_PROPERTIES = [
   { name: "Feature", type: "text" as const },

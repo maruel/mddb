@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  // Runs after webServer starts, so it registers the server's first account.
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   workers: "33%",
   forbidOnly: !!process.env.CI,

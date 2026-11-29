@@ -1,4 +1,4 @@
-// Owns quota-admitted page and record mutations, conditional writes, serialized imports, discovery, and canonical snapshots.
+// Owns quota-checked page, record, and sync-pull mutations, conditional writes, serialized imports, discovery, and canonical snapshots.
 
 // Package content provides versioned file storage for the mddb system.
 package content
@@ -18,6 +18,7 @@ import (
 	"maps"
 	"mime"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -47,8 +48,10 @@ var relativeLinkRe = regexp.MustCompile(`\[([^\]]*)\]\(([^)]+/index\.md)\)`)
 //   - Assets: files within each page's directory namespace.
 type WorkspaceFileStore struct {
 	wsDir        string                    // Pre-computed: rootDir/wsID
+	id, org      ksid.ID                   // The workspace and its organization. Immutable.
 	repo         git.Repository            // Cached git repository
 	quotas       *storagev1.ResourceQuotas // Effective quotas (min of server/org/ws)
+	pool         *storagePool              // Measured workspace and pooled usage. Immutable.
 	mu           sync.RWMutex              // Protects ancestry and discovery indexes
 	cache        map[ksid.ID]ksid.ID       // path identity -> parent, including retained containers
 	pathChildren map[ksid.ID][]ksid.ID
@@ -62,13 +65,16 @@ type WorkspaceFileStore struct {
 	snapshotRevisions map[ksid.ID]snapshotRevision
 }
 
-// newWorkspaceFileStore creates a new workspace store.
+// newWorkspaceFileStore creates a store for workspace id of organization org.
 // This is called internally by FileStoreService.GetWorkspaceStore.
-func newWorkspaceFileStore(wsDir string, repo git.Repository, quotas *storagev1.ResourceQuotas) *WorkspaceFileStore {
+func newWorkspaceFileStore(wsDir string, id, org ksid.ID, repo git.Repository, quotas *storagev1.ResourceQuotas, pool *storagePool) *WorkspaceFileStore {
 	return &WorkspaceFileStore{
 		wsDir:        wsDir,
+		id:           id,
+		org:          org,
 		repo:         repo,
 		quotas:       quotas,
+		pool:         pool,
 		cache:        make(map[ksid.ID]ksid.ID),
 		pathChildren: make(map[ksid.ID][]ksid.ID),
 		discoverable: make(map[ksid.ID]struct{}),
@@ -82,6 +88,29 @@ func newWorkspaceFileStore(wsDir string, repo git.Repository, quotas *storagev1.
 // The repository's recovery worker records imported changes in history later.
 func (ws *WorkspaceFileStore) ImportTx(ctx context.Context, fn func() error) error {
 	return ws.repo.WriteTx(ctx, fn)
+}
+
+// Pull syncs branch from remote into the workspace and reports whether HEAD
+// moved. A pull's size is unknown before its fetch, so it is admitted as
+// growth of nothing before it starts: it is refused while the workspace or a
+// pool already exceeds its storage ceiling. It then may overshoot every
+// ceiling by what it brings. Repository.Pull refuses links and
+// submodules in the pulled content and leaves HEAD unchanged on any failure; a
+// conflict wraps a *git.ConflictError. The caller must retire workspace
+// indexes after a pull that moved HEAD or failed.
+func (ws *WorkspaceFileStore) Pull(ctx context.Context, remote, branch string) (bool, error) {
+	if err := ws.repo.ReadTx(ctx, func(*git.SavedFiles) error { return ws.admitGrowth(0, 0, 0) }); err != nil {
+		return false, err
+	}
+	changed, err := ws.repo.Pull(ctx, remote, branch)
+	if changed || err != nil {
+		// The pull holds the mutation gate inside the repository, so its
+		// usage is measured in a new gated read right after.
+		err = errors.Join(err, ws.repo.ReadTx(context.WithoutCancel(ctx), func(*git.SavedFiles) error {
+			return ws.remeasure()
+		}))
+	}
+	return changed, err
 }
 
 // EffectiveQuotas returns the effective resource quotas for this workspace.
@@ -154,27 +183,65 @@ func (ws *WorkspaceFileStore) deleteFromCache(id ksid.ID) {
 	ws.deleteIndexSubtreeLocked(id)
 }
 
-// checkPageQuota returns an error if creating a new page would exceed quota.
-// MaxPages=0 means disabled (0 pages allowed). Server always provides a positive floor.
-func (ws *WorkspaceFileStore) checkPageQuota() error {
-	u, err := ws.scanUsage()
+// admitGrowth refuses a growing write that adds pages and tables and brings
+// size incoming bytes when a count would exceed its ceiling, or the measured usage plus size would exceed
+// the workspace, organization or server storage ceiling. Byte limits are
+// coarse: size is the new content's length, never net of what it replaces, so
+// one write may overshoot a ceiling by its own size and concurrent writers in
+// different workspaces by their combined size. Counts are exact: callers hold
+// the repository mutation gate, and admitGrowth scans the workspace and
+// records the scan in the pool. Other workspaces see that scan; they miss
+// this write until the workspace's next check or deletion, within the same
+// overshoot. Callers decide what grows: replacing content with fewer or equal
+// bytes is never checked, so it stays usable over a lowered limit.
+// Administrators are checked like every caller. A failed scan stops the
+// server; see measure.
+func (ws *WorkspaceFileStore) admitGrowth(pages, tables int, size int64) error {
+	u, err := ws.measure()
 	if err != nil {
 		return err
 	}
-	return quotaGrowth("pages", int64(u.pages), int64(u.pages+1), int64(ws.quotas.MaxPages))
+	if err := quotaGrowth("pages", int64(u.pages), int64(u.pages+pages), int64(ws.quotas.MaxPages)); err != nil {
+		return err
+	}
+	if err := quotaGrowth("tables per workspace", int64(u.tables), int64(u.tables+tables), int64(ws.quotas.MaxTablesPerWorkspace)); err != nil {
+		return err
+	}
+	if u.bytes+size > ws.quotas.MaxStorageBytes {
+		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "storage bytes", Limit: ws.quotas.MaxStorageBytes}
+	}
+	return ws.pool.admit(ws.org, size)
 }
 
-// checkStorageQuota returns an error if adding the given bytes would exceed workspace storage quota.
-// MaxStorageBytes=0 means disabled (0 bytes allowed). Server always provides a positive floor.
-func (ws *WorkspaceFileStore) checkStorageQuota(additionalBytes int64) error {
-	if additionalBytes <= 0 {
-		return nil
-	}
-	u, err := ws.scanUsage()
+// admitFile admits writing size bytes to the file name, creating tables
+// tables: only a write that grows the file or creates a table is checked.
+func (ws *WorkspaceFileStore) admitFile(name string, size int64, tables int) error {
+	old, err := fileBytes(name)
 	if err != nil {
 		return err
 	}
-	return quotaGrowth("storage bytes", u.bytes, u.bytes+additionalBytes, ws.quotas.MaxStorageBytes)
+	if size <= old && tables == 0 {
+		return nil
+	}
+	return ws.admitGrowth(0, tables, size)
+}
+
+// measure records this workspace's current usage in the pool. A failure
+// stops the server, as storagePool specifies, and is returned so the request
+// that hit it fails. Callers hold the repository mutation gate.
+func (ws *WorkspaceFileStore) measure() (workspaceUsage, error) {
+	u, err := ws.pool.measure(ws.id, ws.org, ws.wsDir)
+	if err != nil {
+		ws.pool.shutdown(err)
+	}
+	return u, err
+}
+
+// remeasure measures this workspace after a mutation, so other workspaces
+// see what a deletion freed or a failed write left.
+func (ws *WorkspaceFileStore) remeasure() error {
+	_, err := ws.measure()
+	return err
 }
 
 // Path helpers
@@ -263,12 +330,11 @@ func (ws *WorkspaceFileStore) ReadPage(id ksid.ID) (*Node, error) {
 // writePageFile writes the page file.
 func (ws *WorkspaceFileStore) writePageFile(id, parentID ksid.ID, p *page) error {
 	data := formatMarkdownFile(p)
-	pageDir := ws.pageDir(id, parentID)
 	filePath := ws.pageIndexFile(id, parentID)
-	if err := ws.admitFile(filePath, int64(len(data))); err != nil {
+	if err := ws.admitFile(filePath, int64(len(data)), 0); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(pageDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+	if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 		return fmt.Errorf("failed to create directory: %w", err)
 	}
 	if err := storage.WriteFile(filePath, data); err != nil {
@@ -328,7 +394,7 @@ func (ws *WorkspaceFileStore) mutatePage(ctx context.Context, id ksid.ID, expect
 			node.Revision = revision
 			return "", nil, nil
 		}
-		if err := ws.admitFile(ws.pageIndexFile(id, parent), int64(len(data))); err != nil {
+		if err := ws.admitFile(ws.pageIndexFile(id, parent), int64(len(data)), 0); err != nil {
 			return "", nil, err
 		}
 		if err := storage.WriteFile(ws.pageIndexFile(id, parent), data); err != nil {
@@ -429,7 +495,7 @@ func (ws *WorkspaceFileStore) DeletePage(ctx context.Context, id ksid.ID, author
 }
 
 // deletePage deletes a page without committing.
-func (ws *WorkspaceFileStore) deletePage(id ksid.ID) error {
+func (ws *WorkspaceFileStore) deletePage(id ksid.ID) (err error) {
 	if id.IsZero() {
 		return ErrNodeNotFound // No node with ID 0 exists
 	}
@@ -442,6 +508,8 @@ func (ws *WorkspaceFileStore) deletePage(id ksid.ID) error {
 		}
 		return fmt.Errorf("inspect page before deletion: %w", err)
 	}
+	// A removal that fails part way has freed some bytes too.
+	defer func() { err = errors.Join(err, ws.remeasure()) }()
 	if err := os.RemoveAll(dir); err != nil {
 		if os.IsNotExist(err) {
 			return ErrNodeNotFound
@@ -518,15 +586,15 @@ func (ws *WorkspaceFileStore) ReadNode(ctx context.Context, id ksid.ID) (*Node, 
 	return node, nil
 }
 
-// readNodeFromPath reads a node and its canonical page from a specific path.
-func (ws *WorkspaceFileStore) readNodeFromPath(path string, id, parentID ksid.ID) (*Node, *page, error) {
-	indexFile := filepath.Join(path, "index.md")
-	metadataFile := filepath.Join(path, "metadata.json")
+// readNodeFromPath reads a node and its canonical page from a specific directory.
+func (ws *WorkspaceFileStore) readNodeFromPath(dir string, id, parentID ksid.ID) (*Node, *page, error) {
+	indexFile := filepath.Join(dir, "index.md")
+	metadataFile := filepath.Join(dir, "metadata.json")
 
-	indexData, indexErr := os.ReadFile(indexFile) //nolint:gosec // G304: path is constructed from validated id
+	indexData, indexErr := os.ReadFile(indexFile) //nolint:gosec // G304: dir is constructed from validated id
 	hasIndex := indexErr == nil
 
-	metadataData, metadataErr := os.ReadFile(metadataFile) //nolint:gosec // G304: path is constructed from validated id
+	metadataData, metadataErr := os.ReadFile(metadataFile) //nolint:gosec // G304: dir is constructed from validated id
 	hasMetadata := metadataErr == nil
 
 	if !hasIndex && !hasMetadata {
@@ -582,7 +650,7 @@ func (ws *WorkspaceFileStore) readNodeFromPath(path string, id, parentID ksid.ID
 
 // GetWorkspaceUsage returns the page count and storage usage for the workspace.
 func (ws *WorkspaceFileStore) GetWorkspaceUsage() (pageCount int, storageUsage int64, err error) {
-	u, err := ws.scanUsage()
+	u, err := scanUsage(ws.wsDir)
 	return u.pages, u.bytes, err
 }
 
@@ -781,7 +849,8 @@ func marshalTableMetadata(title string, created contentv1.Timestamp, modified st
 
 // writeTable writes table metadata without committing.
 func (ws *WorkspaceFileStore) writeTable(node *Node, isNew bool) error {
-	if err := ws.checkTableShape(node.ID, node.Properties); err != nil {
+	tables, err := ws.checkTableShape(node.ID, node.Properties)
+	if err != nil {
 		return err
 	}
 	parentID := node.ParentID
@@ -803,7 +872,7 @@ func (ws *WorkspaceFileStore) writeTable(node *Node, isNew bool) error {
 		return err
 	}
 
-	if err := ws.admitFile(metadataFile, int64(len(data))); err != nil {
+	if err := ws.admitFile(metadataFile, int64(len(data)), tables); err != nil {
 		return err
 	}
 
@@ -878,17 +947,6 @@ func (ws *WorkspaceFileStore) iterTablesRecursive(dir string, parentID ksid.ID, 
 	}
 }
 
-// CheckTableQuota checks if the workspace has reached its table limit.
-// Returns QuotaError if the limit is reached.
-// MaxTablesPerWorkspace=0 means disabled (0 tables allowed).
-func (ws *WorkspaceFileStore) CheckTableQuota() error {
-	u, err := ws.scanUsage()
-	if err != nil {
-		return err
-	}
-	return quotaGrowth("tables per workspace", int64(u.tables), int64(u.tables+1), int64(ws.quotas.MaxTablesPerWorkspace))
-}
-
 // AppendRecord appends a record to a table and commits to git.
 func (ws *WorkspaceFileStore) AppendRecord(ctx context.Context, tableID ksid.ID, record *contentv1.DataRecord, author git.Author) error {
 	return ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
@@ -907,11 +965,10 @@ func (ws *WorkspaceFileStore) appendRecord(tableID, tableParentID ksid.ID, recor
 
 	// A direct append can introduce the first JSONL table into an existing
 	// page directory. The storage boundary must charge that table slot too.
-	if _, err := os.Stat(recordsFile); os.IsNotExist(err) {
-		if _, err := os.Stat(ws.tableMetadataFile(tableID, tableParentID)); os.IsNotExist(err) {
-			if err := ws.CheckTableQuota(); err != nil {
-				return err
-			}
+	tables := 0
+	if _, err := os.Stat(recordsFile); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(ws.tableMetadataFile(tableID, tableParentID)); errors.Is(err, fs.ErrNotExist) {
+			tables = 1
 		} else if err != nil {
 			return err
 		}
@@ -924,10 +981,17 @@ func (ws *WorkspaceFileStore) appendRecord(tableID, tableParentID ksid.ID, recor
 		return fmt.Errorf("failed to open table: %w", err)
 	}
 	if table.Len() >= ws.quotas.MaxRecordsPerTable {
-		return &QuotaError{Resource: "records per table", Limit: int64(ws.quotas.MaxRecordsPerTable)}
+		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "records per table", Limit: int64(ws.quotas.MaxRecordsPerTable)}
 	}
 
-	if err := table.Append(record, func(next int64) error { return ws.admitFile(recordsFile, next) }); err != nil {
+	line, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if err := ws.admitGrowth(0, tables, int64(len(line))); err != nil {
+		return err
+	}
+	if err := table.Append(record); err != nil {
 		return fmt.Errorf("failed to append record: %w", err)
 	}
 	return nil
@@ -1037,7 +1101,20 @@ func (ws *WorkspaceFileStore) ReplaceRecord(ctx context.Context, tableID, record
 		if err != nil {
 			return "", nil, err
 		}
-		if _, err := table.Update(record, func(next int64) error { return ws.admitFile(ws.tableRecordsFile(tableID, parentID), next) }); err != nil {
+		before, err := json.Marshal(current)
+		if err != nil {
+			return "", nil, err
+		}
+		after, err := json.Marshal(record)
+		if err != nil {
+			return "", nil, err
+		}
+		if len(after) > len(before) {
+			if err := ws.admitGrowth(0, 0, int64(len(after))); err != nil {
+				return "", nil, err
+			}
+		}
+		if _, err := table.Update(record); err != nil {
 			return "", nil, err
 		}
 		record = canonical
@@ -1075,12 +1152,17 @@ func (ws *WorkspaceFileStore) DeleteRecord(ctx context.Context, tableID, recordI
 		if _, err := table.Delete(recordID); err != nil {
 			return "", nil, fmt.Errorf("delete record: %w", err)
 		}
+		if err := ws.remeasure(); err != nil {
+			return "", nil, err
+		}
 		return "delete: record " + recordID.String(), []string{ws.gitPath(node.ParentID, tableID, "data.jsonl")}, nil
 	})
 }
 
-// SaveAsset admits and streams an exact-size asset before committing to git.
-// Invalid stream lengths preserve the prior asset and release private staging.
+// SaveAsset streams an asset of the declared size and commits it to git. The
+// asset ceiling applies to an asset that grows, and size is its incoming size
+// for admitGrowth. A stream that fails or whose length differs from size
+// preserves the prior asset and releases private staging.
 func (ws *WorkspaceFileStore) SaveAsset(ctx context.Context, nodeID ksid.ID, assetName string, data io.Reader, size int64, author git.Author) (*Asset, error) {
 	var asset *Asset
 	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
@@ -1096,7 +1178,7 @@ func (ws *WorkspaceFileStore) SaveAsset(ctx context.Context, nodeID ksid.ID, ass
 	return asset, err
 }
 
-// saveAsset streams an admitted asset without committing.
+// saveAsset streams an asset without committing.
 func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName string, data io.Reader, size int64) (*Asset, error) {
 	if size < 0 {
 		return nil, errors.New("negative asset size")
@@ -1105,7 +1187,6 @@ func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName stri
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Dir(filePath)
 	old, err := fileBytes(filePath)
 	if err != nil {
 		return nil, err
@@ -1113,10 +1194,10 @@ func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName stri
 	if err := quotaGrowth("asset bytes", old, size, ws.quotas.MaxAssetSizeBytes); err != nil {
 		return nil, err
 	}
-	if err := ws.admitFile(filePath, size); err != nil {
+	if err := ws.admitFile(filePath, size, 0); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 		return nil, fmt.Errorf("failed to create directory: %w", err)
 	}
 
@@ -1179,7 +1260,7 @@ func (ws *WorkspaceFileStore) deleteAsset(nodeID, parentID ksid.ID, assetName st
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
 	}
-	return nil
+	return ws.remeasure()
 }
 
 // IterAssets returns an iterator over all assets for a page. The root node has
@@ -1242,16 +1323,14 @@ func (ws *WorkspaceFileStore) GetHistory(ctx context.Context, id ksid.ID, n int)
 	}
 	// Use the full relative path including parent chain, otherwise nested nodes won't find their history.
 	parentID := ws.getParent(id)
-	path := ws.relativeDir(id, parentID)
-	return ws.repo.GetHistory(ctx, path, n)
+	return ws.repo.GetHistory(ctx, ws.relativeDir(id, parentID), n)
 }
 
 // GetPageContentAtCommit returns the content of a node's index.md file at a specific commit,
 // with front matter stripped. This correctly handles nested nodes by resolving the git path.
 func (ws *WorkspaceFileStore) GetPageContentAtCommit(ctx context.Context, hash string, id ksid.ID) (string, error) {
 	parentID := ws.getParent(id)
-	path := ws.gitPath(parentID, id, "index.md")
-	data, err := ws.repo.GetFileAtCommit(ctx, hash, path)
+	data, err := ws.repo.GetFileAtCommit(ctx, hash, ws.gitPath(parentID, id, "index.md"))
 	if err != nil {
 		return "", err
 	}
@@ -1289,17 +1368,6 @@ func (ws *WorkspaceFileStore) CreateNode(ctx context.Context, title string, node
 // If parentID is zero, the node is created at the root level.
 // Otherwise, it is created under the parent directory.
 func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parentID ksid.ID) (*Node, []string, error) {
-	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
-		if err := ws.checkPageQuota(); err != nil {
-			return nil, nil, err
-		}
-	}
-	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
-		if err := ws.CheckTableQuota(); err != nil {
-			return nil, nil, err
-		}
-	}
-
 	id := ksid.NewID()
 	now := storagev1.Now()
 
@@ -1316,8 +1384,10 @@ func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parent
 	var totalSize int64
 	var pageData []byte
 	var metadataData []byte
+	pages, tables := 0, 0
 
 	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
+		pages = 1
 		p := &page{
 			title:    title,
 			content:  "",
@@ -1329,6 +1399,7 @@ func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parent
 	}
 
 	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
+		tables = 1
 		var err error
 		metadataData, err = marshalTableMetadata(title, contentv1.NewTimestamp(now), now, nil, nil)
 		if err != nil {
@@ -1337,21 +1408,19 @@ func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parent
 		totalSize += int64(len(metadataData))
 	}
 
-	// Check storage quota before writing any files
-	if err := ws.checkStorageQuota(totalSize); err != nil {
+	// Admit the whole node before writing any files.
+	if err := ws.admitGrowth(pages, tables, totalSize); err != nil {
 		return nil, nil, err
 	}
 
 	var files []string
 
 	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
-		pageDir := ws.pageDir(id, parentID)
-		if err := os.MkdirAll(pageDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
 		}
 
-		filePath := ws.pageIndexFile(id, parentID)
-		if err := storage.WriteFile(filePath, pageData); err != nil {
+		if err := storage.WriteFile(ws.pageIndexFile(id, parentID), pageData); err != nil {
 			return nil, nil, fmt.Errorf("failed to write page: %w", err)
 		}
 		files = append(files, ws.gitPath(parentID, id, "index.md"))
@@ -1362,8 +1431,7 @@ func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parent
 			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
 		}
 
-		metadataFile := ws.tableMetadataFile(id, parentID)
-		if err := storage.WriteFile(metadataFile, metadataData); err != nil {
+		if err := storage.WriteFile(ws.tableMetadataFile(id, parentID), metadataData); err != nil {
 			return nil, nil, fmt.Errorf("failed to write metadata: %w", err)
 		}
 		files = append(files, ws.gitPath(parentID, id, "metadata.json"))
@@ -1461,9 +1529,6 @@ func (ws *WorkspaceFileStore) CreatePageUnderParent(ctx context.Context, parentI
 
 	var node *Node
 	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
-		if err := ws.checkPageQuota(); err != nil {
-			return "", nil, err
-		}
 		id := ksid.NewID()
 		now := storagev1.Now()
 
@@ -1475,17 +1540,15 @@ func (ws *WorkspaceFileStore) CreatePageUnderParent(ctx context.Context, parentI
 		}
 		pageData := formatMarkdownFile(p)
 
-		if err := ws.checkStorageQuota(int64(len(pageData))); err != nil {
+		if err := ws.admitGrowth(1, 0, int64(len(pageData))); err != nil {
 			return "", nil, err
 		}
 
-		pageDir := ws.pageDir(id, parentID)
-		if err := os.MkdirAll(pageDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional
+		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 			return "", nil, fmt.Errorf("failed to create directory: %w", err)
 		}
 
-		filePath := ws.pageIndexFile(id, parentID)
-		if err := storage.WriteFile(filePath, pageData); err != nil {
+		if err := storage.WriteFile(ws.pageIndexFile(id, parentID), pageData); err != nil {
 			return "", nil, fmt.Errorf("failed to write page: %w", err)
 		}
 
@@ -1551,6 +1614,9 @@ func (ws *WorkspaceFileStore) DeletePageFromNode(ctx context.Context, id ksid.ID
 				ws.hideNode(id)
 			}
 		}
+		if err := ws.remeasure(); err != nil {
+			return "", nil, err
+		}
 
 		files := []string{ws.gitPath(parentID, id, "index.md")}
 		return "delete: page " + id.String(), files, nil
@@ -1573,9 +1639,6 @@ func (ws *WorkspaceFileStore) CreateTableUnderParent(ctx context.Context, parent
 
 	var node *Node
 	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
-		if err := ws.CheckTableQuota(); err != nil {
-			return "", nil, err
-		}
 		if err := quotaGrowth("columns per table", 0, int64(len(properties)), int64(ws.quotas.MaxColumnsPerTable)); err != nil {
 			return "", nil, err
 		}
@@ -1587,17 +1650,15 @@ func (ws *WorkspaceFileStore) CreateTableUnderParent(ctx context.Context, parent
 			return "", nil, err
 		}
 
-		if err := ws.checkStorageQuota(int64(len(metadataData))); err != nil {
+		if err := ws.admitGrowth(0, 1, int64(len(metadataData))); err != nil {
 			return "", nil, err
 		}
 
-		pageDir := ws.pageDir(id, parentID)
-		if err := os.MkdirAll(pageDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional
+		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 			return "", nil, fmt.Errorf("failed to create directory: %w", err)
 		}
 
-		metadataFile := ws.tableMetadataFile(id, parentID)
-		if err := storage.WriteFile(metadataFile, metadataData); err != nil {
+		if err := storage.WriteFile(ws.tableMetadataFile(id, parentID), metadataData); err != nil {
 			return "", nil, fmt.Errorf("failed to write metadata: %w", err)
 		}
 
@@ -1674,6 +1735,9 @@ func (ws *WorkspaceFileStore) DeleteTableFromNode(ctx context.Context, id ksid.I
 			} else {
 				ws.hideNode(id)
 			}
+		}
+		if err := ws.remeasure(); err != nil {
+			return "", nil, err
 		}
 
 		return "delete: table " + id.String(), files, nil
@@ -2207,55 +2271,41 @@ func (ws *WorkspaceFileStore) indexedNodePath(ctx context.Context, id ksid.ID) (
 	return p, filepath.Join(ws.wsDir, filepath.Join(parts...)), nil
 }
 
-// scanUsage observes current content, never Git/admin files or private staging.
-// Callers admitting growth hold the repository mutation gate through publication;
-// no independently cached counter can grant capacity after a store replacement.
-func (ws *WorkspaceFileStore) scanUsage() (out workspaceUsage, err error) {
+// scanUsage measures the content of the workspace directory dir.
+func scanUsage(dir string) (out workspaceUsage, err error) {
 	tables := make(map[string]struct{})
-	err = filepath.WalkDir(ws.wsDir, func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if path == ws.wsDir {
+		if p == dir {
 			return nil
 		}
-		name := entry.Name()
-		rel, err := filepath.Rel(ws.wsDir, path)
+		rel, err := filepath.Rel(dir, p)
 		if err != nil {
 			return err
 		}
-		if filepath.Dir(rel) == "." {
-			if _, err := ksid.Parse(name); err != nil || !entry.IsDir() {
-				if entry.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-		}
-		if name == ".git" || strings.HasPrefix(name, storage.AtomicFilePrefix) || strings.HasPrefix(name, ".jsonldb-") || (name == "tmp" && strings.HasSuffix(filepath.Dir(path), ".blobs")) {
+		rel = filepath.ToSlash(rel)
+		if usageSkips(rel, entry.IsDir()) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if entry.IsDir() {
+		// Only regular files are content; links and special files are skipped.
+		if !entry.Type().IsRegular() {
 			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("cannot account non-regular content %s", rel)
-		}
 		out.bytes += info.Size()
-		if _, parseErr := ksid.Parse(filepath.Base(filepath.Dir(path))); parseErr == nil {
-			if name == "index.md" {
-				out.pages++
-			}
-			if name == "metadata.json" || name == "data.jsonl" {
-				tables[filepath.Dir(path)] = struct{}{}
-			}
+		switch nodeFile(rel) {
+		case "index.md":
+			out.pages++
+		case "metadata.json", "data.jsonl":
+			tables[path.Dir(rel)] = struct{}{}
 		}
 		return nil
 	})
@@ -2263,61 +2313,27 @@ func (ws *WorkspaceFileStore) scanUsage() (out workspaceUsage, err error) {
 	return out, err
 }
 
-// admitFile checks the serialized replacement, including headers and newlines.
-// Staged bytes are excluded from the scan and never become retained usage until
-// publication. Callers must hold the repository mutation gate until then.
-func (ws *WorkspaceFileStore) admitFile(path string, next int64) error {
-	old, err := fileBytes(path)
-	if err != nil {
-		return err
-	}
-	return ws.checkStorageQuota(next - old)
-}
-
-func (ws *WorkspaceFileStore) checkTableShape(id ksid.ID, properties []contentv1.Property) error {
+// checkTableShape checks the column ceiling and reports the tables that
+// writing the metadata of id creates, for the caller's admission.
+func (ws *WorkspaceFileStore) checkTableShape(id ksid.ID, properties []contentv1.Property) (tables int, err error) {
 	before := 0
 	old, err := ws.ReadTable(id)
 	if err == nil {
 		before = len(old.Properties)
 	} else if !errors.Is(err, ErrTableNotFound) {
-		return err
+		return 0, err
 	}
 	if err := quotaGrowth("columns per table", int64(before), int64(len(properties)), int64(ws.quotas.MaxColumnsPerTable)); err != nil {
-		return err
+		return 0, err
 	}
 	if errors.Is(err, ErrTableNotFound) {
-		if _, err := os.Stat(ws.tableRecordsFile(id, ws.getParent(id))); os.IsNotExist(err) {
-			return ws.CheckTableQuota()
+		if _, err := os.Stat(ws.tableRecordsFile(id, ws.getParent(id))); errors.Is(err, fs.ErrNotExist) {
+			return 1, nil
 		} else if err != nil {
-			return err
+			return 0, err
 		}
 	}
-
-	return nil
-}
-
-// AssetSize observes the exact regular-file size for replacement accounting,
-// including assets omitted from presentation listings. Missing assets use zero.
-func (ws *WorkspaceFileStore) AssetSize(ctx context.Context, nodeID ksid.ID, name string) (size int64, err error) {
-	err = ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
-		path, e := ws.assetPath(nodeID, ws.getParent(nodeID), name)
-		if e != nil {
-			return e
-		}
-		info, e := os.Stat(path)
-		if os.IsNotExist(e) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		if !info.Mode().IsRegular() {
-			return errors.New("asset is not a regular file")
-		}
-		size = info.Size()
-		return nil
-	})
-	return
+	return 0, nil
 }
 
 // assetPath resolves the asset name of node nodeID. The root node has no

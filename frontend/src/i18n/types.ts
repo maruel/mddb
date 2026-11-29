@@ -735,6 +735,9 @@ export interface Dictionary {
     totalOrganizations: string;
     totalWorkspaces: string;
     totalStorage: string;
+    totalStorageHint: string;
+    dataDirectory: string;
+    dataDirectoryHint: string;
     activeSessions: string;
     organizationName: string;
     workspaceName: string;
@@ -764,5 +767,14 @@ export interface Dictionary {
   voice: VoiceMessages & {
     authorizationFailed: string;
     setupFailed: string;
+  };
+
+  /** Sizes in binary multiples; {{value}} is the locale-formatted number. */
+  units: {
+    bytes: string;
+    kilobytes: string;
+    megabytes: string;
+    gigabytes: string;
+    terabytes: string;
   };
 }

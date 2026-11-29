@@ -256,6 +256,8 @@ export interface AdminServerDetail {
   active_sessions: number /* int */;
   organizations: AdminOrgDetail[] | null;
   request_metrics: AdminRequestMetrics;
+  pooled_storage_bytes: number /* int64 */;
+  data_directory_bytes: number /* int64 */;
 }
 
 /** SMTPConfigResponse contains SMTP configuration for the response (password masked). */
@@ -719,7 +721,7 @@ export interface WorkspaceResponse {
   /**
    * ParentResourceLimits shows the effective upper bound imposed by the server and organization.
    * The workspace's resource quotas cannot exceed these combined limits.
-   * Zero means unlimited at the parent level.
+   * For each resource, it is the lower of the server and organization values; 0 admits no growth.
    */
   parent_resource_limits: ResourceQuotas;
 }

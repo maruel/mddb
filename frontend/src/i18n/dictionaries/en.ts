@@ -745,6 +745,9 @@ export const dict: Dictionary = {
     totalOrganizations: "Total Organizations",
     totalWorkspaces: "Total Workspaces",
     totalStorage: "Total Storage",
+    totalStorageHint: "Counted against limits",
+    dataDirectory: "Data Directory",
+    dataDirectoryHint: "Includes Git history and staging",
     activeSessions: "Active Sessions",
     organizationName: "Organization",
     workspaceName: "Workspace",
@@ -775,5 +778,12 @@ export const dict: Dictionary = {
     authorizationFailed: "Unable to authorize voice. Try again.",
     setupFailed: "Voice assistant unavailable.",
     transcriptPlaceholder: "Conversation will appear here",
+  },
+  units: {
+    bytes: "{{value}} B",
+    kilobytes: "{{value}} KB",
+    megabytes: "{{value}} MB",
+    gigabytes: "{{value}} GB",
+    terabytes: "{{value}} TB",
   },
 };

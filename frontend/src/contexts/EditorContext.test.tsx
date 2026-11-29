@@ -416,6 +416,28 @@ it("keeps an uncertain save outcome for explicit recovery rather than repeating 
   expect(calls).toHaveLength(1);
 });
 
+it("reports a quota refusal as a definite failure with the server's reason", async () => {
+  mount();
+  await waitFor(() => expect(editor.title()).toBe("Original"));
+  editor.handleTitleChange("Grown draft");
+  const saving = editor.beginIntent().drain();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  calls[0]!.resolve(
+    Response.json(
+      {
+        error: { code: "QUOTA_EXCEEDED", message: "Quota exceeded: maximum 0 storage bytes allowed" },
+        details: { resource: "storage bytes", limit: 0 },
+      },
+      { status: 429 },
+    ),
+  );
+  expect(await saving).toBe(false);
+  expect(editor.saveIssue()).toBeNull();
+  await waitFor(() => expect(workspace.saveError()).toContain("Quota exceeded: maximum 0 storage bytes allowed"));
+  expect(editor.title()).toBe("Grown draft");
+  expect(calls).toHaveLength(1);
+});
+
 for (const state of ["clean", "dirty", "pending"] as const) {
   it(`resynchronizes a ${state} editor without discarding private work`, async () => {
     vi.stubGlobal("EventSource", FakeEventSource);

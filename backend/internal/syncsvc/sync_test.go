@@ -1,14 +1,23 @@
-// Tests for sync service: acquire/release locking, getAuthURL, and push/pull error paths.
+// Tests for sync service: acquire/release locking, getAuthURL, push/pull error paths, and pulls refused before they start.
 
 package syncsvc
 
 import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/ksid"
+	"github.com/maruel/mddb/backend/internal/storage"
+	"github.com/maruel/mddb/backend/internal/storage/content"
+	"github.com/maruel/mddb/backend/internal/storage/git"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
@@ -92,6 +101,121 @@ func TestService(t *testing.T) {
 			err = svc.Pull(ctx, ws.ID)
 			if err == nil || err.Error() != "no remote configured" {
 				t.Fatalf("expected 'no remote configured', got %v", err)
+			}
+		})
+
+		t.Run("quota rejection before the pull starts", func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			orgSvc, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wsSvc, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgSvc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			org, err := orgSvc.Create(ctx, "Org", "owner@example.com", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ws, err := wsSvc.Create(ctx, org.ID, "Workspace", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := &storagev1.ServerConfig{JWTSecret: bytes.Repeat([]byte{1}, 32), Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}
+			dataDir := filepath.Join(root, "data")
+			fileStore, err := content.NewFileStoreService(dataDir, git.NewManager(dataDir, "test", "test@example.com"), wsSvc, orgSvc, storage.NewServerSettings(cfg), func(err error) { t.Errorf("server shutdown: %v", err) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := fileStore.InitWorkspace(ctx, ws.ID); err != nil {
+				t.Fatal(err)
+			}
+			store, err := fileStore.GetWorkspaceStore(ctx, ws.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.CreatePageUnderParent(ctx, 0, "Local", "body", git.Author{}); err != nil {
+				t.Fatal(err)
+			}
+			_, used, err := store.GetWorkspaceUsage()
+			if err != nil {
+				t.Fatal(err)
+			}
+			remote := filepath.Join(root, "remote")
+			gitCLI := func(dir string, args ...string) string {
+				cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...) //nolint:gosec // Test-owned arguments.
+				cmd.Dir = dir
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("git %v: %v: %s", args, err, out)
+				}
+				return strings.TrimSpace(string(out))
+			}
+			wsDir := filepath.Join(dataDir, ws.ID.String())
+			gitCLI(root, "clone", "-q", wsDir, remote)
+			// The branch name must not make a quota rejection look like a conflict.
+			gitCLI(remote, "checkout", "-q", "-b", "resolve-conflicts")
+			page := filepath.Join(remote, ksid.NewID().String())
+			if err := os.Mkdir(page, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(page, "index.md"), []byte("---\ntitle: \"Pulled\"\n---\n\nbody"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitCLI(remote, "add", "-A")
+			gitCLI(remote, "commit", "-q", "-m", "page")
+			tip := gitCLI(remote, "rev-parse", "HEAD")
+			if _, err := wsSvc.Modify(ws.ID, func(w *identityv1.Workspace) error {
+				w.Quotas.MaxStorageBytes = used - 1
+				w.GitRemote.URL = remote
+				w.GitRemote.Branch = "resolve-conflicts"
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// Quota edits take effect in a newly opened store.
+			fileStore.InvalidateWorkspaceStore(ws.ID)
+			svc := New(wsSvc, fileStore, nil, nil)
+
+			if _, ok := errors.AsType[*content.QuotaError](svc.Pull(ctx, ws.ID)); !ok {
+				t.Fatal("pull over the storage ceiling was not a quota rejection")
+			}
+			got, err := wsSvc.Get(ws.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := got.GitRemote; r.SyncStatus != "error" || !strings.Contains(r.LastSyncError, "workspace storage bytes quota exceeded") || !r.LastSync.IsZero() {
+				t.Fatalf("sync status %q, error %q, last sync %v", r.SyncStatus, r.LastSyncError, r.LastSync)
+			}
+
+			// Raising the ceiling lets the pull start.
+			if _, err := wsSvc.Modify(ws.ID, func(w *identityv1.Workspace) error { w.Quotas.MaxStorageBytes = -1; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Pull(ctx, ws.ID); err != nil {
+				t.Fatal(err)
+			}
+			if got, err = wsSvc.Get(ws.ID); err != nil || got.GitRemote.SyncStatus != "idle" || got.GitRemote.LastSync.IsZero() {
+				t.Fatalf("sync after raising the ceiling: %+v, %v", got.GitRemote, err)
+			}
+			if head := gitCLI(wsDir, "rev-parse", "HEAD"); head != tip {
+				t.Fatalf("HEAD %s, want %s", head, tip)
+			}
+
+			// Conflicting local and remote edits report a conflict.
+			for dir, body := range map[string]string{wsDir: "local", remote: "remote"} {
+				if err := os.WriteFile(filepath.Join(dir, filepath.Base(page), "index.md"), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				gitCLI(dir, "commit", "-q", "-am", body)
+			}
+			if _, ok := errors.AsType[*git.ConflictError](svc.Pull(ctx, ws.ID)); !ok {
+				t.Fatal("conflicting pull was not a conflict")
+			}
+			if got, err = wsSvc.Get(ws.ID); err != nil || got.GitRemote.SyncStatus != "conflict" {
+				t.Fatalf("sync status after a conflict: %+v, %v", got.GitRemote, err)
 			}
 		})
 	})

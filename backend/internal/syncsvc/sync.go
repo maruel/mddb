@@ -127,9 +127,9 @@ func (s *Service) Push(ctx context.Context, wsID ksid.ID) error {
 	return nil
 }
 
-// Pull syncs the remote branch into the workspace. A failure sets the sync
-// status to "conflict" or "error" with the failure's message and leaves
-// LastSync unchanged.
+// Pull syncs the remote branch into the workspace; content.WorkspaceFileStore.Pull
+// defines when it is refused. A failure sets the sync status to "conflict" or
+// "error" with the failure's message and leaves LastSync unchanged.
 func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 	if !s.tryAcquire(wsID) {
 		return nil
@@ -151,21 +151,19 @@ func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 		s.setSyncStatus(wsID, "error", err.Error())
 		return fmt.Errorf("get workspace store: %w", err)
 	}
-	repo := wsStore.Repo()
-
 	url, err := s.getAuthURL(ctx, ws)
 	if err != nil {
 		s.setSyncStatus(wsID, "error", err.Error())
 		return err
 	}
 
-	if err := repo.SetRemote(ctx, "origin", url); err != nil {
+	if err := wsStore.Repo().SetRemote(ctx, "origin", url); err != nil {
 		s.setSyncStatus(wsID, "error", err.Error())
 		return fmt.Errorf("set remote: %w", err)
 	}
 
 	branch := ws.GitRemote.Branch
-	changed, pullErr := repo.Pull(ctx, "origin", branch)
+	changed, pullErr := wsStore.Pull(ctx, "origin", branch)
 	if changed || pullErr != nil {
 		s.fileStore.InvalidateWorkspaceStore(wsID)
 	}

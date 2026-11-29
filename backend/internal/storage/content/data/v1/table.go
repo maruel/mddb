@@ -20,8 +20,8 @@ const TableVersion = "1.0"
 // importer writes only Views. Fields follow key order, so the encoding matches
 // the map the store wrote before this type existed, byte for byte.
 type Table struct {
-	// Created keeps its stored bytes through rewrites: quota admission compares
-	// exact sizes, and earlier releases wrote other widths.
+	// Created keeps its stored bytes through rewrites, so an unchanged schema
+	// does not grow past a quota; earlier releases wrote other widths.
 	Created    Timestamp  `json:"created,omitempty"`
 	Modified   Timestamp  `json:"modified,omitempty"`
 	Properties []Property `json:"properties"`

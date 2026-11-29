@@ -44,8 +44,9 @@ func (t Time) Before(u Time) bool {
 	return t < u
 }
 
-// MarshalJSON encodes the time as seconds with exactly three decimals. Quota admission
-// compares exact serialized sizes, so a rewritten timestamp keeps its width.
+// MarshalJSON encodes the time as seconds with exactly three decimals, so a
+// rewritten timestamp keeps its width and an unchanged edit does not grow its
+// file past a quota.
 func (t Time) MarshalJSON() ([]byte, error) {
 	sec, ms := int64(t)/1000, int64(t)%1000
 	b := make([]byte, 0, 24)

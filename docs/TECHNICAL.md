@@ -296,18 +296,9 @@ Role-based access control is enforced at both organization and workspace levels.
 
 ### Quota Tracking
 
-Enforced at write time via `FileStore` pre-checks.
-
-| Quota                | Default | Scope     |
-| -------------------- | ------- | --------- |
-| `MaxPages`           | 1000    | per ws    |
-| `MaxStorage`         | 1 GiB   | per ws    |
-| `MaxUsers`           | 3       | per ws    |
-| `MaxRecordsPerTable` | 10,000  | per table |
-| `MaxAssetSize`       | 50 MiB  | per asset |
-| `MaxOrgs`            | 3       | per user  |
-
-- **Implementation**: `backend/internal/storage/content/filestore.go`
+Writes check limits in the workspace store before they publish; see
+[resource policy](#resource-policy-and-settings-publication) for the rules and
+`storage.DefaultServerQuotas` for the defaults.
 
 ## High-Efficiency Caching
 
@@ -374,9 +365,9 @@ with scope guidance instead of silently selecting an account-global workspace.
 
 ## Resource policy and settings publication
 
-One server process owns a data directory. External tools can edit files out of
-band. Application admission cannot constrain those writes. The server does not yet reject a second process or reconcile all external
-usage changes. Atomic application snapshots exclude
+Run one server process per data directory; nothing enforces it. External
+tools can edit files out of band. Application admission cannot constrain those writes; the pools count
+them after that workspace's next growth check or deletion. Atomic application snapshots exclude
 arbitrary external in-place writers, as defined by the saved-file transaction
 contract in `storage/git`.
 
@@ -395,44 +386,56 @@ limit is an explicit settings change; administrative authority does not bypass i
 | Request rates             | Requests per minute and the configured token-bucket burst, per authenticated user or unauthenticated IP | Non-negative; `0` is unlimited, no inheritance. HTTP/MCP write-rate parity is not yet complete.                                                  |
 | Notifications             | Retention age in days and retained count per user                                                       | Non-negative; `0` disables that cleanup. Retention can remove old notifications; it is not an admission quota.                                   |
 
-Logical storage includes the current serialized content: page headers and body,
-table schemas and records, and retained assets. Git objects, administrative
-configuration, and temporary staging belong to physical disk policy instead.
-Replacement charges the difference between old and new stored content, not the
-full incoming payload. Deletion releases logical capacity; retained Git history
-can continue consuming physical disk.
+Logical storage is the current content: page files, table metadata and
+records, and retained assets. Git objects, administrative configuration, and
+temporary staging belong to physical disk policy instead. Deletion releases
+logical capacity; retained Git history can continue consuming physical disk.
 
-Ordinary page creation/replacement/append and front matter, table metadata/schema
-and views, records, and assets enforce workspace ceilings in the shared repository
-mutation transaction. Each request admits one node, file replacement, or record;
-there is no ordinary multi-item batch endpoint. Completed individual requests are
-retained progress, and a rejected quota unit publishes no new content. Hybrid node
-creation checks both counts and its combined serialized bytes before writing.
-JSONL admission counts the actual staged serialized candidate for replacements,
-and the exact initial header, row and newline bytes for append. Staging is excluded
-from retained logical usage and is removed on rejection. Asset uploads keep multipart
-memory bounded and stream the parser-measured size into storage-owned admission
-and private atomic staging, including when the request-body ceiling is unlimited.
-The stored stream must match that exact size before publication; failed or
-mismatched streams preserve the existing asset and remove private staging. Equal-size and shrinking
-replacements stay available over a lowered ceiling; growth in another exceeded
-resource still rejects. The storage owner applies this policy to all callers,
-including administrators and direct in-process calls.
+Byte limits are coarse. A growing write is refused when the measured usage
+plus the incoming content's length exceeds the workspace ceiling, the
+organization pool or the server total. The length is the whole new page,
+record, table metadata or asset, never net of what it replaces, so one write
+may overshoot a ceiling by its own size and concurrent writers in different
+workspaces by their combined size. A write no larger than what it replaces,
+and creating no page or table, is not checked, so unchanged and shrinking
+content stays usable over a lowered limit. Pages, tables, records and columns
+are counted exactly under the repository mutation gate. Each identity table
+checks its own count in its create path; `identity.QuotaError` states the
+race. A hybrid node takes a page and a table slot. Rejected writes publish nothing. Asset uploads stream
+through private staging with bounded memory; a failed or short stream
+publishes nothing. `WorkspaceFileStore.admitGrowth` owns the rule.
 
-Usage admission scans current content while holding the repository mutation gate;
-replaced store caches share that gate and do not own independent usage counters.
-The scan reads file metadata without parsing page bodies or re-encoding records.
-Unreadable accounting fails admission instead of becoming zero usage. Root
-administrative files, Git metadata, and private write staging are excluded.
-Hosted imports and application sync do not yet use this ordinary-write admission
-boundary. Pooled capacity is not yet atomically reserved across workspaces.
+Usage comes from a scan of file metadata. Each growth check scans its
+workspace under the gate and records the scan; deletions, pulls and writes
+that fail part way record one too. The pools sum the last measurement of
+every workspace, so other workspaces miss a workspace's latest growing write
+until its next check, within the combined-size overshoot; there are no
+reservations. Unreadable storage is fatal: a workspace that cannot be measured
+at startup stops the server from starting, and a later failed measurement or
+an unreadable entry in the data directory walk shuts the server down. One
+unreadable entry thus stops the server for every tenant until an operator
+fixes it. `storagePool` in `backend/internal/storage/content/pooled_usage.go`
+owns the pools. Hosted imports do not yet use this admission boundary. A sync
+pull is checked before it starts, as growth of nothing, and may then overshoot
+by what it brings; it refuses symbolic links and submodules.
+`WorkspaceFileStore.Pull` owns it.
 
-Lowering an admission limit does not delete content, cancel admitted work, or
-revoke existing sessions. New growth must fit every applicable ceiling. Reads,
-deletion, and changes that do not increase the exceeded resource remain allowed;
-another exceeded ceiling can still reject growth. This rule applies to inherited
-zero limits as well. Rate and bandwidth changes apply to subsequent checks;
-already admitted work can finish under its previous allowance. Logical limits do not cap filesystem growth from Git history or temporary files.
+Lowering a limit does not delete content, cancel admitted work, or revoke
+existing sessions; limits are read at each check. Reads and deletion remain
+allowed over every limit, including inherited zero limits. Rate and bandwidth
+changes apply to subsequent checks; already admitted work can finish under its
+previous allowance. Logical limits do not cap filesystem growth from Git
+history or temporary files.
+
+mddb keeps no free-space reserve: operators monitor the data directory's disk.
+A full disk fails writes as ordinary storage errors. Storage uses plain file
+access and does not check for symbolic links: opening a path follows a link in
+any of its components, so reads and appends reach the target; an atomic write
+renames over a final link and replaces it; deletion removes the link. Directory
+walks do not descend into linked directories, and usage counts only regular
+files: a linked content file is read but not measured. Operators must not
+place links in the data directory; a sync pull refuses links and submodules in
+fetched content.
 
 `storage.ServerSettings` owns one immutable published settings snapshot. Updates
 are serialized: edit a candidate, validate it completely, save it, update the

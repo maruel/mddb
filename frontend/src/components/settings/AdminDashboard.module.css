@@ -34,6 +34,12 @@
   color: var(--c-text-muted);
 }
 
+.cardHint {
+  margin-top: var(--s-1);
+  font-size: 0.75rem;
+  color: var(--c-text-muted);
+}
+
 /* Refresh button */
 .refreshRow {
   display: flex;

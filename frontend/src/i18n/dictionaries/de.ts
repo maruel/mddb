@@ -754,6 +754,9 @@ export const dict: Dictionary = {
     totalOrganizations: "Organisationen gesamt",
     totalWorkspaces: "Arbeitsbereiche gesamt",
     totalStorage: "Speicher gesamt",
+    totalStorageHint: "Zählt für Limits",
+    dataDirectory: "Datenverzeichnis",
+    dataDirectoryHint: "Einschließlich Git-Verlauf und Staging-Dateien",
     activeSessions: "Aktive Sitzungen",
     organizationName: "Organisation",
     workspaceName: "Arbeitsbereich",
@@ -785,5 +788,12 @@ export const dict: Dictionary = {
     transcriptPlaceholder: "Das Gespräch erscheint hier",
     authorizationFailed: "Sprachzugriff nicht autorisiert. Erneut versuchen.",
     setupFailed: "Sprachassistent nicht verfügbar.",
+  },
+  units: {
+    bytes: "{{value}} B",
+    kilobytes: "{{value}} KB",
+    megabytes: "{{value}} MB",
+    gigabytes: "{{value}} GB",
+    terabytes: "{{value}} TB",
   },
 };

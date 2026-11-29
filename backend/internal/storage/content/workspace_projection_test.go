@@ -34,7 +34,7 @@ func TestSnapshotRevisionFreshness(t *testing.T) {
 				t.Fatal(err)
 			}
 			quotas := storage.DefaultResourceQuotas()
-			ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, &quotas)
+			ws := standaloneStore(t.Context(), t, filepath.Join(dir, "workspace"), repo, &quotas)
 			a := git.Author{Name: "Test", Email: "test@example.com"}
 			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Title", "original body", a)
 			if err != nil {
@@ -137,7 +137,7 @@ func TestSnapshotBodyLayout(t *testing.T) {
 				t.Fatal(err)
 			}
 			quotas := storage.DefaultResourceQuotas()
-			ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, &quotas)
+			ws := standaloneStore(t.Context(), t, filepath.Join(dir, "workspace"), repo, &quotas)
 			a := git.Author{Name: "Test", Email: "test@example.com"}
 			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Blank prefix", strings.Repeat("\n", 1<<20)+strings.Repeat("body\n", 2000), a)
 			if err != nil {
@@ -168,8 +168,7 @@ func TestSnapshotBodyLayout(t *testing.T) {
 			}
 			// An independent hybrid table schema must stay current while body layout is cached.
 			if err := repo.CommitTx(t.Context(), a, func() (string, []string, error) {
-				path := ws.tableMetadataFile(n.ID, 0)
-				return "hybrid metadata", []string{ws.gitPath(0, n.ID, "metadata.json")}, storage.WriteFile(path, []byte(`{"title":"Table title","properties":[],"views":[]}`))
+				return "hybrid metadata", []string{ws.gitPath(0, n.ID, "metadata.json")}, storage.WriteFile(ws.tableMetadataFile(n.ID, 0), []byte(`{"title":"Table title","properties":[],"views":[]}`))
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -214,7 +213,7 @@ func BenchmarkWorkspaceProjection(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, nil)
+			ws := standaloneStore(b.Context(), b, filepath.Join(dir, "workspace"), repo, nil)
 			body := strings.Repeat("abcdefgh", 1024)
 			var first ksid.ID
 			for range count {
@@ -438,7 +437,7 @@ func benchmarkSnapshotWorkspace(b *testing.B, size int) (*WorkspaceFileStore, ks
 		b.Fatal(err)
 	}
 	quotas := storage.DefaultResourceQuotas()
-	ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, &quotas)
+	ws := standaloneStore(b.Context(), b, filepath.Join(dir, "workspace"), repo, &quotas)
 	id := ksid.NewID()
 	path := filepath.Join(ws.wsDir, id.String())
 	if err := os.MkdirAll(path, 0o700); err != nil {
@@ -474,7 +473,7 @@ func BenchmarkColdWorkspaceDiscovery(b *testing.B) {
 		b.Fatal(err)
 	}
 	quotas := storage.DefaultResourceQuotas()
-	fs, err := NewFileStoreService(dir, git.NewManager(dir, "bench", "bench@example.com"), workspaces, orgs, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: quotas}}))
+	fs, err := NewFileStoreService(dir, git.NewManager(dir, "bench", "bench@example.com"), workspaces, orgs, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: quotas}}), failOnShutdown(b))
 	if err != nil {
 		b.Fatal(err)
 	}

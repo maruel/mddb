@@ -6,14 +6,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +51,9 @@ type testEnv struct {
 	orgInvService *identity.OrganizationInvitationService
 	wsInvService  *identity.WorkspaceInvitationService
 	fileStore     *content.FileStoreService
+	// fatal is canceled with the cause of the file store's first shutdown,
+	// as main's context is.
+	fatal context.Context
 }
 
 func setupTestEnv(t testing.TB) *testEnv {
@@ -101,7 +107,8 @@ func setupTestEnv(t testing.TB) *testEnv {
 		RateLimits: storage.DefaultRateLimits(),
 	}
 	settings := storage.NewServerSettings(serverCfg)
-	fileStore, err := content.NewFileStoreService(tempDir, gitMgr, wsService, orgService, settings)
+	fatal, shutdown := context.WithCancelCause(t.Context())
+	fileStore, err := content.NewFileStoreService(tempDir, gitMgr, wsService, orgService, settings, shutdown)
 	if err != nil {
 		t.Fatalf("NewFileStore: %v", err)
 	}
@@ -168,6 +175,7 @@ func setupTestEnv(t testing.TB) *testEnv {
 		orgInvService: orgInvService,
 		wsInvService:  wsInvService,
 		fileStore:     fileStore,
+		fatal:         fatal,
 	}
 }
 
@@ -276,6 +284,92 @@ func TestIntegration(t *testing.T) {
 		if status := env.doJSON(t, http.MethodGet, "/api/v1/admin/server", nil, &result, auth.Token); status != http.StatusInternalServerError {
 			t.Fatalf("admin hid unavailable workspace history: HTTP%d", status)
 		}
+	})
+	t.Run("AdminReportsPooledAndDataDirectoryStorage", func(t *testing.T) {
+		env := setupTestEnv(t)
+		var auth dto.AuthResponse
+		if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "testpassword123", Name: "Admin"}, &auth, ""); status != http.StatusOK {
+			t.Fatalf("register status=%d", status)
+		}
+		var org dto.OrganizationResponse
+		if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Org"}, &org, auth.Token); status != http.StatusOK {
+			t.Fatalf("organization status=%d", status)
+		}
+		var ws dto.WorkspaceResponse
+		if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Workspace"}, &ws, auth.Token); status != http.StatusOK {
+			t.Fatalf("workspace status=%d", status)
+		}
+		if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page", Content: "content"}, nil, auth.Token); status != http.StatusOK {
+			t.Fatalf("page status=%d", status)
+		}
+		// The next growth check measures the first page for the pool.
+		if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Second", Content: "content"}, nil, auth.Token); status != http.StatusOK {
+			t.Fatalf("page status=%d", status)
+		}
+		var detail dto.AdminServerDetail
+		if status := env.doJSON(t, http.MethodGet, "/api/v1/admin/server", nil, &detail, auth.Token); status != http.StatusOK {
+			t.Fatalf("admin status=%d", status)
+		}
+		// Git history and server tables make the raw directory the largest.
+		if detail.PooledStorageBytes <= 0 || detail.DataDirectoryBytes <= detail.TotalStorage || detail.TotalStorage <= detail.PooledStorageBytes {
+			t.Fatalf("storage: %+v", detail)
+		}
+	})
+	t.Run("UnreadableStorageStopsTheServer", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("directory permissions do not deny the owner on Windows")
+		}
+		deny := func(t *testing.T, dir string) {
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // G302: a directory needs its search bit.
+		}
+		t.Run("workspace measurement", func(t *testing.T) {
+			env := setupTestEnv(t)
+			var auth dto.AuthResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "owner@example.com", Password: "testpassword123", Name: "Owner"}, &auth, ""); status != http.StatusOK {
+				t.Fatalf("register status=%d", status)
+			}
+			var org dto.OrganizationResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Org"}, &org, auth.Token); status != http.StatusOK {
+				t.Fatalf("organization status=%d", status)
+			}
+			var ws dto.WorkspaceResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Workspace"}, &ws, auth.Token); status != http.StatusOK {
+				t.Fatalf("workspace status=%d", status)
+			}
+			var page dto.CreatePageResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page", Content: "content"}, &page, auth.Token); status != http.StatusOK {
+				t.Fatalf("page status=%d", status)
+			}
+			deny(t, filepath.Join(env.dataDir, ws.ID.String(), page.ID.String()))
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Other", Content: "content"}, nil, auth.Token); status != http.StatusInternalServerError {
+				t.Fatalf("growth in an unreadable workspace: HTTP%d", status)
+			}
+			if err := context.Cause(env.fatal); !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "measure workspace "+ws.ID.String()) {
+				t.Fatalf("shutdown cause: %v", err)
+			}
+		})
+		t.Run("data directory walk", func(t *testing.T) {
+			env := setupTestEnv(t)
+			var auth dto.AuthResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "testpassword123", Name: "Admin"}, &auth, ""); status != http.StatusOK {
+				t.Fatalf("register status=%d", status)
+			}
+			// No workspace holds this directory, so only the walk reads it.
+			dir := filepath.Join(env.dataDir, "unreadable")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			deny(t, dir)
+			if status := env.doJSON(t, http.MethodGet, "/api/v1/admin/server", nil, nil, auth.Token); status != http.StatusInternalServerError {
+				t.Fatalf("admin over an unreadable data directory: HTTP%d", status)
+			}
+			if err := context.Cause(env.fatal); !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "walk data directory: open "+dir) {
+				t.Fatalf("shutdown cause: %v", err)
+			}
+		})
 	})
 
 	t.Run("Health", func(t *testing.T) {

@@ -1,4 +1,4 @@
-// Tests and benchmarks workspace storage, canonical snapshots, and concurrent conditional writes.
+// Tests and benchmarks workspace storage, sync pulls, canonical snapshots, and concurrent conditional writes.
 
 package content
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -86,7 +88,7 @@ func replaceTestRecord(t *testing.T, ctx context.Context, ws *WorkspaceFileStore
 
 // testFileStore creates a FileStoreService for testing with unlimited quota.
 // It also creates a workspace in the service for quota testing.
-func testFileStore(t *testing.T) (*FileStoreService, ksid.ID) {
+func testFileStore(t testing.TB) (*FileStoreService, ksid.ID) {
 	tmpDir := t.TempDir()
 
 	gitMgr := git.NewManager(tmpDir, "test", "test@test.com")
@@ -143,12 +145,34 @@ func testFileStore(t *testing.T) (*FileStoreService, ksid.ID) {
 	}
 	cfg := &storagev1.ServerConfig{JWTSecret: bytes.Repeat([]byte{1}, 32), Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}
 	cfg.Quotas.ResourceQuotas = serverQuotas
-	fs, err := NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(cfg))
+	fs, err := NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(cfg), failOnShutdown(t))
 	if err != nil {
 		t.Fatalf("failed to create FileStoreService: %v", err)
 	}
 
 	return fs, ws.ID
+}
+
+// standaloneStore opens a store outside FileStoreService, alone in an
+// organization whose pooled storage never rejects.
+func standaloneStore(ctx context.Context, tb testing.TB, dir string, repo git.Repository, quotas *storagev1.ResourceQuotas) *WorkspaceFileStore {
+	orgs, err := identity.NewOrganizationService(filepath.Join(tb.TempDir(), "organizations.jsonl"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	org, err := orgs.Create(ctx, "Standalone", "", 0)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if _, err := orgs.Modify(org.ID, func(o *identityv1.Organization) error {
+		o.Quotas.MaxTotalStorageBytes = math.MaxInt64 / 2
+		return nil
+	}); err != nil {
+		tb.Fatal(err)
+	}
+	// A zero server ceiling is unlimited.
+	settings := storage.NewServerSettings(&storagev1.ServerConfig{})
+	return newWorkspaceFileStore(dir, ksid.NewID(), org.ID, repo, quotas, newStoragePool(orgs, settings, failOnShutdown(tb)))
 }
 
 // initWS is a test helper that creates a FileStoreService, inits the workspace, and returns the store.
@@ -256,7 +280,7 @@ func TestFileStoreService(t *testing.T) {
 					if !svc.HasPendingHistory() {
 						t.Fatal("initial history failure hidden")
 					}
-					restarted, err := NewFileStoreService(svc.rootDir, git.NewManagerWithBackend(svc.rootDir, "Test", "test@example.com", backend), svc.wsSvc, svc.orgSvc, svc.settings)
+					restarted, err := NewFileStoreService(svc.rootDir, git.NewManagerWithBackend(svc.rootDir, "Test", "test@example.com", backend), svc.wsSvc, svc.orgSvc, svc.settings, failOnShutdown(t))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -561,7 +585,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 						t.Fatal(err)
 					}
 					quotas := storage.DefaultResourceQuotas()
-					remote := newWorkspaceFileStore(remoteDir, remoteRepo, &quotas)
+					remote := standaloneStore(t.Context(), t, remoteDir, remoteRepo, &quotas)
 					node, err := remote.CreatePageUnderParent(t.Context(), 0, "Before pull", "original body", git.Author{})
 					if err != nil {
 						t.Fatal(err)
@@ -573,7 +597,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					local := newWorkspaceFileStore(localDir, localRepo, &quotas)
+					local := standaloneStore(t.Context(), t, localDir, localRepo, &quotas)
 					before, err := local.ReadPageSnapshot(t.Context(), node.ID, 0, 4096)
 					if err != nil {
 						t.Fatal(err)
@@ -581,7 +605,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					if _, err := remote.UpdatePage(t.Context(), node.ID, "After pull", "updated body", pageRevision(t, t.Context(), remote, node.ID), git.Author{}); err != nil {
 						t.Fatal(err)
 					}
-					if changed, err := localRepo.Pull(t.Context(), "origin", ""); err != nil || !changed {
+					if changed, err := local.Pull(t.Context(), "origin", ""); err != nil || !changed {
 						t.Fatalf("pull: changed=%v, err=%v", changed, err)
 					}
 					after, err := local.ReadPageSnapshot(t.Context(), node.ID, 0, 4096)
@@ -598,7 +622,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			t.Fatal(err)
 		}
 		quotas := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(dir, repo, &quotas)
+		ws := standaloneStore(t.Context(), t, dir, repo, &quotas)
 		author := git.Author{Name: "Test", Email: "test@example.com"}
 		body := strings.Repeat("🌳 alpha\n", 13000)
 		node, err := ws.CreatePageUnderParent(t.Context(), 0, "  Canonical title  ", "\n\n"+body, author)
@@ -677,7 +701,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			quotas := storage.DefaultResourceQuotas()
-			ws := newWorkspaceFileStore(dir, repo, &quotas)
+			ws := standaloneStore(t.Context(), t, dir, repo, &quotas)
 			a := git.Author{Name: "Test", Email: "test@example.com"}
 			root, err := ws.CreatePageUnderParent(t.Context(), 0, "Root", "", a)
 			if err != nil {
@@ -988,7 +1012,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			t.Fatal(err)
 		}
 		quotas := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(dir, repo, &quotas)
+		ws := standaloneStore(t.Context(), t, dir, repo, &quotas)
 		id := ksid.NewID()
 		if _, err := writePageFixture(ws, t.Context(), id, "Title", "saved body", author); err != nil {
 			t.Fatal(err)
@@ -1561,6 +1585,33 @@ func TestWorkspaceFileStore(t *testing.T) {
 		}
 		if !slices.Equal(names, []string{"a.txt"}) {
 			t.Errorf("listed %q, want [a.txt]", names)
+		}
+	})
+
+	t.Run("UsageSkipsLinks", func(t *testing.T) {
+		_, ws, _ := initWS(t)
+		n, err := ws.CreatePageUnderParent(t.Context(), 0, "Linked", "content", author)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := scanUsage(ws.wsDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := t.TempDir()
+		if err := os.WriteFile(filepath.Join(target, "index.md"), []byte("outside"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dir := ws.pageDir(n.ID, 0)
+		if err := os.Symlink(filepath.Join(target, "index.md"), filepath.Join(dir, "file.txt")); err != nil {
+			t.Skipf("symbolic links unavailable: %v", err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, ksid.NewID().String())); err != nil {
+			t.Fatal(err)
+		}
+		after, err := scanUsage(ws.wsDir)
+		if err != nil || after != before {
+			t.Fatalf("usage with links = %+v, %v; want %+v", after, err, before)
 		}
 	})
 
@@ -2255,7 +2306,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			restarted, err := NewFileStoreService(svc.rootDir, git.NewManager(svc.rootDir, "Test", "test@example.com"), svc.wsSvc, svc.orgSvc, svc.settings)
+			restarted, err := NewFileStoreService(svc.rootDir, git.NewManager(svc.rootDir, "Test", "test@example.com"), svc.wsSvc, svc.orgSvc, svc.settings, failOnShutdown(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2274,7 +2325,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatalf("returned revision rejected after restart: %v", err)
 			}
 		})
-		t.Run("serialized page replacements and recovery", func(t *testing.T) {
+		t.Run("page growth and shrinking over limit", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Page", strings.Repeat("a", 200), author)
 			if err != nil {
@@ -2446,7 +2497,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err := ws.WriteTable(t.Context(), &Node{ID: n.ID, Title: "Hybrid", Type: NodeTypeTable}, true, author); err != nil {
 				t.Fatalf("existing JSONL table charged twice: %v", err)
 			}
-			u, err := ws.scanUsage()
+			u, err := scanUsage(ws.wsDir)
 			if err != nil || u.tables != 1 {
 				t.Fatalf("table count=%d error=%v", u.tables, err)
 			}
@@ -2484,7 +2535,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				if _, err := ws.CreateNode(t.Context(), "Hybrid", NodeTypeHybrid, 0, author); !errors.Is(err, errQuotaExceeded) {
 					t.Fatalf("combined hybrid byte ceiling: %v", err)
 				}
-				u, err := ws.scanUsage()
+				u, err := scanUsage(ws.wsDir)
 				if err != nil || u.pages != 1 || u.tables != 1 || u.bytes != used {
 					t.Fatalf("rejected hybrid published partial data: %+v (%v)", u, err)
 				}
@@ -2581,7 +2632,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			})
 		})
 
-		t.Run("exact JSONL bytes and record recovery", func(t *testing.T) {
+		t.Run("record growth and shrinking over limit", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			n, err := ws.CreateTableUnderParent(t.Context(), 0, "Records", nil, author)
 			if err != nil {
@@ -2597,10 +2648,10 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			q := ws.EffectiveQuotas()
-			q.MaxStorageBytes = used + int64(len(row))
+			q.MaxStorageBytes = used + int64(len(row)) - 1
 			ws.quotas = &q
 			if err := ws.AppendRecord(t.Context(), n.ID, r, author); !errors.Is(err, errQuotaExceeded) {
-				t.Fatalf("header/newlines uncharged: %v", err)
+				t.Fatalf("record bytes uncharged: %v", err)
 			}
 			if _, err := os.Stat(ws.tableRecordsFile(n.ID, 0)); !os.IsNotExist(err) {
 				t.Fatalf("rejected first append left table: %v", err)
@@ -2662,7 +2713,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		t.Run("asset net replacement and recovery", func(t *testing.T) {
+		t.Run("asset replacement over limit", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Assets", "", author)
 			if err != nil {
@@ -2750,7 +2801,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			}
 		})
 
-		t.Run("store replacements share last-byte authority", func(t *testing.T) {
+		t.Run("replaced stores share one measurement", func(t *testing.T) {
 			fs, initial, wsID := initWS(t)
 			n, err := initial.CreatePageUnderParent(t.Context(), 0, "Concurrent", "", author)
 			if err != nil {
@@ -3239,6 +3290,11 @@ func TestWorkspaceFileStore(t *testing.T) {
 			}
 		})
 	})
+	t.Run("Pull", func(t *testing.T) {
+		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
+			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) { testWorkspacePull(t, backend) })
+		}
+	})
 }
 
 func TestExtractLinkedNodeIDs(t *testing.T) {
@@ -3374,6 +3430,111 @@ func pageRevision(t *testing.T, ctx context.Context, ws *WorkspaceFileStore, id 
 	return node.Revision
 }
 
+func BenchmarkFileStoreService(b *testing.B) {
+	// New measures every workspace for pooled admission before serving.
+	b.Run("New", func(b *testing.B) {
+		for _, n := range []int{100, 1000} {
+			b.Run(strconv.Itoa(n), func(b *testing.B) {
+				root := b.TempDir()
+				orgs, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"))
+				if err != nil {
+					b.Fatal(err)
+				}
+				workspaces, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgs)
+				if err != nil {
+					b.Fatal(err)
+				}
+				org, err := orgs.Create(b.Context(), "Bench", "", 0)
+				if err != nil {
+					b.Fatal(err)
+				}
+				page := []byte("---\ntitle: \"Bench\"\n---\n\n" + strings.Repeat("x", 1024))
+				// Each workspace holds ten pages.
+				for range n {
+					ws, err := workspaces.Create(b.Context(), org.ID, "Bench", 0)
+					if err != nil {
+						b.Fatal(err)
+					}
+					for range 10 {
+						dir := filepath.Join(root, ws.ID.String(), ksid.NewID().String())
+						if err := os.MkdirAll(dir, 0o700); err != nil {
+							b.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(dir, "index.md"), page, 0o600); err != nil {
+							b.Fatal(err)
+						}
+					}
+				}
+				settings := storage.NewServerSettings(&storagev1.ServerConfig{})
+				mgr := git.NewManager(root, "bench", "bench@example.com")
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := NewFileStoreService(root, mgr, workspaces, orgs, settings, failOnShutdown(b)); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	})
+	// ParallelSaveAsset replaces one asset per workspace from concurrent
+	// writers in one organization, which all admit through the same pool.
+	b.Run("ParallelSaveAsset", func(b *testing.B) {
+		const workspaces = 8
+		svc, first := testFileStore(b)
+		ws, err := svc.wsSvc.Get(first)
+		if err != nil {
+			b.Fatal(err)
+		}
+		type target struct {
+			store *WorkspaceFileStore
+			node  ksid.ID
+		}
+		targets := make([]target, 0, workspaces)
+		for i := range workspaces {
+			id := first
+			if i > 0 {
+				created, err := svc.wsSvc.Create(b.Context(), ws.OrganizationID, "Bench", 0)
+				if err != nil {
+					b.Fatal(err)
+				}
+				id = created.ID
+			}
+			if err := svc.InitWorkspace(b.Context(), id); err != nil {
+				b.Fatal(err)
+			}
+			store, err := svc.GetWorkspaceStore(b.Context(), id)
+			if err != nil {
+				b.Fatal(err)
+			}
+			for range 100 {
+				if _, err := store.CreatePageUnderParent(b.Context(), 0, "Bench", strings.Repeat("x", 1024), git.Author{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+			n, err := store.CreatePageUnderParent(b.Context(), 0, "Assets", "", git.Author{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			targets = append(targets, target{store, n.ID})
+		}
+		var next atomic.Int64
+		b.ReportAllocs()
+		b.ResetTimer()
+		b.RunParallel(func(pb *testing.PB) {
+			tg := targets[next.Add(1)%workspaces]
+			i := 0
+			for pb.Next() {
+				i++
+				size := int64(1000 + i%2)
+				if _, err := tg.store.SaveAsset(b.Context(), tg.node, "a.bin", bytes.NewReader(make([]byte, size)), size, git.Author{}); err != nil {
+					b.Error(err)
+					return
+				}
+			}
+		})
+	})
+}
+
 func BenchmarkWorkspaceFileStore(b *testing.B) {
 	b.Run("ReplaceRecord256KiB", func(b *testing.B) {
 		dir := b.TempDir()
@@ -3382,7 +3543,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		quotas := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(dir, repo, &quotas)
+		ws := standaloneStore(b.Context(), b, dir, repo, &quotas)
 		author := git.Author{Name: "Bench", Email: "bench@example.com"}
 		table, err := ws.CreateTableUnderParent(b.Context(), 0, "Table", []contentv1.Property{{Name: "body", Type: contentv1.PropertyTypeText}}, author)
 		if err != nil {
@@ -3425,7 +3586,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		q := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, &q)
+		ws := standaloneStore(b.Context(), b, filepath.Join(dir, "workspace"), repo, &q)
 		node, err := ws.CreateTableUnderParent(b.Context(), 0, "Records", []contentv1.Property{{Name: "number", Type: contentv1.PropertyTypeNumber}}, git.Author{Name: "Bench", Email: "bench@example.com"})
 		if err != nil {
 			b.Fatal(err)
@@ -3436,7 +3597,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 		}
 		for range 1000 {
 			r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"name": "Representative record", "number": int64(9007199254740993)}, Created: storagev1.Now(), Modified: storagev1.Now()}
-			if err := table.Append(r, nil); err != nil {
+			if err := table.Append(r); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -3456,7 +3617,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		quotas := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(filepath.Join(dir, "workspace"), repo, &quotas)
+		ws := standaloneStore(b.Context(), b, filepath.Join(dir, "workspace"), repo, &quotas)
 		var id ksid.ID
 		files := make([]string, 0, 500)
 		for range 500 {
@@ -3542,7 +3703,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			MaxTablesPerWorkspace: 10_000,
 			MaxColumnsPerTable:    1_000,
 		}
-		fs, err := NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}))
+		fs, err := NewFileStoreService(tmpDir, gitMgr, wsService, orgService, storage.NewServerSettings(&storagev1.ServerConfig{Quotas: storagev1.ServerQuotas{ResourceQuotas: serverQuotas}}), failOnShutdown(b))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -3671,7 +3832,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		quotas := storage.DefaultResourceQuotas()
-		ws := newWorkspaceFileStore(dir, repo, &quotas)
+		ws := standaloneStore(b.Context(), b, dir, repo, &quotas)
 		author := git.Author{Name: "Bench", Email: "bench@example.com"}
 		body := strings.Repeat("x", 4<<20)
 		page, err := ws.CreatePageUnderParent(b.Context(), 0, "Initial", body, author)
@@ -3695,6 +3856,73 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			i++
 		}
 	})
+	// Common edits in a large workspace: each unit should cost at most one
+	// usage scan, and a move none.
+	b.Run("Mutations", func(b *testing.B) {
+		const nodes = 5000
+		setup := func(b *testing.B) *WorkspaceFileStore {
+			dir := b.TempDir()
+			repo, err := git.NewManager(dir, "bench", "bench@example.com").WorkspaceRepo(b.Context(), "workspace", true)
+			if err != nil {
+				b.Fatal(err)
+			}
+			quotas := storage.DefaultResourceQuotas()
+			quotas.MaxPages = math.MaxInt32
+			quotas.MaxTablesPerWorkspace = math.MaxInt32
+			quotas.MaxStorageBytes = math.MaxInt64 / 2
+			root := filepath.Join(dir, "workspace")
+			page := []byte("---\ntitle: \"Existing\"\n---\n\n" + strings.Repeat("x", 1024))
+			for range nodes {
+				node := filepath.Join(root, ksid.NewID().String())
+				if err := os.Mkdir(node, 0o700); err != nil {
+					b.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(node, "index.md"), page, 0o600); err != nil {
+					b.Fatal(err)
+				}
+			}
+			return standaloneStore(b.Context(), b, root, repo, &quotas)
+		}
+		b.Run("CreatePage", func(b *testing.B) {
+			ws := setup(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := ws.CreatePageUnderParent(b.Context(), 0, "Bench", "body", git.Author{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run("CreateHybrid", func(b *testing.B) {
+			ws := setup(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := ws.CreateNode(b.Context(), "Bench", NodeTypeHybrid, 0, git.Author{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run("MoveNode", func(b *testing.B) {
+			ws := setup(b)
+			parent, err := ws.CreatePageUnderParent(b.Context(), 0, "Parent", "", git.Author{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			n, err := ws.CreatePageUnderParent(b.Context(), 0, "Moved", "", git.Author{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			to := parent.ID
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := ws.MoveNode(b.Context(), n.ID, to, git.Author{}); err != nil {
+					b.Fatal(err)
+				}
+				to ^= parent.ID
+			}
+		})
+	})
+	// ImportNode stages one asset and publishes one new hosted-import unit
+	// beside existing nodes, as the Notion importer does.
 }
 
 // assetFinalErrorReader reports a source failure together with its final bytes.
@@ -3715,4 +3943,331 @@ func (r *assetFinalErrorReader) Read(p []byte) (int, error) {
 		return n, r.err
 	}
 	return n, nil
+}
+
+// limitImport replaces the store's effective quotas with an adjusted copy.
+func limitImport(ws *WorkspaceFileStore, adjust func(*storagev1.ResourceQuotas)) {
+	q := ws.EffectiveQuotas()
+	adjust(&q)
+	ws.quotas = &q
+}
+
+// quotaResource names the ceiling that rejected err, or "" for any other outcome.
+func quotaResource(err error) string {
+	if q, ok := errors.AsType[*QuotaError](err); ok {
+		return q.Resource
+	}
+	return ""
+}
+
+// assertNoStaging fails when any private write staging remains below dir.
+func assertNoStaging(t *testing.T, dir string) {
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && entry.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if strings.HasPrefix(entry.Name(), storage.AtomicFilePrefix) || strings.HasPrefix(entry.Name(), ".jsonldb-") {
+			t.Errorf("retained staging %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// failingReader fails every read.
+type failingReader struct{ err error }
+
+func (f *failingReader) Read([]byte) (int, error) { return 0, f.err }
+
+func testWorkspacePull(t *testing.T, backend git.Backend) {
+	ctx := t.Context()
+	t.Run("storage ceiling is checked before the pull starts", func(t *testing.T) {
+		f := newSyncFixture(t, backend)
+		f.createPage("New", strings.Repeat("new page ", 50))
+		f.commit()
+		want := f.usage()
+		local := f.clone(f.base, func(*storagev1.ResourceQuotas) {})
+		before := local.usage()
+		limitImport(local.ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = before.bytes - 1 })
+		if _, err := local.ws.Pull(ctx, "origin", ""); quotaResource(err) != "storage bytes" {
+			t.Fatalf("pull over the ceiling: %v", err)
+		}
+		local.assertUnchanged(before)
+		// At the ceiling, the pull may overshoot it by what it brings.
+		limitImport(local.ws, func(q *storagev1.ResourceQuotas) { q.MaxStorageBytes = before.bytes })
+		if changed, err := local.ws.Pull(ctx, "origin", ""); err != nil || !changed {
+			t.Fatalf("pull at the ceiling: changed=%v, err=%v", changed, err)
+		}
+		if got := local.usage(); got != want || got.bytes <= before.bytes {
+			t.Fatalf("usage %+v, want %+v", got, want)
+		}
+	})
+	t.Run("links are refused", func(t *testing.T) {
+		for name, change := range map[string]func(f *syncFixture){
+			"symlink": func(f *syncFixture) {
+				if err := os.Symlink("/etc/hostname", filepath.Join(f.remoteDir, f.page.ID.String(), "link")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			// Usage scans skip both paths, yet readers would follow them.
+			"root node symlink": func(f *syncFixture) {
+				if err := os.Symlink(f.page.ID.String(), filepath.Join(f.remoteDir, ksid.NewID().String())); err != nil {
+					t.Fatal(err)
+				}
+			},
+			"blob staging symlink": func(f *syncFixture) {
+				blobs := filepath.Join(f.remoteDir, f.table.ID.String(), "data.blobs")
+				if err := os.Mkdir(blobs, 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(t.TempDir(), filepath.Join(blobs, "tmp")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			"submodule": func(f *syncFixture) {
+				sub := filepath.Join(f.remoteDir, f.page.ID.String(), "sub")
+				runGit(f.ctx, t, f.remoteDir, "init", "-q", sub)
+				runGit(f.ctx, t, sub, "commit", "-q", "--allow-empty", "-m", "embedded")
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				f := newSyncFixture(t, backend)
+				change(f)
+				f.commit()
+				local := f.clone(f.base, func(*storagev1.ResourceQuotas) {})
+				before := local.usage()
+				if _, err := local.ws.Pull(ctx, "origin", ""); err == nil || !strings.Contains(err.Error(), "is a link or submodule") {
+					t.Fatalf("pull: %v", err)
+				}
+				local.assertUnchanged(before)
+			})
+		}
+	})
+	t.Run("relative data directory", func(t *testing.T) {
+		f := newSyncFixture(t, backend)
+		f.saveAsset(10)
+		tip := f.commit()
+		c := f.clone(f.base, func(*storagev1.ResourceQuotas) {})
+		t.Chdir(filepath.Dir(f.root))
+		root, name := filepath.Base(f.root), filepath.Base(c.dir)
+		repo, err := git.NewManagerWithBackend(root, "test", "test@example.com", backend).WorkspaceRepo(ctx, name, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := storage.DefaultResourceQuotas()
+		ws := standaloneStore(ctx, t, filepath.Join(root, name), repo, &q)
+		if changed, err := ws.Pull(ctx, "origin", ""); err != nil || !changed {
+			t.Fatalf("pull: changed=%v, err=%v", changed, err)
+		}
+		if head := c.git("rev-parse", "HEAD"); head != tip {
+			t.Fatalf("HEAD %s, want %s", head, tip)
+		}
+		assertNoStaging(t, c.dir)
+	})
+	t.Run("concurrent readers and edits", func(t *testing.T) {
+		f := newSyncFixture(t, backend)
+		f.saveAsset(64)
+		if _, err := f.remote.UpdatePage(ctx, f.page.ID, "Base", "pulled body", pageRevision(t, ctx, f.remote, f.page.ID), git.Author{}); err != nil {
+			t.Fatal(err)
+		}
+		f.commit()
+		local := f.clone(f.base, func(*storagev1.ResourceQuotas) {})
+		var wg sync.WaitGroup
+		done := make(chan struct{})
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				snap, err := local.ws.ReadPageSnapshot(ctx, f.page.ID, 0, 4096)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if c := snap.Node.Content; c != "base body" && c != "pulled body" {
+					t.Errorf("reader saw %q", c)
+					return
+				}
+			}
+		})
+		if backend == git.BackendExec {
+			// Edits on a local-only page commit before or after the pull, which
+			// then fast-forwards or merges.
+			own, err := local.ws.CreatePageUnderParent(ctx, 0, "Local", "0", git.Author{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wg.Go(func() {
+				for i := range 20 {
+					n, err := local.ws.ReadNode(ctx, own.ID)
+					if err == nil {
+						_, err = local.ws.UpdatePage(ctx, own.ID, "Local", strconv.Itoa(i+1), n.Revision, git.Author{})
+					}
+					if err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
+		}
+		changed, err := local.ws.Pull(ctx, "origin", "")
+		close(done)
+		wg.Wait()
+		if err != nil || !changed {
+			t.Fatalf("pull: changed=%v, err=%v", changed, err)
+		}
+		if n, err := local.ws.ReadNode(ctx, f.page.ID); err != nil || n.Content != "pulled body" {
+			t.Fatalf("pulled page %+v, %v", n, err)
+		}
+		if status := local.git("status", "--porcelain"); status != "" {
+			t.Fatalf("pull with concurrent edits left changes: %s", status)
+		}
+	})
+}
+
+// syncFixture is a remote workspace and the commits that local clones pull.
+type syncFixture struct {
+	t         *testing.T
+	ctx       context.Context
+	backend   git.Backend
+	root      string
+	remoteDir string
+	remote    *WorkspaceFileStore
+	base      string
+	page      *Node
+	table     *Node
+	clones    int
+}
+
+// newSyncFixture commits a page and a one-column table holding one record as
+// the base of every clone.
+func newSyncFixture(t *testing.T, backend git.Backend) *syncFixture {
+	f := &syncFixture{t: t, ctx: t.Context(), backend: backend, root: t.TempDir()}
+	f.remoteDir = filepath.Join(f.root, "remote")
+	repo, err := git.NewManagerWithBackend(f.remoteDir, "test", "test@example.com", backend).Repo(f.ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotas := storage.DefaultResourceQuotas()
+	f.remote = standaloneStore(f.ctx, t, f.remoteDir, repo, &quotas)
+	f.page = f.createPage("Base", "base body")
+	if f.table, err = f.remote.CreateTableUnderParent(f.ctx, 0, "Base table", []contentv1.Property{{Name: "a", Type: contentv1.PropertyTypeText}}, git.Author{}); err != nil {
+		t.Fatal(err)
+	}
+	r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"a": "0"}, Created: storagev1.Now(), Modified: storagev1.Now()}
+	if err := f.remote.AppendRecord(f.ctx, f.table.ID, r, git.Author{}); err != nil {
+		t.Fatal(err)
+	}
+	f.base = f.commit()
+	return f
+}
+
+func (f *syncFixture) createPage(title, body string) *Node {
+	n, err := f.remote.CreatePageUnderParent(f.ctx, 0, title, body, git.Author{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
+// saveAsset saves photo.bin of size bytes on the base page.
+func (f *syncFixture) saveAsset(size int) {
+	if _, err := f.remote.SaveAsset(f.ctx, f.page.ID, "photo.bin", bytes.NewReader(make([]byte, size)), int64(size), git.Author{}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// commit records changes made without history and returns the remote tip.
+func (f *syncFixture) commit() string {
+	runGit(f.ctx, f.t, f.remoteDir, "add", "-A")
+	if runGit(f.ctx, f.t, f.remoteDir, "status", "--porcelain") != "" {
+		runGit(f.ctx, f.t, f.remoteDir, "commit", "-q", "-m", "unrecorded")
+	}
+	return runGit(f.ctx, f.t, f.remoteDir, "rev-parse", "HEAD")
+}
+
+func (f *syncFixture) usage() workspaceUsage {
+	u, err := scanUsage(f.remote.wsDir)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return u
+}
+
+// clone opens a workspace at commit with adjusted default quotas. Its origin
+// already holds the remote tip, as after a retained fetch.
+func (f *syncFixture) clone(commit string, adjust func(*storagev1.ResourceQuotas)) *syncClone {
+	f.clones++
+	name := "local" + strconv.Itoa(f.clones)
+	c := &syncClone{t: f.t, ctx: f.ctx, dir: filepath.Join(f.root, name)}
+	runGit(f.ctx, f.t, f.root, "clone", "-q", f.remoteDir, c.dir)
+	runGit(f.ctx, f.t, c.dir, "config", "user.name", "test")
+	runGit(f.ctx, f.t, c.dir, "config", "user.email", "test@example.com")
+	c.head = commit
+	runGit(f.ctx, f.t, c.dir, "reset", "-q", "--hard", commit)
+	repo, err := git.NewManagerWithBackend(f.root, "test", "test@example.com", f.backend).WorkspaceRepo(f.ctx, name, false)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	q := storage.DefaultResourceQuotas()
+	adjust(&q)
+	c.ws = standaloneStore(f.ctx, f.t, c.dir, repo, &q)
+	return c
+}
+
+// syncClone is a local workspace that pulls from its fixture's remote.
+type syncClone struct {
+	t    *testing.T
+	ctx  context.Context
+	dir  string
+	head string
+	ws   *WorkspaceFileStore
+}
+
+func (c *syncClone) git(args ...string) string { return runGit(c.ctx, c.t, c.dir, args...) }
+
+func (c *syncClone) usage() workspaceUsage {
+	u, err := scanUsage(c.ws.wsDir)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return u
+}
+
+// assertUnchanged fails unless a pull left HEAD, the working tree and usage
+// as before, and removed its staging.
+func (c *syncClone) assertUnchanged(before workspaceUsage) {
+	if head := c.git("rev-parse", "HEAD"); head != c.head {
+		c.t.Fatalf("HEAD moved to %s, want %s", head, c.head)
+	}
+	if status := c.git("status", "--porcelain"); status != "" {
+		c.t.Fatalf("working tree changed: %s", status)
+	}
+	if after := c.usage(); after != before {
+		c.t.Fatalf("usage %+v, want %+v", after, before)
+	}
+	assertNoStaging(c.t, c.dir)
+}
+
+func runGit(ctx context.Context, t *testing.T, dir string, args ...string) string {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...) //nolint:gosec // Test-owned arguments.
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// failOnShutdown is the shutdown callback of a service whose storage must
+// stay readable.
+func failOnShutdown(tb testing.TB) func(error) {
+	return func(err error) { tb.Errorf("server shutdown: %v", err) }
 }

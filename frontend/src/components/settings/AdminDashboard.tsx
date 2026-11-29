@@ -1,16 +1,9 @@
-// Admin dashboard showing server-wide stats, org/workspace breakdown, and request metrics.
+// Admin dashboard showing server-wide stats, pooled and raw storage, org/workspace breakdown, and request metrics.
 import { createSignal, createEffect, For, Show } from "solid-js";
 import { useAuth } from "../../contexts";
 import { useI18n } from "../../i18n";
 import type { AdminServerDetail } from "@sdk/types.gen";
 import styles from "./AdminDashboard.module.css";
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(i > 0 ? 1 : 0)} ${units[i]}`;
-}
 
 function formatUptime(seconds: number): string {
   const d = Math.floor(seconds / 86400);
@@ -32,7 +25,7 @@ function reqPerMin(count: number, uptimeSeconds: number): string {
 }
 
 export default function AdminDashboard() {
-  const { t } = useI18n();
+  const { t, formatBytes } = useI18n();
   const { api } = useAuth();
 
   const [data, setData] = createSignal<AdminServerDetail | null>(null);
@@ -82,12 +75,18 @@ export default function AdminDashboard() {
                   <div class={styles.cardLabel}>{t("server.totalWorkspaces")}</div>
                 </div>
                 <div class={styles.card}>
-                  <div class={styles.cardValue}>{formatBytes(d().total_storage)}</div>
-                  <div class={styles.cardLabel}>{t("server.totalStorage")}</div>
-                </div>
-                <div class={styles.card}>
                   <div class={styles.cardValue}>{d().active_sessions}</div>
                   <div class={styles.cardLabel}>{t("server.activeSessions")}</div>
+                </div>
+                <div class={styles.card} data-testid="admin-pooled-storage">
+                  <div class={styles.cardValue}>{formatBytes(d().pooled_storage_bytes)}</div>
+                  <div class={styles.cardLabel}>{t("server.totalStorage")}</div>
+                  <div class={styles.cardHint}>{t("server.totalStorageHint")}</div>
+                </div>
+                <div class={styles.card} data-testid="admin-data-directory">
+                  <div class={styles.cardValue}>{formatBytes(d().data_directory_bytes)}</div>
+                  <div class={styles.cardLabel}>{t("server.dataDirectory")}</div>
+                  <div class={styles.cardHint}>{t("server.dataDirectoryHint")}</div>
                 </div>
               </div>
 

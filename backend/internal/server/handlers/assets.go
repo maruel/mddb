@@ -17,7 +17,6 @@ import (
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
-	"github.com/maruel/mddb/backend/internal/storage/content"
 )
 
 func init() {
@@ -59,7 +58,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 	}
 
 	// Body limits govern transport independently of retained asset limits. The
-	// storage owner admits net replacement growth, including shrinking recovery.
+	// storage owner checks growing assets only, so shrinking stays possible.
 	maxBytes := h.Cfg.Snapshot().Quotas.MaxRequestBodyBytes
 	if maxBytes > 0 {
 		if r.ContentLength > maxBytes {
@@ -108,26 +107,6 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// This existing pooled precheck is best-effort until aggregate admission.
-	// Charge replacements by net growth so lowered pooled limits allow recovery.
-	old, err := ws.AssetSize(r.Context(), nodeID, header.Filename)
-	if err != nil {
-		writeErrorResponse(w, dto.InternalWithError("asset_accounting", err))
-		return
-	}
-	growth := header.Size - old
-	maxStorage := h.Cfg.Snapshot().Quotas.MaxTotalStorageBytes
-	if growth > 0 {
-		if err := h.Svc.FileStore.CheckServerStorageQuota(growth, maxStorage); err != nil {
-			if errors.Is(err, content.ErrServerStorageQuotaExceeded) {
-				writeErrorResponse(w, dto.QuotaExceededInt64("total storage", maxStorage))
-				return
-			}
-			writeErrorResponse(w, dto.InternalWithError("storage_quota_check", err))
-			return
-		}
-	}
-
 	// Verify node exists before saving asset
 	if _, err := ws.ReadNode(r.Context(), nodeID); err != nil {
 		writeErrorResponse(w, dto.NotFound("node"))
@@ -161,6 +140,8 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 // This is a raw http.HandlerFunc for direct file serving.
 // The signature binds path, parent session, and expiry. Every read rechecks the
 // parent lifecycle and current workspace membership, without authorization caching.
+// Revocation applies to reads that start after it: a response whose checks
+// passed completes.
 func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 	wsIDStr := r.PathValue("wsID")
 	nodeIDStr := r.PathValue("id")

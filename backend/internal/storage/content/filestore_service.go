@@ -1,4 +1,4 @@
-// Manages workspace storage and refreshes effective quota caches from published settings.
+// Manages workspace storage, pooled usage, and effective quota caches from published settings.
 
 // Package content provides versioned file storage for the mddb system.
 package content
@@ -7,9 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
@@ -29,6 +32,7 @@ type FileStoreService struct {
 	wsSvc    *identity.WorkspaceService
 	orgSvc   *identity.OrganizationService
 	settings *storage.ServerSettings
+	pool     *storagePool
 
 	mu           sync.RWMutex
 	serverQuotas storagev1.ResourceQuotas
@@ -40,7 +44,14 @@ type FileStoreService struct {
 // wsSvc provides quota limits for workspaces.
 // orgSvc provides quota limits for organizations.
 // settings provides published server resource quotas for effective quota computation.
-func NewFileStoreService(rootDir string, gitMgr *git.Manager, wsSvc *identity.WorkspaceService, orgSvc *identity.OrganizationService, settings *storage.ServerSettings) (*FileStoreService, error) {
+//
+// It measures every workspace and fails when one cannot be read. Afterwards,
+// a workspace measurement or a DataDirectoryUsage walk that cannot read
+// storage calls shutdown with the cause, and the call that hit the failure
+// returns it too. shutdown must stop the server gracefully; it may be called
+// concurrently and more than once. One unreadable entry thus stops the server
+// for every tenant until an operator fixes it; see storagePool.
+func NewFileStoreService(rootDir string, gitMgr *git.Manager, wsSvc *identity.WorkspaceService, orgSvc *identity.OrganizationService, settings *storage.ServerSettings, shutdown func(error)) (*FileStoreService, error) {
 	if gitMgr == nil {
 		return nil, errors.New("git manager is required")
 	}
@@ -53,19 +64,30 @@ func NewFileStoreService(rootDir string, gitMgr *git.Manager, wsSvc *identity.Wo
 	if settings == nil {
 		return nil, errors.New("server settings is required")
 	}
+	if shutdown == nil {
+		return nil, errors.New("shutdown is required")
+	}
 	if err := os.MkdirAll(rootDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
 		return nil, fmt.Errorf("failed to create root directory: %w", err)
 	}
 
-	return &FileStoreService{
+	svc := &FileStoreService{
 		rootDir:      rootDir,
 		git:          gitMgr,
 		wsSvc:        wsSvc,
 		orgSvc:       orgSvc,
 		settings:     settings,
+		pool:         newStoragePool(orgSvc, settings, shutdown),
 		serverQuotas: settings.Snapshot().Quotas.ResourceQuotas,
 		stores:       make(map[ksid.ID]*WorkspaceFileStore),
-	}, nil
+	}
+	// No store exists yet, so no application writer can race the measurement.
+	for ws := range wsSvc.Iter(0) {
+		if _, err := svc.pool.measure(ws.ID, ws.OrganizationID, filepath.Join(rootDir, ws.ID.String())); err != nil {
+			return nil, err
+		}
+	}
+	return svc, nil
 }
 
 // ReconcileHistory discovers published workspaces before serving requests. Missing
@@ -139,7 +161,7 @@ func (svc *FileStoreService) GetWorkspaceStore(ctx context.Context, wsID ksid.ID
 	effective := storage.EffectiveQuotas(current, org.Quotas.ResourceQuotas, ws.Quotas)
 
 	wsDir := filepath.Join(svc.rootDir, wsID.String())
-	store := newWorkspaceFileStore(wsDir, repo, &effective)
+	store := newWorkspaceFileStore(wsDir, wsID, ws.OrganizationID, repo, &effective, svc.pool)
 	svc.stores[wsID] = store
 
 	// Backlinks build their content index on demand.
@@ -187,7 +209,6 @@ func (svc *FileStoreService) InitWorkspace(ctx context.Context, wsID ksid.ID) er
 			return fmt.Errorf("failed to commit static files: %w", err)
 		}
 	}
-
 	return nil
 }
 
@@ -198,102 +219,63 @@ func (svc *FileStoreService) DiscardWorkspace(wsID ksid.ID) error {
 	}
 	svc.InvalidateWorkspaceStore(wsID)
 	svc.git.ForgetRepo(wsID.String())
-	return os.RemoveAll(filepath.Join(svc.rootDir, wsID.String()))
+	err := os.RemoveAll(filepath.Join(svc.rootDir, wsID.String()))
+	svc.pool.remove(wsID)
+	return err
 }
 
-// CheckOrgStorageQuota returns an error if adding the given bytes would exceed the organization's total storage quota.
-// This checks the sum of storage usage across all workspaces in the organization.
-func (svc *FileStoreService) CheckOrgStorageQuota(wsID ksid.ID, additionalBytes int64) error {
-	ws, err := svc.wsSvc.Get(wsID)
-	if err != nil {
-		return err
-	}
-	org, err := svc.orgSvc.Get(ws.OrganizationID)
-	if err != nil {
-		return err
-	}
-
-	orgUsage, err := svc.GetOrganizationUsage(ws.OrganizationID)
-	if err != nil {
-		return err
-	}
-
-	if orgUsage+additionalBytes > org.Quotas.MaxTotalStorageBytes {
-		return errQuotaExceeded
-	}
-	return nil
+// PooledUsage reports the logical bytes that the server storage ceiling
+// checks growth against: the sum of each workspace's last measurement.
+func (svc *FileStoreService) PooledUsage() int64 {
+	return svc.pool.total()
 }
 
-// GetOrganizationUsage returns the total storage usage across all workspaces in the organization.
-func (svc *FileStoreService) GetOrganizationUsage(orgID ksid.ID) (int64, error) {
-	if orgID.IsZero() {
-		return 0, errOrgIDRequired
-	}
+// DataDirectoryUsage sums the data directory's raw size in one walk; it
+// follows no links.
+type DataDirectoryUsage struct {
+	// All counts every entry that is not a directory, including Git history,
+	// staging, and server tables.
+	All int64
+	// OutsideGit omits entries below .git directories.
+	OutsideGit int64
+}
 
-	var totalUsage int64
-
-	for ws := range svc.wsSvc.IterByOrg(orgID) {
-		wsDir := filepath.Join(svc.rootDir, ws.ID.String())
-		err := filepath.Walk(wsDir, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return nil //nolint:nilerr // Intentionally continue walking on error
+// DataDirectoryUsage walks the data directory. An entry it cannot read stops
+// the server; see NewFileStoreService.
+func (svc *FileStoreService) DataDirectoryUsage() (DataDirectoryUsage, error) {
+	var u DataDirectoryUsage
+	err := filepath.WalkDir(svc.rootDir, func(p string, d fs.DirEntry, err error) error {
+		var info fs.FileInfo
+		if err == nil {
+			if d.IsDir() {
+				return nil
 			}
-			if info.IsDir() && info.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			if !info.IsDir() {
-				totalUsage += info.Size()
-			}
+			info, err = d.Info()
+		}
+		// An entry removed during the walk holds nothing.
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
-		})
-		if err != nil && !os.IsNotExist(err) {
-			slog.Error("failed to calculate workspace usage", "wsID", ws.ID, "error", err)
 		}
-	}
-
-	return totalUsage, nil
-}
-
-// GetServerUsage returns the total storage usage across all workspaces on the server.
-func (svc *FileStoreService) GetServerUsage() (int64, error) {
-	var totalUsage int64
-	err := filepath.Walk(svc.rootDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			return nil //nolint:nilerr // Intentionally continue walking on error
+			return err
 		}
-		if info.IsDir() && info.Name() == ".git" {
-			return filepath.SkipDir
-		}
-		if !info.IsDir() {
-			totalUsage += info.Size()
+		u.All += info.Size()
+		if rel, err := filepath.Rel(svc.rootDir, filepath.Dir(p)); err == nil && !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
+			u.OutsideGit += info.Size()
 		}
 		return nil
 	})
-	if err != nil && !os.IsNotExist(err) {
-		return 0, err
+	if err != nil {
+		err = fmt.Errorf("walk data directory: %w", err)
+		svc.pool.shutdown(err)
+		return DataDirectoryUsage{}, err
 	}
-	return totalUsage, nil
+	return u, nil
 }
 
 // RootDir returns the root directory for all workspace storage.
 func (svc *FileStoreService) RootDir() string {
 	return svc.rootDir
-}
-
-// CheckServerStorageQuota returns an error if adding the given bytes would exceed the server's total storage quota.
-// maxBytes is the server-wide storage limit. Use 0 to disable the check.
-func (svc *FileStoreService) CheckServerStorageQuota(additionalBytes, maxBytes int64) error {
-	if maxBytes <= 0 {
-		return nil
-	}
-	usage, err := svc.GetServerUsage()
-	if err != nil {
-		return err
-	}
-	if usage+additionalBytes > maxBytes {
-		return ErrServerStorageQuotaExceeded
-	}
-	return nil
 }
 
 // page is an internal type for reading/writing page markdown files.

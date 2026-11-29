@@ -46,7 +46,6 @@ Outstanding issues identified during full-stack review.
 
 ### E2E Coverage Gaps
 
-- **No quota/limits tests** — The quota system (caic-13) has zero e2e coverage.
 - **No search/filter e2e tests** — Filter combinations, sort+filter interaction untested.
 - **No multi-user collaboration tests** — Concurrent editing, conflict resolution not covered.
 

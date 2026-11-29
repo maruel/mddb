@@ -68,8 +68,10 @@ func (h *AdminHandler) GetServerDetail(ctx context.Context, _ *identityv1.User, 
 		})
 	}
 
-	// Total storage.
-	totalStorage, _ := h.Svc.FileStore.GetServerUsage()
+	dataDir, err := h.Svc.FileStore.DataDirectoryUsage()
+	if err != nil {
+		return nil, dto.InternalWithError("Failed to read the data directory", err)
+	}
 
 	// Active sessions.
 	activeSessions := h.Svc.Session.CountActive()
@@ -93,9 +95,12 @@ func (h *AdminHandler) GetServerDetail(ctx context.Context, _ *identityv1.User, 
 		UserCount:      userCount,
 		OrgCount:       orgCount,
 		WorkspaceCount: wsCount,
-		TotalStorage:   totalStorage,
+		TotalStorage:   dataDir.OutsideGit,
 		ActiveSessions: activeSessions,
 		Organizations:  orgs,
 		RequestMetrics: metrics,
+
+		PooledStorageBytes: h.Svc.FileStore.PooledUsage(),
+		DataDirectoryBytes: dataDir.All,
 	}, nil
 }

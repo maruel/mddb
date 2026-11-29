@@ -1,4 +1,4 @@
-// Exercises low workspace storage rejection, retained drafts, shrinking recovery, and the organization workspace limit.
+// Exercises actionable quota refusals without resends and recovery.
 
 import type { Page } from "@playwright/test";
 import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
@@ -12,7 +12,10 @@ function countRequests(page: Page, method: string, suffix: string): () => number
   return () => count;
 }
 
-test("workspace quota rejection preserves saved data and allows shrinking recovery", async ({ page, request }) => {
+test("workspace quota rejection shows at once, preserves saved data and allows shrinking recovery", async ({
+  page,
+  request,
+}) => {
   const { token } = await registerUser(request, "workspace-quota-recovery");
   await gotoWithSession(page, token);
   const wsID = await waitForWorkspace(page);
@@ -23,19 +26,20 @@ test("workspace quota rejection preserves saved data and allows shrinking recove
   await page.goto(`/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Original title with room to shrink");
-  // Read the server response before the browser SDK cancels retryable bodies.
-  await page.route(`**/nodes/${source.id}/page`, async (route) => {
-    const response = await route.fetch();
-    if (response.status() === 429) {
-      expect(await response.json()).toMatchObject({ error: { code: "QUOTA_EXCEEDED" } });
-    }
-    await route.fulfill({ response });
-  });
+  const saves = countRequests(page, "POST", `/nodes/${source.id}/page`);
   const rejected = page.waitForResponse((r) => r.url().endsWith(`/nodes/${source.id}/page`) && r.status() === 429);
   await title.fill("A much larger title that exceeds the workspace storage allowance and must remain a draft");
-  await rejected;
-  // The existing browser transport retries 429 at 1s/2s/4s before surfacing it.
-  await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).toBeVisible({ timeout: 12000 });
+  expect(await (await rejected).json()).toMatchObject({
+    error: { code: "QUOTA_EXCEEDED" },
+    details: { resource: "storage bytes", limit: 0 },
+  });
+  // The failure shows once its single request returns; a transport retry would
+  // have sent three more over seven seconds first.
+  await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).toBeVisible();
+  await expect(page.getByTestId("workspace-feedback")).toContainText(
+    "Auto-save failed: Error: Quota exceeded: maximum 0 storage bytes allowed",
+  );
+  expect(saves()).toBe(1);
   expect((await ws.getNode(source.id)).title).toBe("Original title with room to shrink");
   const saved = page.waitForResponse((r) => r.url().endsWith(`/nodes/${source.id}/page`) && r.status() === 200);
   await title.fill("Short");
@@ -43,6 +47,38 @@ test("workspace quota rejection preserves saved data and allows shrinking recove
   await expect.poll(async () => (await ws.getNode(source.id)).title).toBe("Short");
   await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).not.toBeVisible();
   await ws.deletePage(source.id);
+});
+
+test("an organization storage pool rejects a write that fits its workspace", async ({ page, request }) => {
+  const { token } = await registerUser(request, "org-storage-pool");
+  await gotoWithSession(page, token);
+  const wsID = await waitForWorkspace(page);
+  const client = createClient(request, token);
+  const ws = client.ws(wsID);
+  const source = await ws.createPage("0", { title: "Pooled title with room to shrink", content: "Original body" });
+  const config = await ws.getWorkspace();
+  // The workspace inherits the server's per-workspace ceiling; only the pool is low.
+  expect(config.quotas.max_storage_bytes).toBe(-1);
+  const org = client.org(config.organization_id);
+  const { quotas } = await org.getOrganization();
+  await org.updateOrgPreferences({ quotas: { ...quotas, max_total_storage_bytes: 1 } });
+  await page.goto(`/w/@${wsID}/@${source.id}`);
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toHaveValue("Pooled title with room to shrink");
+  const saves = countRequests(page, "POST", `/nodes/${source.id}/page`);
+  await title.fill("A much larger title that exceeds the organization storage pool and must remain a draft");
+  await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).toBeVisible();
+  await expect(page.getByTestId("workspace-feedback")).toContainText(
+    "Auto-save failed: Error: Quota exceeded: maximum 1 organization storage allowed",
+  );
+  expect(saves()).toBe(1);
+  expect((await ws.getNode(source.id)).title).toBe("Pooled title with room to shrink");
+  const saved = page.waitForResponse((r) => r.url().endsWith(`/nodes/${source.id}/page`) && r.status() === 200);
+  await title.fill("Short");
+  await saved;
+  await expect.poll(async () => (await ws.getNode(source.id)).title).toBe("Short");
+  await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).not.toBeVisible();
+  await org.updateOrgPreferences({ quotas });
 });
 
 test("an organization at its workspace limit refuses another until the limit rises", async ({ page, request }) => {
@@ -70,4 +106,25 @@ test("an organization at its workspace limit refuses another until the limit ris
   await expect(dialog).not.toBeVisible({ timeout: 10000 });
   await expect(page).not.toHaveURL(new RegExp(`/w/@${wsID}`), { timeout: 10000 });
   expect((await org.getOrganization()).workspace_count).toBe(2);
+});
+
+test("a write is never resent after a server error", async ({ page, request }) => {
+  const { token } = await registerUser(request, "write-not-resent");
+  await gotoWithSession(page, token);
+  const wsID = await waitForWorkspace(page);
+  const ws = createClient(request, token).ws(wsID);
+  const source = await ws.createPage("0", { title: "Server error source", content: "Body" });
+  await page.goto(`/w/@${wsID}/@${source.id}`);
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toHaveValue("Server error source");
+  const writes = countRequests(page, "POST", `/nodes/${source.id}/page`);
+  // The proxy failed after forwarding: the write may or may not have landed.
+  await page.route(`**/nodes/${source.id}/page`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({ status: 503, json: { error: { code: "INTERNAL_ERROR", message: "upstream unavailable" } } });
+  });
+  await title.fill("Written during an outage");
+  // An uncertain write asks the user to review rather than repeating it.
+  await expect(page.getByTestId("workspace-feedback")).toContainText("The save could not be confirmed.");
+  expect(writes()).toBe(1);
 });

@@ -381,6 +381,8 @@ AdminServerDetail contains server-wide dashboard data.
 | `active_sessions` | `int` |  | yes |
 | `organizations` | `AdminOrgDetail[] \| null` |  | yes |
 | `request_metrics` | `AdminRequestMetrics` |  | yes |
+| `pooled_storage_bytes` | `int64` |  | yes |
+| `data_directory_bytes` | `int64` |  | yes |
 
 ### SMTPConfigResponse
 
@@ -992,7 +994,7 @@ WorkspaceResponse is the API representation of a workspace.
 | `git_remote` | `GitRemoteResponse` |  |  |
 | `member_count` | `int` |  | yes |
 | `created` | `number` |  | yes |
-| `parent_resource_limits` | `ResourceQuotas` | ParentResourceLimits shows the effective upper bound imposed by the server and organization. The workspace's resource quotas cannot exceed these combined limits. Zero means unlimited at the parent level. | yes |
+| `parent_resource_limits` | `ResourceQuotas` | ParentResourceLimits shows the effective upper bound imposed by the server and organization. The workspace's resource quotas cannot exceed these combined limits. For each resource, it is the lower of the server and organization values; 0 admits no growth. | yes |
 
 ### NotionImportRequest
 
