@@ -1711,11 +1711,7 @@ func (m *workspaceRegistry) showNodeOnGlasses(ctx context.Context, req *mcp.Tool
 	if err != nil {
 		return mcp.ToolError[mcp.TextOutput](err.Error())
 	}
-	store, err := m.svc.FileStore.GetWorkspaceStore(ctx, m.wsID)
-	if err != nil {
-		return mcp.ToolError[mcp.TextOutput](err.Error())
-	}
-	snap, err := store.ReadPageSnapshot(ctx, id, 0, glassesContentBytes)
+	snap, err := m.readGlassesSnapshot(ctx, id)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			m.finishResourceRead(ctx, read, "", true)
@@ -1725,7 +1721,8 @@ func (m *workspaceRegistry) showNodeOnGlasses(ctx context.Context, req *mcp.Tool
 	m.finishResourceRead(ctx, read, snap.Revision, false)
 	m.publishNode(ctx, id)
 	cut := snap.NextOffset < snap.ContentBytes
-	body := glassesText(snap.Node.Content, cut)
+	page := renderGlassesPage(snap.Node.Content, cut)
+	body := page.text(0)
 	if body == "" {
 		return mcp.ToolError[mcp.TextOutput](fmt.Sprintf("%q has no text to show on the glasses.", snap.Node.Title))
 	}
@@ -1735,5 +1732,99 @@ func (m *workspaceRegistry) showNodeOnGlasses(ctx context.Context, req *mcp.Tool
 	}
 	res := mcp.TypedToolResult(mcp.TextOutput{Result: summary})
 	res.Content = []mcp.ContentBlock{mcp.GlassesText(snap.Node.Title + "\n\n" + body)}
+	if device, ok, err := mcp.ClientInput(&req.Params.Meta); ok && err == nil {
+		res.Meta = glassesTarget(&mcpschema.GlassesPosition{
+			Workspace: m.wsID, Node: id, Revision: snap.Revision, Conversation: []byte(conversationSession(ctx)),
+		}, page.inputs(0, device.Inputs))
+	}
 	return res
+}
+
+// HandleInput navigates between page headings without changing the page or
+// the model's context. Only yes/no is routed here. Swipes still scroll the
+// held text in the client.
+func (m *workspaceRegistry) HandleInput(ctx context.Context, params *mcp.InputParams) (mcp.InputResult, error) {
+	var res mcp.InputResult
+	ctx, err := withVoiceSession(ctx, &params.Meta)
+	if err != nil {
+		return res, err
+	}
+	p, ok := parseGlassesPosition(params.Handle)
+	if !ok {
+		return res, mcp.ErrInvalidParams("invalid glasses page handle")
+	}
+	if conversationSession(ctx) != string(p.Conversation) {
+		return res, mcp.ErrInvalidParams("glasses page belongs to another conversation")
+	}
+	device, ok, err := mcp.ClientInput(&params.Meta)
+	if !ok || err != nil {
+		return res, mcp.ErrInvalidParams("glasses input capability is missing or invalid")
+	}
+	// The cursor is client input. Resolve workspace access from the authenticated
+	// request and its own conversation before reading the indicated page.
+	bound, err := m.bindWorkspace(ctx)
+	if err != nil || bound.wsID != p.Workspace {
+		return res, mcp.ErrInvalidParams("glasses page is outside the active workspace")
+	}
+	snap, err := bound.readGlassesSnapshot(ctx, p.Node)
+	if err != nil {
+		return res, mcp.ErrInvalidParams("glasses page is no longer available")
+	}
+	if snap.Revision != p.Revision {
+		return res, mcp.ErrInvalidParams("page changed; show it on the glasses again")
+	}
+	page := renderGlassesPage(snap.Node.Content, snap.NextOffset < snap.ContentBytes)
+	if p.Section < 0 || p.Section > len(page.starts) {
+		return res, mcp.ErrInvalidParams("invalid glasses page handle")
+	}
+	if !slices.Contains(page.inputs(p.Section, device.Inputs), params.Input) {
+		return res, mcp.ErrInvalidParams("page section does not take %q input", params.Input)
+	}
+	// Text needs no display-specific layout, but a disconnected client has
+	// nowhere to show an update.
+	if _, ok, err := mcp.ClientDisplay(&params.Meta); !ok || err != nil {
+		return res, nil //nolint:nilerr // A malformed display falls back to no glasses content.
+	}
+	if params.Input == gomode.InputYes {
+		p.Section++
+	} else {
+		p.Section--
+	}
+	t := page.text(p.Section)
+	if p.Section == 0 {
+		t = snap.Node.Title + "\n\n" + t
+	}
+	res.Content = []mcp.ContentBlock{mcp.GlassesText(t)}
+	res.Meta = glassesTarget(&p, page.inputs(p.Section, device.Inputs))
+	return res, nil
+}
+
+func (m *workspaceRegistry) readGlassesSnapshot(ctx context.Context, id ksid.ID) (content.PageSnapshot, error) {
+	store, err := m.svc.FileStore.GetWorkspaceStore(ctx, m.wsID)
+	if err != nil {
+		return content.PageSnapshot{}, err
+	}
+	return store.ReadPageSnapshot(ctx, id, 0, glassesContentBytes)
+}
+
+func glassesTarget(p *mcpschema.GlassesPosition, inputs []gomode.Input) mcp.MetaObject {
+	if len(inputs) == 0 {
+		return nil
+	}
+	// The position contains only primitive fields and serializable IDs.
+	b, _ := json.Marshal(p)
+	handle := base64.RawURLEncoding.EncodeToString(b)
+	return mcp.MetaObject{gomode.InputExtension: gomode.InputTarget{Handle: handle, Inputs: inputs}}
+}
+
+func parseGlassesPosition(handle string) (mcpschema.GlassesPosition, bool) {
+	var p mcpschema.GlassesPosition
+	b, err := base64.RawURLEncoding.DecodeString(handle)
+	if err != nil {
+		return p, false
+	}
+	if err := json.Unmarshal(b, &p); err != nil {
+		return p, false
+	}
+	return p, true
 }

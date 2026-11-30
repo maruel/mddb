@@ -1,5 +1,9 @@
 # Pending mddb release notes
 
+## Features
+
+- Go Mode glasses can jump between headings on a displayed page. A Yes gesture advances and a No gesture goes back when the connected glasses support it. Swipe to scroll the text one line at a time.
+
 ## Fixes
 
 - Hosted Notion imports enforce storage limits per node, including its assets. If a limit stops an import, previously imported nodes remain available. Tables imported without views now appear in the workspace.
@@ -13,6 +17,7 @@
 
 ## Upgrading
 
+- For heading navigation, update the Go Mode app to a version that sends the active voice conversation with glasses input.
 - Update clients that still use `/api/voicegateway/v1` to voice gateway v2 before upgrading mddb. The embedded gateway now serves v2 only.
 - The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from mddb, upgrade the standalone Go Mode gateway before upgrading mddb. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
@@ -29,3 +34,4 @@
 - In `docs.mddb.app/guide/voice.md`, document the v2 upgrade and the I-JSON requirement for voice messages.
 - In `guide/running.md`, add the data-directory permissions and symbolic-link checks to the upgrade instructions, including the startup and runtime behavior when storage cannot be measured.
 - In `guide/github-sync.md`, state that pulled `metadata.json` and `data.jsonl` files need case-sensitive, unique member names and valid UTF-8, as the workspace `AGENTS.md` describes.
+- In `guide/go-mode.md`, explain heading jumps within the displayed document preview. A Yes gesture advances and a No gesture goes back when available. Describe nod and shake as examples on compatible Even G2 firmware, and explain that swipes scroll the text locally. At release time, name the first published Go Mode app release containing `8653f78` in the guide and release notes.

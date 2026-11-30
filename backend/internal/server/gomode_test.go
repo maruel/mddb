@@ -926,6 +926,19 @@ func callMCPNamed(t *testing.T, e *testEnv, token, method string, params map[str
 }
 
 func callMCPNamedAt(t testing.TB, e *testEnv, token, endpoint, method string, params map[string]any, name string) json.RawMessage {
+	result := mcpResponseAt(t, e, token, endpoint, method, params, name)
+	if result.Error != nil {
+		t.Fatalf("MCP error: %+v", result.Error)
+	}
+	return result.Result
+}
+
+type mcpTestResponse struct {
+	Result json.RawMessage   `json:"result"`
+	Error  *mcp.JSONRPCError `json:"error"`
+}
+
+func mcpResponseAt(t testing.TB, e *testEnv, token, endpoint, method string, params map[string]any, name string) mcpTestResponse {
 	meta, _ := params["_meta"].(map[string]any)
 	params["_meta"] = map[string]any{
 		"io.modelcontextprotocol/protocolVersion":    mcp.ProtocolVersion,
@@ -964,17 +977,11 @@ func callMCPNamedAt(t testing.TB, e *testEnv, token, endpoint, method string, pa
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("MCP status = %d: %s", resp.StatusCode, data)
 	}
-	var result struct {
-		Result json.RawMessage `json:"result"`
-		Error  json.RawMessage `json:"error"`
-	}
+	var result mcpTestResponse
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatalf("decode MCP response: %v", err)
 	}
-	if len(result.Error) != 0 {
-		t.Fatalf("MCP error: %s", result.Error)
-	}
-	return result.Result
+	return result
 }
 
 // websocketVoiceBridge exercises upgrades and messages through the real router.
