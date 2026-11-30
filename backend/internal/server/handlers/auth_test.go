@@ -23,7 +23,7 @@ func TestAuthHandler(t *testing.T) {
 	t.Run("VerifyEmailRedirect", func(t *testing.T) {
 		e := newOAuthTestEnv(t, "http://localhost:8080")
 		var err error
-		e.svc.EmailVerif, err = identity.NewEmailVerificationService(filepath.Join(e.dir, "db", "email_verifications.jsonl"))
+		e.svc.EmailVerif, err = identity.NewEmailVerificationService(filepath.Join(e.dir, "db", "email_verifications.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,33 +52,33 @@ func TestAuthHandler(t *testing.T) {
 		ctx := t.Context()
 		tempDir := t.TempDir()
 
-		userService, err := identity.NewUserService(filepath.Join(tempDir, "users.jsonl"))
+		userService, err := identity.NewUserService(filepath.Join(tempDir, "users.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewUserService failed: %v", err)
 		}
 		userService.SetBcryptCostForTesting(bcrypt.MinCost)
 
-		orgService, err := identity.NewOrganizationService(filepath.Join(tempDir, "organizations.jsonl"))
+		orgService, err := identity.NewOrganizationService(filepath.Join(tempDir, "organizations.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewOrganizationService failed: %v", err)
 		}
 
-		wsService, err := identity.NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService)
+		wsService, err := identity.NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService, nil)
 		if err != nil {
 			t.Fatalf("NewWorkspaceService failed: %v", err)
 		}
 
-		orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(tempDir, "org_memberships.jsonl"), userService, orgService)
+		orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(tempDir, "org_memberships.jsonl"), userService, orgService, nil)
 		if err != nil {
 			t.Fatalf("NewOrganizationMembershipService failed: %v", err)
 		}
 
-		wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(tempDir, "ws_memberships.jsonl"), wsService, orgService)
+		wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(tempDir, "ws_memberships.jsonl"), wsService, orgService, nil)
 		if err != nil {
 			t.Fatalf("NewWorkspaceMembershipService failed: %v", err)
 		}
 
-		sessionService, err := identity.NewSessionService(filepath.Join(tempDir, "sessions.jsonl"))
+		sessionService, err := identity.NewSessionService(filepath.Join(tempDir, "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewSessionService failed: %v", err)
 		}

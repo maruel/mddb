@@ -163,7 +163,7 @@ func TestDeviceLogin(t *testing.T) {
 					} else {
 						poll()
 					}
-					restarted, err := identity.NewSessionService(filepath.Join(env.dataDir, "db", "sessions.jsonl"))
+					restarted, err := identity.NewSessionService(filepath.Join(env.dataDir, "db", "sessions.jsonl"), nil)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -302,7 +302,7 @@ func TestDeviceLogin(t *testing.T) {
 			if status := env.doJSON(t, "GET", "/api/v1/workspaces/"+ws.ID.String()+"/nodes/"+page.ID.String(), nil, &node, display.Token); status != 200 || node.Content != "Updated by device MCP" {
 				t.Fatalf("device MCP persistence %d %+v", status, node)
 			}
-			push, err := identity.NewPushSubscriptionService(filepath.Join(t.TempDir(), "push.jsonl"))
+			push, err := identity.NewPushSubscriptionService(filepath.Join(t.TempDir(), "push.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

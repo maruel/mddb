@@ -253,16 +253,16 @@ func TestWorkspaceRole(t *testing.T) {
 func TestOrganizationMembershipService(t *testing.T) {
 	// Create services needed for membership service
 	tempDir := t.TempDir()
-	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"))
+	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	userService.SetBcryptCostForTesting(bcrypt.MinCost)
-	orgService, err := NewOrganizationService(filepath.Join(tempDir, "orgs.jsonl"))
+	orgService, err := NewOrganizationService(filepath.Join(tempDir, "orgs.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := NewOrganizationMembershipService(filepath.Join(tempDir, "org_memberships.jsonl"), userService, orgService)
+	service, err := NewOrganizationMembershipService(filepath.Join(tempDir, "org_memberships.jsonl"), userService, orgService, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,20 +482,20 @@ func TestOrganizationMembershipService(t *testing.T) {
 func TestWorkspaceMembershipService(t *testing.T) {
 	// Create services needed for membership service
 	tempDir := t.TempDir()
-	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"))
+	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	userService.SetBcryptCostForTesting(bcrypt.MinCost)
-	orgService, err := NewOrganizationService(filepath.Join(tempDir, "orgs.jsonl"))
+	orgService, err := NewOrganizationService(filepath.Join(tempDir, "orgs.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsService, err := NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService)
+	wsService, err := NewWorkspaceService(filepath.Join(tempDir, "workspaces.jsonl"), orgService, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := NewWorkspaceMembershipService(filepath.Join(tempDir, "ws_memberships.jsonl"), wsService, orgService)
+	service, err := NewWorkspaceMembershipService(filepath.Join(tempDir, "ws_memberships.jsonl"), wsService, orgService, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

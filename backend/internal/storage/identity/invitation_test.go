@@ -121,7 +121,7 @@ func TestOrganizationInvitation(t *testing.T) {
 func TestOrganizationInvitationService(t *testing.T) {
 	t.Run("Accept", func(t *testing.T) { testInvitationClaims(t, "org") })
 
-	service, err := NewOrganizationInvitationService(filepath.Join(t.TempDir(), "org_invitations.jsonl"))
+	service, err := NewOrganizationInvitationService(filepath.Join(t.TempDir(), "org_invitations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestWorkspaceInvitation(t *testing.T) {
 func TestWorkspaceInvitationService(t *testing.T) {
 	t.Run("Accept", func(t *testing.T) { testInvitationClaims(t, "ws") })
 
-	service, err := NewWorkspaceInvitationService(filepath.Join(t.TempDir(), "ws_invitations.jsonl"))
+	service, err := NewWorkspaceInvitationService(filepath.Join(t.TempDir(), "ws_invitations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func (o *invitationClaimObserver[T]) OnUpdate(_, next T) { o.update(next) }
 
 func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsStore {
 	if kind == "org" {
-		svc, err := NewOrganizationInvitationService(path)
+		svc, err := NewOrganizationInvitationService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -562,7 +562,7 @@ func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsS
 			},
 		}
 	}
-	svc, err := NewWorkspaceInvitationService(path)
+	svc, err := NewWorkspaceInvitationService(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

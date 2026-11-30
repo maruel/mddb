@@ -24,8 +24,8 @@ type EmailVerificationService struct {
 }
 
 // NewEmailVerificationService creates a new email verification service.
-func NewEmailVerificationService(tablePath string) (*EmailVerificationService, error) {
-	table, err := jsonldb.NewTable[*identityv1.EmailVerification](tablePath)
+func NewEmailVerificationService(tablePath string, onPersist func()) (*EmailVerificationService, error) {
+	table, err := jsonldb.NewTable[*identityv1.EmailVerification](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

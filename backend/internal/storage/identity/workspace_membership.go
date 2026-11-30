@@ -25,8 +25,8 @@ type WorkspaceMembershipService struct {
 }
 
 // NewWorkspaceMembershipService creates a new workspace membership service.
-func NewWorkspaceMembershipService(tablePath string, wsService *WorkspaceService, orgService *OrganizationService) (*WorkspaceMembershipService, error) {
-	table, err := jsonldb.NewTable[*identityv1.WorkspaceMembership](tablePath)
+func NewWorkspaceMembershipService(tablePath string, wsService *WorkspaceService, orgService *OrganizationService, onPersist func()) (*WorkspaceMembershipService, error) {
+	table, err := jsonldb.NewTable[*identityv1.WorkspaceMembership](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

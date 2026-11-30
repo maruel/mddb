@@ -152,12 +152,12 @@ func newOAuthTestEnv(t *testing.T, baseURL string) *oauthTestEnv {
 	if err := os.Mkdir(db, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	users, err := identity.NewUserService(filepath.Join(db, "users.jsonl"))
+	users, err := identity.NewUserService(filepath.Join(db, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	users.SetBcryptCostForTesting(bcrypt.MinCost)
-	sessions, err := identity.NewSessionService(filepath.Join(db, "sessions.jsonl"))
+	sessions, err := identity.NewSessionService(filepath.Join(db, "sessions.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +598,7 @@ func TestOAuthHandler(t *testing.T) {
 					if w := e.callback(t, p, state, c); w.Code != http.StatusSeeOther {
 						t.Fatalf("link: %d %s", w.Code, w.Body)
 					}
-					stored, err := identity.NewUserService(filepath.Join(e.dir, "db", "users.jsonl"))
+					stored, err := identity.NewUserService(filepath.Join(e.dir, "db", "users.jsonl"), nil)
 					if err != nil {
 						t.Fatal(err)
 					}

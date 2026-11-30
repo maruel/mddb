@@ -43,7 +43,7 @@ func TestInvitationEmailOwnership(t *testing.T) {
 			if _, err := e.wsMemService.Create(owner.User.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
 				t.Fatal(err)
 			}
-			notifications, err := identity.NewNotificationService(filepath.Join(t.TempDir(), "notifications.jsonl"))
+			notifications, err := identity.NewNotificationService(filepath.Join(t.TempDir(), "notifications.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,13 +235,13 @@ func TestBearerInvitationLinks(t *testing.T) {
 				}
 				// Reload the persisted claim before retry: a different account must
 				// remain excluded even when the membership write never completed.
-				restarted, err := identity.NewWorkspaceInvitationService(filepath.Join(e.dataDir, "db", "ws_invitations.jsonl"))
+				restarted, err := identity.NewWorkspaceInvitationService(filepath.Join(e.dataDir, "db", "ws_invitations.jsonl"), nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				e.services.WSInvitation = restarted
 				e.wsInvService = restarted
-				memberships, err := identity.NewOrganizationMembershipService(filepath.Join(e.dataDir, "db", "org_memberships.jsonl"), e.userService, e.orgService)
+				memberships, err := identity.NewOrganizationMembershipService(filepath.Join(e.dataDir, "db", "org_memberships.jsonl"), e.userService, e.orgService, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

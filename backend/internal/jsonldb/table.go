@@ -69,7 +69,9 @@ type TableObserver[T Row[T]] interface {
 // Rows are stored in insertion order and indexed by ID for O(1) lookups.
 // All returned rows are clones to prevent accidental mutation of cached data.
 type Table[T Row[T]] struct {
-	path         string
+	path      string // Immutable
+	onPersist func() // Immutable; called synchronously under mu after each persisted write
+
 	mu           sync.RWMutex
 	schema       jsonldbv1.SchemaHeader
 	rows         []T
@@ -83,9 +85,11 @@ type Table[T Row[T]] struct {
 //
 // If the file doesn't exist, an empty table is created and the schema is
 // auto-discovered from type T via reflection.
+// If onPersist is non-nil, it is called synchronously under the table lock after
+// every persisted write to disk; it must not call back into the table.
 // Returns an error if the file exists but cannot be read or contains invalid data.
-func NewTable[T Row[T]](path string) (*Table[T], error) {
-	table := &Table[T]{path: path}
+func NewTable[T Row[T]](path string, onPersist func()) (*Table[T], error) {
+	table := &Table[T]{path: path, onPersist: onPersist}
 	if err := table.load(); err != nil {
 		return nil, err
 	}
@@ -691,6 +695,9 @@ func (t *Table[T]) Append(row T) (err error) {
 			return err
 		}
 		published = true
+		if t.onPersist != nil {
+			t.onPersist()
+		}
 
 		t.byID[id] = len(t.rows)
 		t.rows = append(t.rows, row)
@@ -736,6 +743,9 @@ func (t *Table[T]) saveLocked() (err error) {
 		return fmt.Errorf("failed to replace table file: %w", err)
 	}
 	tmp = ""
+	if t.onPersist != nil {
+		t.onPersist()
+	}
 	return nil
 }
 

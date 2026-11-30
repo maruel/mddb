@@ -35,11 +35,11 @@ func setupTestServices(t *testing.T) (*Services, ksid.ID) {
 		t.Fatal(err)
 	}
 
-	orgSvc, err := identity.NewOrganizationService(filepath.Join(dir, "orgs.jsonl"))
+	orgSvc, err := identity.NewOrganizationService(filepath.Join(dir, "orgs.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgSvc)
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgSvc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

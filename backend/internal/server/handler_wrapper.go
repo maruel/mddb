@@ -44,17 +44,17 @@ func isMutating(method string) bool {
 	return method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete
 }
 
-// commitDBIfMutating commits DB changes after a mutating request.
+// commitDBIfMutating commits DB changes after a mutating request when a
+// database table persisted a change.
 //
-// It always attempts the commit regardless of handler outcome: if the handler
-// wrote data before returning an error, the change is already on disk and must
-// be tracked. When no files changed, CommitDBChanges is a no-op.
+// It runs regardless of handler outcome: if the handler wrote data before
+// returning an error, the change is already on disk and marked dirty.
 func commitDBIfMutating(ctx context.Context, r *http.Request, rootRepo *git.RootRepo, author git.Author) {
 	if !isMutating(r.Method) {
 		return
 	}
 	msg := fmt.Sprintf("%s %s", r.Method, r.URL.Path)
-	if err := rootRepo.CommitDBChanges(ctx, author, msg); err != nil {
+	if err := rootRepo.CommitDBChangesIfDirty(ctx, author, msg); err != nil {
 		slog.ErrorContext(ctx, "Failed to commit DB changes", "err", err)
 	}
 }

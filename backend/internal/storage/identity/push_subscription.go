@@ -25,8 +25,8 @@ type PushSubscriptionService struct {
 }
 
 // NewPushSubscriptionService creates a new push subscription service.
-func NewPushSubscriptionService(tablePath string) (*PushSubscriptionService, error) {
-	table, err := jsonldb.NewTable[*identityv1.PushSubscription](tablePath)
+func NewPushSubscriptionService(tablePath string, onPersist func()) (*PushSubscriptionService, error) {
+	table, err := jsonldb.NewTable[*identityv1.PushSubscription](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

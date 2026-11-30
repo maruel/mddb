@@ -30,15 +30,15 @@ import (
 func TestServices(t *testing.T) {
 	t.Run("createWorkspace", func(t *testing.T) {
 		dir := t.TempDir()
-		orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"))
+		orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
+		workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		members, err := identity.NewWorkspaceMembershipService(filepath.Join(dir, "ws_memberships.jsonl"), workspaces, orgs)
+		members, err := identity.NewWorkspaceMembershipService(filepath.Join(dir, "ws_memberships.jsonl"), workspaces, orgs, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,19 +103,19 @@ func TestServices(t *testing.T) {
 	t.Run("Emit", func(t *testing.T) {
 		t.Run("pushes only to subscriptions of active logins", func(t *testing.T) {
 			dir := t.TempDir()
-			users, err := identity.NewUserService(filepath.Join(dir, "users.jsonl"))
+			users, err := identity.NewUserService(filepath.Join(dir, "users.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			sessions, err := identity.NewSessionService(filepath.Join(dir, "sessions.jsonl"))
+			sessions, err := identity.NewSessionService(filepath.Join(dir, "sessions.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			notifications, err := identity.NewNotificationService(filepath.Join(dir, "notifications.jsonl"))
+			notifications, err := identity.NewNotificationService(filepath.Join(dir, "notifications.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			push, err := identity.NewPushSubscriptionService(filepath.Join(dir, "push.jsonl"))
+			push, err := identity.NewPushSubscriptionService(filepath.Join(dir, "push.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

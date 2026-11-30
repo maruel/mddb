@@ -27,8 +27,8 @@ type OrganizationInvitationService struct {
 }
 
 // NewOrganizationInvitationService creates a new organization invitation service.
-func NewOrganizationInvitationService(tablePath string) (*OrganizationInvitationService, error) {
-	table, err := jsonldb.NewTable[*identityv1.OrganizationInvitation](tablePath)
+func NewOrganizationInvitationService(tablePath string, onPersist func()) (*OrganizationInvitationService, error) {
+	table, err := jsonldb.NewTable[*identityv1.OrganizationInvitation](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

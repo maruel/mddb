@@ -43,11 +43,11 @@ type poolFixture struct {
 func newPoolFixture(t *testing.T) *poolFixture {
 	f := &poolFixture{t: t, cfgDir: t.TempDir(), shutdown: failOnShutdown(t)}
 	root := t.TempDir()
-	orgs, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"))
+	orgs, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaces, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgs)
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func BenchmarkStoragePool(b *testing.B) {
 	b.Run("Admit", func(b *testing.B) {
 		for _, n := range []int{1, 10000} {
 			b.Run(strconv.Itoa(n), func(b *testing.B) {
-				orgs, err := identity.NewOrganizationService(filepath.Join(b.TempDir(), "organizations.jsonl"))
+				orgs, err := identity.NewOrganizationService(filepath.Join(b.TempDir(), "organizations.jsonl"), nil)
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -27,7 +27,7 @@ import (
 
 func TestValidateJWTAndSession(t *testing.T) {
 	dir := t.TempDir()
-	users, err := identity.NewUserService(filepath.Join(dir, "users.jsonl"))
+	users, err := identity.NewUserService(filepath.Join(dir, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "sessions.jsonl")
-	sessions, err := identity.NewSessionService(path)
+	sessions, err := identity.NewSessionService(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 		if err := sessions.Revoke(sid); err != nil {
 			t.Fatal(err)
 		}
-		restarted, err := identity.NewSessionService(path)
+		restarted, err := identity.NewSessionService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 		if err := os.WriteFile(path, bytes.Join(lines, []byte("\n")), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		restarted, err := identity.NewSessionService(path)
+		restarted, err := identity.NewSessionService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -27,8 +27,8 @@ type WorkspaceInvitationService struct {
 }
 
 // NewWorkspaceInvitationService creates a new workspace invitation service.
-func NewWorkspaceInvitationService(tablePath string) (*WorkspaceInvitationService, error) {
-	table, err := jsonldb.NewTable[*identityv1.WorkspaceInvitation](tablePath)
+func NewWorkspaceInvitationService(tablePath string, onPersist func()) (*WorkspaceInvitationService, error) {
+	table, err := jsonldb.NewTable[*identityv1.WorkspaceInvitation](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

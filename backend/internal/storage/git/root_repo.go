@@ -22,9 +22,11 @@ import (
 // It tracks db/*.jsonl and manages workspace directories as git submodules.
 // Server settings live in the config directory, outside the data directory.
 type RootRepo struct {
-	repo    *ExecRepo
-	dataDir string
-	pending atomic.Bool
+	repo         *ExecRepo
+	dataDir      string
+	pending      atomic.Bool
+	dbGen        atomic.Uint64
+	committedGen atomic.Uint64
 }
 
 // NewRootRepo initializes the root data directory as a git repository.
@@ -84,6 +86,20 @@ func NewRootRepo(ctx context.Context, dataDir, defaultName, defaultEmail string)
 	}
 
 	return rr, nil
+}
+
+// MarkDBDirty records that a database table persisted a change under db/.
+func (rr *RootRepo) MarkDBDirty() {
+	rr.dbGen.Add(1)
+}
+
+// CommitDBChangesIfDirty commits db/ changes only when a database write was
+// recorded since the last successful commit or a previous commit is pending.
+func (rr *RootRepo) CommitDBChangesIfDirty(ctx context.Context, author Author, msg string) error {
+	if !rr.pending.Load() && rr.dbGen.Load() == rr.committedGen.Load() {
+		return nil
+	}
+	return rr.CommitDBChanges(ctx, author, msg)
 }
 
 // CommitDBChanges stages db/ and commits if dirty.
@@ -195,6 +211,7 @@ func (rr *RootRepo) RemoveWorkspaceSubmodule(ctx context.Context, wsID string) e
 
 func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, msg string) (err error) {
 	defer func() { rr.pending.Store(err != nil) }()
+	gen := rr.dbGen.Load()
 
 	// Stage db/
 	// JSONL rewrites publish by rename; never stage their in-progress files.
@@ -206,6 +223,7 @@ func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, ms
 	out, err := rr.repo.gitCombinedOutput(ctx, "diff", "--cached", "--quiet", "--", "db/")
 	if err == nil {
 		// Exit code 0 means no staged changes
+		rr.committedGen.Store(gen)
 		return nil
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
@@ -225,6 +243,7 @@ func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, ms
 	if out, err := rr.repo.gitCombinedOutput(ctx, "commit", "-q", "--no-status", "-m", msg, "--author", authorStr); err != nil {
 		return fmt.Errorf("failed to commit db changes: %w\nOutput: %s", err, out)
 	}
+	rr.committedGen.Store(gen)
 	return nil
 }
 

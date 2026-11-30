@@ -225,7 +225,12 @@ Flags:
 		return fmt.Errorf("failed to create db directory: %w", err)
 	}
 
-	userService, err := identity.NewUserService(filepath.Join(dbDir, "users.jsonl"))
+	rootRepo, err := git.NewRootRepo(ctx, cfg.DataDir, "", "")
+	if err != nil {
+		return fmt.Errorf("failed to initialize root repo: %w", err)
+	}
+
+	userService, err := identity.NewUserService(filepath.Join(dbDir, "users.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize user service: %w", err)
 	}
@@ -233,42 +238,37 @@ Flags:
 		userService.SetBcryptCostForTesting(bcrypt.MinCost)
 	}
 
-	orgService, err := identity.NewOrganizationService(filepath.Join(dbDir, "organizations.jsonl"))
+	orgService, err := identity.NewOrganizationService(filepath.Join(dbDir, "organizations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize organization service: %w", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService)
+	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize workspace service: %w", err)
 	}
 
-	orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(dbDir, "org_memberships.jsonl"), userService, orgService)
+	orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(dbDir, "org_memberships.jsonl"), userService, orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize organization membership service: %w", err)
 	}
 
-	wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(dbDir, "ws_memberships.jsonl"), wsService, orgService)
+	wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(dbDir, "ws_memberships.jsonl"), wsService, orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize workspace membership service: %w", err)
 	}
 
-	orgInvService, err := identity.NewOrganizationInvitationService(filepath.Join(dbDir, "org_invitations.jsonl"))
+	orgInvService, err := identity.NewOrganizationInvitationService(filepath.Join(dbDir, "org_invitations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize organization invitation service: %w", err)
 	}
 
-	wsInvService, err := identity.NewWorkspaceInvitationService(filepath.Join(dbDir, "ws_invitations.jsonl"))
+	wsInvService, err := identity.NewWorkspaceInvitationService(filepath.Join(dbDir, "ws_invitations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize workspace invitation service: %w", err)
 	}
 
 	gitMgr := git.NewManager(cfg.DataDir, "", "")
-
-	rootRepo, err := git.NewRootRepo(ctx, cfg.DataDir, "", "")
-	if err != nil {
-		return fmt.Errorf("failed to initialize root repo: %w", err)
-	}
 
 	fileStore, err := content.NewFileStoreService(cfg.DataDir, gitMgr, wsService, orgService, settings, shutdown)
 	if err != nil {
@@ -279,17 +279,17 @@ Flags:
 		return fmt.Errorf("reconcile workspace history: %w", err)
 	}
 
-	sessionService, err := identity.NewSessionService(filepath.Join(dbDir, "sessions.jsonl"))
+	sessionService, err := identity.NewSessionService(filepath.Join(dbDir, "sessions.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize session service: %w", err)
 	}
 
-	notificationService, err := identity.NewNotificationService(filepath.Join(dbDir, "notifications.jsonl"))
+	notificationService, err := identity.NewNotificationService(filepath.Join(dbDir, "notifications.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize notification service: %w", err)
 	}
 
-	pushSubscriptionService, err := identity.NewPushSubscriptionService(filepath.Join(dbDir, "push_subscriptions.jsonl"))
+	pushSubscriptionService, err := identity.NewPushSubscriptionService(filepath.Join(dbDir, "push_subscriptions.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		return fmt.Errorf("failed to initialize push subscription service: %w", err)
 	}
@@ -301,7 +301,7 @@ Flags:
 		emailService = &email.Service{Config: serverCfg.SMTP}
 		slog.InfoContext(ctx, "SMTP configured", "host", serverCfg.SMTP.Host, "port", serverCfg.SMTP.Port)
 
-		emailVerificationService, err = identity.NewEmailVerificationService(filepath.Join(dbDir, "email_verifications.jsonl"))
+		emailVerificationService, err = identity.NewEmailVerificationService(filepath.Join(dbDir, "email_verifications.jsonl"), rootRepo.MarkDBDirty)
 		if err != nil {
 			return fmt.Errorf("failed to initialize email verification service: %w", err)
 		}

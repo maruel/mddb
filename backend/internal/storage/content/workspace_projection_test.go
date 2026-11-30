@@ -456,11 +456,11 @@ func benchmarkSnapshotWorkspace(b *testing.B, size int) (*WorkspaceFileStore, ks
 // path plus first MCP summary page, independently of warm store/index reads.
 func BenchmarkColdWorkspaceDiscovery(b *testing.B) {
 	dir := b.TempDir()
-	orgs, err := identity.NewOrganizationService(filepath.Join(dir, "orgs.jsonl"))
+	orgs, err := identity.NewOrganizationService(filepath.Join(dir, "orgs.jsonl"), nil)
 	if err != nil {
 		b.Fatal(err)
 	}
-	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs, nil)
 	if err != nil {
 		b.Fatal(err)
 	}

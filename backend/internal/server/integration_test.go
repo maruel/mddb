@@ -63,38 +63,43 @@ func setupTestEnv(t testing.TB) *testEnv {
 		t.Fatal(err)
 	}
 
-	userService, err := identity.NewUserService(filepath.Join(dbDir, "users.jsonl"))
+	rootRepo, err := git.NewRootRepo(t.Context(), tempDir, "test", "test@test.com")
+	if err != nil {
+		t.Fatalf("NewRootRepo: %v", err)
+	}
+
+	userService, err := identity.NewUserService(filepath.Join(dbDir, "users.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewUserService: %v", err)
 	}
 	userService.SetBcryptCostForTesting(bcrypt.MinCost)
 
-	orgService, err := identity.NewOrganizationService(filepath.Join(dbDir, "organizations.jsonl"))
+	orgService, err := identity.NewOrganizationService(filepath.Join(dbDir, "organizations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewOrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService)
+	wsService, err := identity.NewWorkspaceService(filepath.Join(dbDir, "workspaces.jsonl"), orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewWorkspaceService: %v", err)
 	}
 
-	orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(dbDir, "org_memberships.jsonl"), userService, orgService)
+	orgMemService, err := identity.NewOrganizationMembershipService(filepath.Join(dbDir, "org_memberships.jsonl"), userService, orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewOrganizationMembershipService: %v", err)
 	}
 
-	wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(dbDir, "ws_memberships.jsonl"), wsService, orgService)
+	wsMemService, err := identity.NewWorkspaceMembershipService(filepath.Join(dbDir, "ws_memberships.jsonl"), wsService, orgService, rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewWorkspaceMembershipService: %v", err)
 	}
 
-	orgInvService, err := identity.NewOrganizationInvitationService(filepath.Join(dbDir, "org_invitations.jsonl"))
+	orgInvService, err := identity.NewOrganizationInvitationService(filepath.Join(dbDir, "org_invitations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewOrganizationInvitationService: %v", err)
 	}
 
-	wsInvService, err := identity.NewWorkspaceInvitationService(filepath.Join(dbDir, "ws_invitations.jsonl"))
+	wsInvService, err := identity.NewWorkspaceInvitationService(filepath.Join(dbDir, "ws_invitations.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewWorkspaceInvitationService: %v", err)
 	}
@@ -113,14 +118,9 @@ func setupTestEnv(t testing.TB) *testEnv {
 		t.Fatalf("NewFileStore: %v", err)
 	}
 
-	sessionService, err := identity.NewSessionService(filepath.Join(dbDir, "sessions.jsonl"))
+	sessionService, err := identity.NewSessionService(filepath.Join(dbDir, "sessions.jsonl"), rootRepo.MarkDBDirty)
 	if err != nil {
 		t.Fatalf("NewSessionService: %v", err)
-	}
-
-	rootRepo, err := git.NewRootRepo(t.Context(), tempDir, "test", "test@test.com")
-	if err != nil {
-		t.Fatalf("NewRootRepo: %v", err)
 	}
 
 	svc := &handlers.Services{

@@ -402,11 +402,11 @@ func (b *interruptedBody) Read(p []byte) (int, error) {
 // hostedWorkspace initializes a hosted workspace whose quotas limit adjusts.
 func hostedWorkspace(t *testing.T, limit func(*storagev1.ResourceQuotas)) (*content.FileStoreService, *identity.WorkspaceService, ksid.ID) {
 	dir := t.TempDir()
-	orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"))
+	orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

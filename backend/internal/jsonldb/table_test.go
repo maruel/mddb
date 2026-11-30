@@ -134,7 +134,7 @@ func (r *blobTestRow) Validate() error {
 func setupTable(t *testing.T) (table *Table[*testRow], path string) {
 	path = filepath.Join(t.TempDir(), "test.jsonl")
 	var err error
-	table, err = NewTable[*testRow](path)
+	table, err = NewTable[*testRow](path, nil)
 	if err != nil {
 		t.Fatalf("NewTable failed: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestTable(t *testing.T) {
 			if table.Get(10) != nil || table.Get(5) == nil || table.Get(5).Name != "five" {
 				t.Errorf("cached rows: %v", table.rows)
 			}
-			reloaded, err := NewTable[*testRow](path)
+			reloaded, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -346,7 +346,7 @@ func TestTable(t *testing.T) {
 					t.Errorf("Get(%d) = %+v, want %q", id, got, want)
 				}
 			}
-			reloaded, err := NewTable[*testRow](path)
+			reloaded, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -360,7 +360,7 @@ func TestTable(t *testing.T) {
 				"invalid":    func(row *validatingRow) bool { row.FailValidate = true; return true },
 			} {
 				t.Run(name, func(t *testing.T) {
-					table, err := NewTable[*validatingRow](filepath.Join(t.TempDir(), "table.jsonl"))
+					table, err := NewTable[*validatingRow](filepath.Join(t.TempDir(), "table.jsonl"), nil)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -411,7 +411,7 @@ func TestTable(t *testing.T) {
 					t.Errorf("Get(%d) = %+v, want %q", id, got, want)
 				}
 			}
-			reloaded, err := NewTable[*testRow](path)
+			reloaded, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -467,7 +467,7 @@ func TestTable(t *testing.T) {
 
 			t.Run("persistence after delete", func(t *testing.T) {
 				// Reload table and verify persistence
-				table2, err := NewTable[*testRow](path)
+				table2, err := NewTable[*testRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable error: %v", err)
 				}
@@ -581,7 +581,7 @@ func TestTable(t *testing.T) {
 			if !bytes.Equal(got, before) {
 				t.Fatal("save changed the snapshot held by an open reader")
 			}
-			reloaded, err := NewTable[*testRow](path)
+			reloaded, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -629,7 +629,7 @@ func TestTable(t *testing.T) {
 			})
 
 			t.Run("persistence after update", func(t *testing.T) {
-				table2, err := NewTable[*testRow](path)
+				table2, err := NewTable[*testRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable error: %v", err)
 				}
@@ -642,7 +642,7 @@ func TestTable(t *testing.T) {
 
 		t.Run("errors", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*validatingRow](path)
+			table, err := NewTable[*validatingRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable failed: %v", err)
 			}
@@ -662,7 +662,7 @@ func TestTable(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Run("creates new table", func(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "new.jsonl")
-				table, err := NewTable[*testRow](path)
+				table, err := NewTable[*testRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable error: %v", err)
 				}
@@ -677,7 +677,7 @@ func TestTable(t *testing.T) {
 				_ = table.Append(&testRow{ID: 1, Name: "One"})
 				_ = table.Append(&testRow{ID: 2, Name: "Two"})
 
-				table2, err := NewTable[*testRow](path)
+				table2, err := NewTable[*testRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable error: %v", err)
 				}
@@ -693,7 +693,7 @@ func TestTable(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "not-a-file")
 				_ = os.Mkdir(path, 0o750)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for directory, got nil")
 				}
@@ -703,7 +703,7 @@ func TestTable(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "bad-schema.jsonl")
 				_ = os.WriteFile(path, []byte("not valid json\n"), 0o600)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for invalid schema, got nil")
 				}
@@ -716,7 +716,7 @@ func TestTable(t *testing.T) {
 not valid json
 `), 0o600)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for invalid row, got nil")
 				}
@@ -728,7 +728,7 @@ not valid json
 {"id":0,"name":"Zero"}
 `), 0o600)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for zero ID row, got nil")
 				}
@@ -741,7 +741,7 @@ not valid json
 {"id":1,"name":"Duplicate"}
 `), 0o600)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for duplicate ID, got nil")
 				}
@@ -752,7 +752,7 @@ not valid json
 				_ = os.WriteFile(path, []byte(`{"version":"","columns":[]}
 `), 0o600)
 
-				_, err := NewTable[*testRow](path)
+				_, err := NewTable[*testRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for empty version, got nil")
 				}
@@ -765,7 +765,7 @@ not valid json
 {"id":1,"name":"Test"}
 `), 0o600)
 
-				_, err := NewTable[*alwaysInvalidRow](path)
+				_, err := NewTable[*alwaysInvalidRow](path, nil)
 				if err == nil {
 					t.Error("NewTable() expected error for invalid row, got nil")
 				}
@@ -938,7 +938,7 @@ not valid json
 			if err := table.Append(row); err != nil {
 				t.Fatalf("retry failed: %v", err)
 			}
-			reloaded, err := NewTable[*testRow](path)
+			reloaded, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -976,7 +976,7 @@ not valid json
 			})
 
 			t.Run("persistence after append", func(t *testing.T) {
-				table2, err := NewTable[*testRow](path)
+				table2, err := NewTable[*testRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable error: %v", err)
 				}
@@ -1008,7 +1008,7 @@ not valid json
 
 			t.Run("validation error", func(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "test.jsonl")
-				table, err := NewTable[*validatingRow](path)
+				table, err := NewTable[*validatingRow](path, nil)
 				if err != nil {
 					t.Fatalf("NewTable failed: %v", err)
 				}
@@ -1039,7 +1039,7 @@ not valid json
 	t.Run("Blob", func(t *testing.T) {
 		t.Run("create and read", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -1087,7 +1087,7 @@ not valid json
 
 		t.Run("reload preserves blobs", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1109,7 +1109,7 @@ not valid json
 			}
 
 			// Reload table
-			table2, err := NewTable[*blobTestRow](path)
+			table2, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatalf("reload error: %v", err)
 			}
@@ -1138,7 +1138,7 @@ not valid json
 
 		t.Run("unset blob field", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1155,7 +1155,7 @@ not valid json
 
 		t.Run("delete row deletes blob", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1192,7 +1192,7 @@ not valid json
 
 		t.Run("shared blob not deleted when one row deleted", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1243,7 +1243,7 @@ not valid json
 
 		t.Run("update with same blob preserves blob", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1293,7 +1293,7 @@ not valid json
 
 		t.Run("GC removes orphaned blobs on reload", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1344,7 +1344,7 @@ not valid json
 			}
 
 			// Reload table - GC runs automatically
-			if _, err := NewTable[*blobTestRow](path); err != nil {
+			if _, err := NewTable[*blobTestRow](path, nil); err != nil {
 				t.Fatalf("reload error: %v", err)
 			}
 
@@ -1360,7 +1360,7 @@ not valid json
 
 		t.Run("lazy store creation", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*blobTestRow](path)
+			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1448,7 +1448,7 @@ not valid json
 
 		t.Run("validation error", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, _ := NewTable[*validatingRow](path)
+			table, _ := NewTable[*validatingRow](path, nil)
 			_ = table.Append(&validatingRow{ID: 1, Name: "valid"})
 
 			_, err := table.Modify(ksid.ID(1), func(row *validatingRow) error {
@@ -1642,7 +1642,7 @@ not valid json
 				t.Fatal(err)
 			}
 
-			table, err := NewTable[*testRow](path)
+			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -1684,7 +1684,7 @@ not valid json
 				t.Fatal(err)
 			}
 
-			table, err := NewTable[*testRow](path)
+			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -1705,7 +1705,7 @@ not valid json
 	t.Run("OnDiskFormat", func(t *testing.T) {
 		t.Run("map keys keep their order across rewrites", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*mapRow](path)
+			table, err := NewTable[*mapRow](path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1737,7 +1737,7 @@ not valid json
 		})
 		t.Run("schema header columns", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.jsonl")
-			table, err := NewTable[*testRow](path)
+			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -1873,7 +1873,7 @@ func checkFailedPublication(t *testing.T, mutate func(*Table[*testRow]) error) {
 	if err := mutate(table); err != nil {
 		t.Fatalf("retry failed: %v", err)
 	}
-	reloaded, err := NewTable[*testRow](path)
+	reloaded, err := NewTable[*testRow](path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1885,7 +1885,7 @@ func checkFailedPublication(t *testing.T, mutate func(*Table[*testRow]) error) {
 // checkBlobCleanupFailure checks committed state despite failed garbage collection.
 func checkBlobCleanupFailure(t *testing.T, operation string) {
 	path := filepath.Join(t.TempDir(), "table.jsonl")
-	table, err := NewTable[*blobTestRow](path)
+	table, err := NewTable[*blobTestRow](path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1948,7 +1948,7 @@ func checkBlobCleanupFailure(t *testing.T, operation string) {
 	if err := os.RemoveAll(table.blobStore.pathForRef(blob.Ref)); err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := NewTable[*blobTestRow](path)
+	reloaded, err := NewTable[*blobTestRow](path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

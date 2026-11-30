@@ -18,7 +18,7 @@ func TestEmailVerificationService(t *testing.T) {
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "email_verifications.jsonl")
 
-	service, err := NewEmailVerificationService(tablePath)
+	service, err := NewEmailVerificationService(tablePath, nil)
 	if err != nil {
 		t.Fatalf("NewEmailVerificationService failed: %v", err)
 	}

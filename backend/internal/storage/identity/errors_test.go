@@ -23,24 +23,24 @@ type identityTables struct {
 
 // openIdentityTables loads the counted tables in dir, as a server start does.
 func openIdentityTables(t *testing.T, dir string) *identityTables {
-	users, err := NewUserService(filepath.Join(dir, "users.jsonl"))
+	users, err := NewUserService(filepath.Join(dir, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	users.SetBcryptCostForTesting(bcrypt.MinCost)
-	orgs, err := NewOrganizationService(filepath.Join(dir, "organizations.jsonl"))
+	orgs, err := NewOrganizationService(filepath.Join(dir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaces, err := NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs)
+	workspaces, err := NewWorkspaceService(filepath.Join(dir, "workspaces.jsonl"), orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	orgMembers, err := NewOrganizationMembershipService(filepath.Join(dir, "org_memberships.jsonl"), users, orgs)
+	orgMembers, err := NewOrganizationMembershipService(filepath.Join(dir, "org_memberships.jsonl"), users, orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsMembers, err := NewWorkspaceMembershipService(filepath.Join(dir, "ws_memberships.jsonl"), workspaces, orgs)
+	wsMembers, err := NewWorkspaceMembershipService(filepath.Join(dir, "ws_memberships.jsonl"), workspaces, orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

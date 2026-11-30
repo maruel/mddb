@@ -27,12 +27,12 @@ func testServices(t *testing.T) (*Services, ksid.ID) {
 
 	gitMgr := git.NewManager(tmpDir, "test", "test@test.com")
 
-	orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatalf("failed to create OrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
+	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService, nil)
 	if err != nil {
 		t.Fatalf("failed to create WorkspaceService: %v", err)
 	}

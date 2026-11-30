@@ -37,8 +37,8 @@ type WorkspaceService struct {
 
 // NewWorkspaceService creates a new workspace service. orgs provides each
 // organization's workspace limit.
-func NewWorkspaceService(tablePath string, orgs *OrganizationService) (*WorkspaceService, error) {
-	table, err := jsonldb.NewTable[*identityv1.Workspace](tablePath)
+func NewWorkspaceService(tablePath string, orgs *OrganizationService, onPersist func()) (*WorkspaceService, error) {
+	table, err := jsonldb.NewTable[*identityv1.Workspace](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

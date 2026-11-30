@@ -15,7 +15,7 @@ func TestPushSubscriptionService(t *testing.T) {
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "push_subscriptions.jsonl")
 
-	svc, err := NewPushSubscriptionService(tablePath)
+	svc, err := NewPushSubscriptionService(tablePath, nil)
 	if err != nil {
 		t.Fatalf("NewPushSubscriptionService failed: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("ListByUser", func(t *testing.T) {
-		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"))
+		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewPushSubscriptionService failed: %v", err)
 		}
@@ -90,7 +90,7 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("DeleteByEndpoint", func(t *testing.T) {
-		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"))
+		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewPushSubscriptionService failed: %v", err)
 		}

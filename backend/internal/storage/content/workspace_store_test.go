@@ -94,12 +94,12 @@ func testFileStore(t testing.TB) (*FileStoreService, ksid.ID) {
 
 	gitMgr := git.NewManager(tmpDir, "test", "test@test.com")
 
-	orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatalf("failed to create OrganizationService: %v", err)
 	}
 
-	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
+	wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService, nil)
 	if err != nil {
 		t.Fatalf("failed to create WorkspaceService: %v", err)
 	}
@@ -157,7 +157,7 @@ func testFileStore(t testing.TB) (*FileStoreService, ksid.ID) {
 // standaloneStore opens a store outside FileStoreService, alone in an
 // organization whose pooled storage never rejects.
 func standaloneStore(ctx context.Context, tb testing.TB, dir string, repo git.Repository, quotas *storagev1.ResourceQuotas) *WorkspaceFileStore {
-	orgs, err := identity.NewOrganizationService(filepath.Join(tb.TempDir(), "organizations.jsonl"))
+	orgs, err := identity.NewOrganizationService(filepath.Join(tb.TempDir(), "organizations.jsonl"), nil)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -3519,7 +3519,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				t.Fatalf("table at the ceiling: %v", err)
 			}
 			stored := recordsFile()
-			table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(ws.wsDir, id.String(), "data.jsonl"))
+			table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(ws.wsDir, id.String(), "data.jsonl"), nil)
 			if err != nil || table.Len() != 3 || !bytes.Equal(table.Properties(), props) {
 				t.Fatalf("stored table: len=%d props=%s (%v)", table.Len(), table.Properties(), err)
 			}
@@ -4337,11 +4337,11 @@ func BenchmarkFileStoreService(b *testing.B) {
 		for _, n := range []int{100, 1000} {
 			b.Run(strconv.Itoa(n), func(b *testing.B) {
 				root := b.TempDir()
-				orgs, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"))
+				orgs, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"), nil)
 				if err != nil {
 					b.Fatal(err)
 				}
-				workspaces, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgs)
+				workspaces, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgs, nil)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -4492,7 +4492,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(node.ID, 0))
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(node.ID, 0), nil)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -4554,12 +4554,12 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 
 		gitMgr := git.NewManager(tmpDir, "test", "test@test.com")
 
-		orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+		orgService, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"), nil)
 		if err != nil {
 			b.Fatal(err)
 		}
 
-		wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService)
+		wsService, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgService, nil)
 		if err != nil {
 			b.Fatal(err)
 		}

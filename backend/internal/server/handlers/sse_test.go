@@ -246,28 +246,28 @@ type sseFixture struct {
 
 func newSSEFixture(t *testing.T) *sseFixture {
 	tables := t.TempDir()
-	users, err := identity.NewUserService(filepath.Join(tables, "users.jsonl"))
+	users, err := identity.NewUserService(filepath.Join(tables, "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	users.SetBcryptCostForTesting(bcrypt.MinCost)
-	orgs, err := identity.NewOrganizationService(filepath.Join(tables, "orgs.jsonl"))
+	orgs, err := identity.NewOrganizationService(filepath.Join(tables, "orgs.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaces, err := identity.NewWorkspaceService(filepath.Join(tables, "workspaces.jsonl"), orgs)
+	workspaces, err := identity.NewWorkspaceService(filepath.Join(tables, "workspaces.jsonl"), orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	orgMembers, err := identity.NewOrganizationMembershipService(filepath.Join(tables, "org_memberships.jsonl"), users, orgs)
+	orgMembers, err := identity.NewOrganizationMembershipService(filepath.Join(tables, "org_memberships.jsonl"), users, orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsMembers, err := identity.NewWorkspaceMembershipService(filepath.Join(tables, "ws_memberships.jsonl"), workspaces, orgs)
+	wsMembers, err := identity.NewWorkspaceMembershipService(filepath.Join(tables, "ws_memberships.jsonl"), workspaces, orgs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions, err := identity.NewSessionService(filepath.Join(tables, "sessions.jsonl"))
+	sessions, err := identity.NewSessionService(filepath.Join(tables, "sessions.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

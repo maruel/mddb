@@ -120,7 +120,7 @@ func TestUserStorage(t *testing.T) {
 }
 
 func TestUserService(t *testing.T) {
-	service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"))
+	service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestUserService(t *testing.T) {
 	})
 
 	t.Run("OAuth", func(t *testing.T) {
-		oauthService, oauthErr := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"))
+		oauthService, oauthErr := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 		if oauthErr != nil {
 			t.Fatal(oauthErr)
 		}
@@ -384,7 +384,7 @@ func TestUserService(t *testing.T) {
 		})
 
 		t.Run("MultipleIdentities", func(t *testing.T) {
-			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"))
+			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -426,7 +426,7 @@ func TestUserService(t *testing.T) {
 		})
 
 		t.Run("IdentityRemoval", func(t *testing.T) {
-			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"))
+			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -469,7 +469,7 @@ func TestUserService(t *testing.T) {
 	t.Run("Persistence", func(t *testing.T) {
 		tablePath := filepath.Join(t.TempDir(), "users.jsonl")
 
-		service1, svcErr := NewUserService(tablePath)
+		service1, svcErr := NewUserService(tablePath, nil)
 		if svcErr != nil {
 			t.Fatal(svcErr)
 		}
@@ -491,7 +491,7 @@ func TestUserService(t *testing.T) {
 		}
 
 		// Create new service instance (simulating restart)
-		service2, svcErr := NewUserService(tablePath)
+		service2, svcErr := NewUserService(tablePath, nil)
 		if svcErr != nil {
 			t.Fatal(svcErr)
 		}
@@ -516,7 +516,7 @@ func TestUserService(t *testing.T) {
 
 	t.Run("GlobalAdmin", func(t *testing.T) {
 		t.Run("FirstUserBecomesAdmin", func(t *testing.T) {
-			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"))
+			service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -552,7 +552,7 @@ func TestUserService(t *testing.T) {
 		t.Run("PersistsAfterReload", func(t *testing.T) {
 			userPath := filepath.Join(t.TempDir(), "users.jsonl")
 
-			service1, err := NewUserService(userPath)
+			service1, err := NewUserService(userPath, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -566,7 +566,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal("First user should be global admin")
 			}
 
-			service2, err := NewUserService(userPath)
+			service2, err := NewUserService(userPath, nil)
 			if err != nil {
 				t.Fatalf("Failed to reload service: %v", err)
 			}
@@ -605,7 +605,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewUserService(jsonlPath)
+			_, err = NewUserService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading invalid JSONL file")
 			}
@@ -623,7 +623,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewUserService(jsonlPath)
+			_, err = NewUserService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with invalid row (empty email)")
 			}
@@ -641,7 +641,7 @@ func TestUserService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewUserService(jsonlPath)
+			_, err = NewUserService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with zero ID")
 			}

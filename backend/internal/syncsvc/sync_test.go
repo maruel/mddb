@@ -25,7 +25,7 @@ import (
 // organization to create workspaces in.
 func newTestService(t *testing.T) (*Service, *identity.WorkspaceService, ksid.ID) {
 	tmpDir := t.TempDir()
-	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func newTestService(t *testing.T) (*Service, *identity.WorkspaceService, ksid.ID
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc)
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,11 @@ func TestService(t *testing.T) {
 		t.Run("quota rejection before the pull starts", func(t *testing.T) {
 			ctx := t.Context()
 			root := t.TempDir()
-			orgSvc, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"))
+			orgSvc, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			wsSvc, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgSvc)
+			wsSvc, err := identity.NewWorkspaceService(filepath.Join(root, "workspaces.jsonl"), orgSvc, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

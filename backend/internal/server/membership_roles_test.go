@@ -220,7 +220,7 @@ func TestMembershipRoles(t *testing.T) {
 	t.Run("organization administrators learn that a guest joined a workspace", func(t *testing.T) {
 		t.Parallel()
 		g := newGuestFixture(t)
-		notifications, err := identity.NewNotificationService(filepath.Join(t.TempDir(), "notifications.jsonl"))
+		notifications, err := identity.NewNotificationService(filepath.Join(t.TempDir(), "notifications.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

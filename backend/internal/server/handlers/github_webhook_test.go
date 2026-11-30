@@ -199,7 +199,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 // setupWebhookHandler creates a GitHubWebhookHandler with a real
 // WorkspaceService for testing, and an organization for its workspaces.
 func setupWebhookHandler(t *testing.T, tmpDir, secret string) (*GitHubWebhookHandler, ksid.ID) {
-	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"))
+	orgSvc, err := identity.NewOrganizationService(filepath.Join(tmpDir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func setupWebhookHandler(t *testing.T, tmpDir, secret string) (*GitHubWebhookHan
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc)
+	wsSvc, err := identity.NewWorkspaceService(filepath.Join(tmpDir, "workspaces.jsonl"), orgSvc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

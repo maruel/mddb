@@ -30,7 +30,7 @@ import (
 func TestRunNotificationCleanup(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "notifications.jsonl")
-	table, err := jsonldb.NewTable[*identityv1.Notification](path)
+	table, err := jsonldb.NewTable[*identityv1.Notification](path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestRunNotificationCleanup(t *testing.T) {
 	if err := table.Append(&identityv1.Notification{ID: ksid.NewID(), UserID: user, Type: identityv1.NotifOrgInvite, Title: "Retained", Created: storagev1.ToTime(time.Now().AddDate(-1, 0, 0))}); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := identity.NewNotificationService(path)
+	svc, err := identity.NewNotificationService(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 	// ksid needs real time: the synctest epoch precedes it.
 	user, early, late, current := ksid.NewID(), ksid.NewID(), ksid.NewID(), ksid.NewID()
 	synctest.Test(t, func(t *testing.T) {
-		s, err := identity.NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+		s, err := identity.NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

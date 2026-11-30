@@ -23,7 +23,7 @@ import (
 
 func TestSessionService(t *testing.T) {
 	t.Run("Context/revocation precedes persistence completion", func(t *testing.T) {
-		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +53,7 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("Context/concurrent revocation", func(t *testing.T) {
-		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestSessionService(t *testing.T) {
 			t.Run(action, func(t *testing.T) {
 				user, id := ksid.NewID(), ksid.NewID()
 				synctest.Test(t, func(t *testing.T) {
-					s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+					s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -163,7 +163,7 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("CreateWithID/duplicate does not return another session", func(t *testing.T) {
-		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestSessionService(t *testing.T) {
 			t.Skip("requires Linux descriptor inspection")
 		}
 		path := filepath.Join(t.TempDir(), "sessions.jsonl")
-		s, err := NewSessionService(path)
+		s, err := NewSessionService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +197,7 @@ func TestSessionService(t *testing.T) {
 		if err := s.Revoke(created.ID); err != nil {
 			t.Fatal(err)
 		}
-		restarted, err := NewSessionService(path)
+		restarted, err := NewSessionService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,7 +210,7 @@ func TestSessionService(t *testing.T) {
 		user, id := ksid.NewID(), ksid.NewID()
 		synctest.Test(t, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "sessions.jsonl")
-			s, err := NewSessionService(path)
+			s, err := NewSessionService(path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -243,7 +243,7 @@ func TestSessionService(t *testing.T) {
 			if err := s.FlushUses(); err != nil {
 				t.Fatal(err)
 			}
-			reloaded, err := NewSessionService(path)
+			reloaded, err := NewSessionService(path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -253,7 +253,7 @@ func TestSessionService(t *testing.T) {
 		})
 	})
 	t.Run("Create/concurrent at quota", func(t *testing.T) {
-		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +276,7 @@ func TestSessionService(t *testing.T) {
 	})
 	t.Run("Create/restart recounts active sessions", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "sessions.jsonl")
-		s, err := NewSessionService(path)
+		s, err := NewSessionService(path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,7 +287,7 @@ func TestSessionService(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if s, err = NewSessionService(path); err != nil {
+		if s, err = NewSessionService(path, nil); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Create(userID, "hash", "Browser", "", "", expires, 2); err != nil {
@@ -305,7 +305,7 @@ func TestSessionService(t *testing.T) {
 			ids <- ksid.NewID()
 		}
 		synctest.Test(t, func(t *testing.T) {
-			s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+			s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -398,7 +398,7 @@ func (o *closeAppendFile) OnDelete(_ *identityv1.Session)    {}
 // BenchmarkSessionContext measures the one-time binding cost for long-lived streams.
 // Ordinary MCP reads do not create this binding or its deadline/cleanup callback.
 func BenchmarkSessionContext(b *testing.B) {
-	s, err := NewSessionService(filepath.Join(b.TempDir(), "sessions.jsonl"))
+	s, err := NewSessionService(filepath.Join(b.TempDir(), "sessions.jsonl"), nil)
 	if err != nil {
 		b.Fatal(err)
 	}

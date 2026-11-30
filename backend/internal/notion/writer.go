@@ -118,7 +118,7 @@ func (w *Writer) writeStandalone(unit *content.ImportedNode) error {
 		return fmt.Errorf("failed to create node directory: %w", err)
 	}
 	if unit.Table != nil {
-		table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(nodeDir, "data.jsonl"))
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(nodeDir, "data.jsonl"), nil)
 		if err != nil {
 			return fmt.Errorf("failed to create table: %w", err)
 		}

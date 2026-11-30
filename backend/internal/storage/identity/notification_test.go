@@ -17,7 +17,7 @@ func TestNotificationService(t *testing.T) {
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "notifications.jsonl")
 
-	svc, err := NewNotificationService(tablePath)
+	svc, err := NewNotificationService(tablePath, nil)
 	if err != nil {
 		t.Fatalf("NewNotificationService failed: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUser", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -95,7 +95,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUserWithLimitOffset", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -114,7 +114,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUserUnreadOnly", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -137,7 +137,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("CountByUser", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -155,7 +155,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("CountUnread", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -204,7 +204,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("MarkAllRead", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -247,7 +247,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteOlderThan", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}
@@ -271,7 +271,7 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteExcessPerUser", func(t *testing.T) {
-		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"))
+		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
 		}

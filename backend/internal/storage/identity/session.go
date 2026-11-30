@@ -35,8 +35,8 @@ type SessionService struct {
 }
 
 // NewSessionService creates a new session service.
-func NewSessionService(tablePath string) (*SessionService, error) {
-	table, err := jsonldb.NewTable[*identityv1.Session](tablePath)
+func NewSessionService(tablePath string, onPersist func()) (*SessionService, error) {
+	table, err := jsonldb.NewTable[*identityv1.Session](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

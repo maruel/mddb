@@ -40,8 +40,8 @@ type OrganizationService struct {
 }
 
 // NewOrganizationService creates a new organization service.
-func NewOrganizationService(tablePath string) (*OrganizationService, error) {
-	table, err := jsonldb.NewTable[*identityv1.Organization](tablePath)
+func NewOrganizationService(tablePath string, onPersist func()) (*OrganizationService, error) {
+	table, err := jsonldb.NewTable[*identityv1.Organization](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

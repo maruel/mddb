@@ -61,8 +61,8 @@ type UserService struct {
 }
 
 // NewUserService creates a new user service.
-func NewUserService(tablePath string) (*UserService, error) {
-	table, err := jsonldb.NewTable[*identityv1.StoredUser](tablePath)
+func NewUserService(tablePath string, onPersist func()) (*UserService, error) {
+	table, err := jsonldb.NewTable[*identityv1.StoredUser](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

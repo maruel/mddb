@@ -25,8 +25,8 @@ type OrganizationMembershipService struct {
 }
 
 // NewOrganizationMembershipService creates a new organization membership service.
-func NewOrganizationMembershipService(tablePath string, userService *UserService, orgService *OrganizationService) (*OrganizationMembershipService, error) {
-	table, err := jsonldb.NewTable[*identityv1.OrganizationMembership](tablePath)
+func NewOrganizationMembershipService(tablePath string, userService *UserService, orgService *OrganizationService, onPersist func()) (*OrganizationMembershipService, error) {
+	table, err := jsonldb.NewTable[*identityv1.OrganizationMembership](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}

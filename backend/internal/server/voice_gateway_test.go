@@ -108,7 +108,7 @@ func admitVoice(g *voiceGateway, id ksid.ID) bool {
 }
 
 func newTestVoiceGateway(t *testing.T, bridge voicegateway.MediaBridge) *voiceGateway {
-	logins, err := identity.NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+	logins, err := identity.NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

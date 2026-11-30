@@ -508,6 +508,53 @@ func TestRootRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("CommitDBChangesIfDirty", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		ctx := t.Context()
+		dbDir := filepath.Join(dir, "db")
+		if err := os.MkdirAll(dbDir, 0o755); err != nil { //nolint:gosec // G301: test data
+			t.Fatal(err)
+		}
+		rr, err := NewRootRepo(ctx, dir, "Test", "test@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Unmarked write: CommitDBChangesIfDirty skips git completely (even with index.lock present).
+		lock := filepath.Join(dir, ".git", "index.lock")
+		if err := os.WriteFile(lock, []byte("lock"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := rr.CommitDBChangesIfDirty(ctx, Author{}, "skipped"); err != nil {
+			t.Fatalf("expected clean fast-path to skip git, got: %v", err)
+		}
+		// Marked write hits the lock and records pending; removing lock lets the next call commit.
+		if err := os.WriteFile(filepath.Join(dbDir, "users.jsonl"), []byte("{\"id\":1}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rr.MarkDBDirty()
+		if err := rr.CommitDBChangesIfDirty(ctx, Author{}, "blocked"); err == nil {
+			t.Fatal("expected dirty commit to fail while index.lock is held")
+		}
+		if err := os.Remove(lock); err != nil {
+			t.Fatal(err)
+		}
+		if err := rr.CommitDBChangesIfDirty(ctx, Author{}, "committed"); err != nil {
+			t.Fatalf("CommitDBChangesIfDirty retry failed: %v", err)
+		}
+		out, err := gitOutput(dir, "log", "-1", "--format=%s")
+		if err != nil || strings.TrimSpace(string(out)) != "committed" {
+			t.Fatalf("got commit %q (%v), want committed", out, err)
+		}
+		// After commit, fast-path is clean again even if index.lock returns.
+		if err := os.WriteFile(lock, []byte("lock"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := rr.CommitDBChangesIfDirty(ctx, Author{}, "clean again"); err != nil {
+			t.Fatalf("expected post-commit fast-path to skip git, got: %v", err)
+		}
+	})
+
 	t.Run("AddAndRemoveSubmodule", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()

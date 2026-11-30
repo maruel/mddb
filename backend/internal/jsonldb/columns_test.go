@@ -134,7 +134,7 @@ func TestSchemaFromType(t *testing.T) {
 		// Test that NewTable successfully creates schema for testRow type
 		t.Run("creates schema through table with pointer type", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "schema.jsonl")
-			table, err := NewTable[*testRow](path)
+			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -151,7 +151,7 @@ func TestSchemaFromType(t *testing.T) {
 			}
 
 			// Reload and verify schema was persisted
-			table2, err := NewTable[*testRow](path)
+			table2, err := NewTable[*testRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable reload error: %v", err)
 			}
@@ -163,7 +163,7 @@ func TestSchemaFromType(t *testing.T) {
 		// Test with value type (non-pointer struct)
 		t.Run("creates schema for value type", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "value.jsonl")
-			table, err := NewTable[schemaTestStruct](path)
+			table, err := NewTable[schemaTestStruct](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}
@@ -176,7 +176,7 @@ func TestSchemaFromType(t *testing.T) {
 		// Test with validatingRow type
 		t.Run("creates schema for validating row type", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "validating.jsonl")
-			table, err := NewTable[*validatingRow](path)
+			table, err := NewTable[*validatingRow](path, nil)
 			if err != nil {
 				t.Fatalf("NewTable error: %v", err)
 			}

@@ -162,7 +162,7 @@ func (ws *WorkspaceFileStore) ImportNode(ctx context.Context, n *ImportedNode) e
 		}
 		var table *jsonldb.Table[*contentv1.DataRecord]
 		if n.Table != nil {
-			if table, err = jsonldb.NewTable[*contentv1.DataRecord](recordsPath); err != nil {
+			if table, err = jsonldb.NewTable[*contentv1.DataRecord](recordsPath, nil); err != nil {
 				return fmt.Errorf("open records: %w", err)
 			}
 			before, err := countColumns(table.Properties())
@@ -1221,7 +1221,7 @@ func (ws *WorkspaceFileStore) appendRecord(tableID, tableParentID ksid.ID, recor
 		return err
 	}
 
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](recordsFile)
+	table, err := jsonldb.NewTable[*contentv1.DataRecord](recordsFile, nil)
 	if err != nil {
 		return fmt.Errorf("failed to open table: %w", err)
 	}
@@ -1251,7 +1251,7 @@ func (ws *WorkspaceFileStore) IterRecords(id ksid.ID) (iter.Seq[*contentv1.DataR
 		return func(yield func(*contentv1.DataRecord) bool) {}, nil
 	}
 
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath)
+	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read records: %w", err)
 	}
@@ -1268,7 +1268,7 @@ func (ws *WorkspaceFileStore) CountRecords(id ksid.ID) (int, error) {
 		return 0, nil
 	}
 
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath)
+	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath, nil)
 	if err != nil {
 		return 0, fmt.Errorf("failed to read records: %w", err)
 	}
@@ -1285,7 +1285,7 @@ func (ws *WorkspaceFileStore) ReadRecordsPage(id ksid.ID, offset, limit int) ([]
 		return []*contentv1.DataRecord{}, nil
 	}
 
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath)
+	table, err := jsonldb.NewTable[*contentv1.DataRecord](filePath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read records: %w", err)
 	}
@@ -1322,7 +1322,7 @@ func (ws *WorkspaceFileStore) ReplaceRecord(ctx context.Context, tableID, record
 			return "", nil, &SchemaRevisionConflictError{CurrentRevision: node.SchemaRevision}
 		}
 		parentID := node.ParentID
-		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(tableID, parentID))
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(tableID, parentID), nil)
 		if err != nil {
 			return "", nil, fmt.Errorf("open records: %w", err)
 		}
@@ -1379,7 +1379,7 @@ func (ws *WorkspaceFileStore) DeleteRecord(ctx context.Context, tableID, recordI
 		if err != nil {
 			return "", nil, err
 		}
-		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(tableID, node.ParentID))
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](ws.tableRecordsFile(tableID, node.ParentID), nil)
 		if err != nil {
 			return "", nil, fmt.Errorf("open records: %w", err)
 		}

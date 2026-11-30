@@ -123,7 +123,7 @@ func TestGitRemote(t *testing.T) {
 func TestOrganizationService(t *testing.T) {
 	tempDir := t.TempDir()
 
-	service, err := NewOrganizationService(filepath.Join(tempDir, "organizations.jsonl"))
+	service, err := NewOrganizationService(filepath.Join(tempDir, "organizations.jsonl"), nil)
 	if err != nil {
 		t.Fatalf("NewOrganizationService failed: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestOrganizationService(t *testing.T) {
 		persistDir := t.TempDir()
 		tablePath := filepath.Join(persistDir, "organizations.jsonl")
 
-		svc1, svcErr := NewOrganizationService(tablePath)
+		svc1, svcErr := NewOrganizationService(tablePath, nil)
 		if svcErr != nil {
 			t.Fatal(svcErr)
 		}
@@ -228,7 +228,7 @@ func TestOrganizationService(t *testing.T) {
 		orgID := persistOrg.ID
 
 		// Create new service instance (simulating restart)
-		svc2, svc2Err := NewOrganizationService(tablePath)
+		svc2, svc2Err := NewOrganizationService(tablePath, nil)
 		if svc2Err != nil {
 			t.Fatal(svc2Err)
 		}
@@ -256,7 +256,7 @@ func TestOrganizationService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewOrganizationService(jsonlPath)
+			_, err = NewOrganizationService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading invalid JSONL file")
 			}
@@ -274,7 +274,7 @@ func TestOrganizationService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewOrganizationService(jsonlPath)
+			_, err = NewOrganizationService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with invalid row (empty name)")
 			}
@@ -292,7 +292,7 @@ func TestOrganizationService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = NewOrganizationService(jsonlPath)
+			_, err = NewOrganizationService(jsonlPath, nil)
 			if err == nil {
 				t.Error("Expected error when loading JSONL with zero ID")
 			}

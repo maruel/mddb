@@ -62,8 +62,8 @@ type NotificationService struct {
 }
 
 // NewNotificationService creates a new notification service.
-func NewNotificationService(tablePath string) (*NotificationService, error) {
-	table, err := jsonldb.NewTable[*identityv1.Notification](tablePath)
+func NewNotificationService(tablePath string, onPersist func()) (*NotificationService, error) {
+	table, err := jsonldb.NewTable[*identityv1.Notification](tablePath, onPersist)
 	if err != nil {
 		return nil, err
 	}
