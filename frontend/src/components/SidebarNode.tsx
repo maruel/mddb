@@ -23,6 +23,7 @@ interface SidebarNodeProps {
   movingNodeId: string | null;
   onSelect: (node: NodeResponse) => void;
   onFocusNode: (nodeId: string) => void;
+  onTreeItemRemoved: (nodeId: string) => void;
   onStartMove: (nodeId: string) => void;
   onCreateChildPage: (parentId: string) => void;
   onCreateChildTable: (parentId: string) => void;
@@ -105,6 +106,7 @@ export default function SidebarNode(props: SidebarNodeProps) {
   const [isDropTarget, setIsDropTarget] = createSignal(false);
   let expandTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(expandTimer));
+  onCleanup(() => props.onTreeItemRemoved(props.node.id));
 
   const handleDragStart = (e: DragEvent) => {
     if (!e.dataTransfer) return;
@@ -511,6 +513,7 @@ export default function SidebarNode(props: SidebarNodeProps) {
                 movingNodeId={props.movingNodeId}
                 onSelect={props.onSelect}
                 onFocusNode={props.onFocusNode}
+                onTreeItemRemoved={props.onTreeItemRemoved}
                 onStartMove={props.onStartMove}
                 onCreateChildPage={props.onCreateChildPage}
                 onCreateChildTable={props.onCreateChildTable}

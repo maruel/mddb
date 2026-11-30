@@ -49,6 +49,7 @@ function TreeHarness(props: TreeHarnessProps): JSX.Element {
           movingNodeId={movingNodeId()}
           onSelect={props.onSelect ?? vi.fn()}
           onFocusNode={setFocusedNodeId}
+          onTreeItemRemoved={vi.fn()}
           onStartMove={setMovingNodeId}
           onCreateChildPage={vi.fn()}
           onCreateChildTable={vi.fn()}

@@ -55,12 +55,25 @@ export default function Sidebar(props: SidebarProps) {
   const [focusedNodeId, setFocusedNodeId] = createSignal<string | null>(null);
   const [movingNodeId, setMovingNodeId] = createSignal<string | null>(null);
 
-  // TODO: the fallback runs only when focusedNodeId is null. WorkspaceLayout
-  // renders Sidebar without a keyed boundary, so a stale ID from the previous
-  // workspace's tree can survive a switch without a selected node; SidebarNode
-  // then gives tabIndex 0 to no item, and Tab cannot reach the tree. Inferred
-  // from the code, not reproduced. Fall back to props.nodes[0] when
-  // focusedNodeId names no current tree item.
+  let treeRef!: HTMLUListElement;
+  const isRendered = (nodeId: string) =>
+    Array.from(treeRef.querySelectorAll<HTMLButtonElement>('[role="treeitem"]')).some(
+      (item) => item.dataset.nodeId === nodeId,
+    );
+
+  // focusedNodeId is the tree's one Tab stop and must name a rendered item. An
+  // item that unmounts while holding it, such as a page another client deleted,
+  // hands it to the selected item, else to the first item. The check waits a
+  // microtask so an item that re-renders under the same ID keeps it.
+  const releaseTabStop = (nodeId: string) => {
+    // eslint-disable-next-line solid/reactivity -- reads the current values once per unmount; nothing to track.
+    queueMicrotask(() => {
+      if (focusedNodeId() !== nodeId || isRendered(nodeId)) return;
+      const selectedId = props.selectedNodeId;
+      setFocusedNodeId(selectedId && isRendered(selectedId) ? selectedId : null);
+    });
+  };
+
   createEffect(() => {
     const selectedId = props.selectedNodeId;
     if (selectedId) {
@@ -275,6 +288,7 @@ export default function Sidebar(props: SidebarProps) {
 
       {/* Current workspace pages */}
       <ul
+        ref={treeRef}
         role="tree"
         aria-label={t("app.workspaceTree")}
         aria-busy={props.loading}
@@ -295,6 +309,7 @@ export default function Sidebar(props: SidebarProps) {
               movingNodeId={movingNodeId()}
               onSelect={props.onSelectNode}
               onFocusNode={setFocusedNodeId}
+              onTreeItemRemoved={releaseTabStop}
               onStartMove={setMovingNodeId}
               onCreateChildPage={props.onCreateChildPage}
               onCreateChildTable={props.onCreateChildTable}

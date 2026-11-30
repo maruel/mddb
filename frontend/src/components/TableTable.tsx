@@ -69,49 +69,46 @@ const COLUMN_TYPE_ICONS: Record<string, SolidSVG> = {
   phone: AlternateEmailIcon,
 };
 
+interface RowMenu {
+  kind: "row-menu";
+  recordId: string;
+  x: number;
+  y: number;
+}
+
+interface ColumnMenu {
+  kind: "column-menu";
+  colIndex: number;
+  x: number;
+  y: number;
+}
+
+// The table's popups; inline edits and pointer gestures are not popups.
+type Overlay =
+  | RowMenu
+  | ColumnMenu
+  | { kind: "filter"; colIndex: number; column: Property; x: number; y: number }
+  | { kind: "options"; column: Property; x: number; y: number }
+  | { kind: "hidden-columns" };
+
 export default function TableTable(props: TableTableProps) {
   const { t } = useI18n();
   const { setSorts, setFilters, updateView, activeViewId, activeSorts, activeFilters, views } = useRecords();
 
-  // TODO: editingCell, menuState, columnMenu, filterPanel, optionsEditor,
-  // renamingColumn, resizing, the column drag pair and hiddenDropdownOpen are
-  // independent signals, and opening one does not close the others. Whether
-  // the UI reaches a conflicting pair, such as a row context menu over an open
-  // filter panel, is a hypothesis. Reproduce one in a test first, then model
-  // the exclusive overlays as one discriminated union.
   const [editingCell, setEditingCell] = createSignal<{
     recordId: string;
     columnId: string;
   } | null>(null);
 
-  // Row context menu state
-  const [menuState, setMenuState] = createSignal<{
-    recordId: string;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  // Column header menu state
-  const [columnMenu, setColumnMenu] = createSignal<{
-    colIndex: number;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  // Filter panel state
-  const [filterPanel, setFilterPanel] = createSignal<{
-    colIndex: number;
-    column: Property;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  // Select options editor state
-  const [optionsEditor, setOptionsEditor] = createSignal<{
-    column: Property;
-    x: number;
-    y: number;
-  } | null>(null);
+  // At most one popup is open: opening one replaces the other. A popup's close
+  // applies only while it is still the open one, because ContextMenu reports
+  // onClose after the onAction that may open the next popup.
+  const [overlay, setOverlay] = createSignal<Overlay | null>(null);
+  const overlayOf = <K extends Overlay["kind"]>(kind: K): Extract<Overlay, { kind: K }> | null => {
+    const open = overlay();
+    return open?.kind === kind ? (open as Extract<Overlay, { kind: K }>) : null;
+  };
+  const closeOverlay = (closing: Overlay) => setOverlay((open) => (open === closing ? null : open));
 
   // Inline column rename state
   const [renamingColumn, setRenamingColumn] = createSignal<number | null>(null);
@@ -173,12 +170,19 @@ export default function TableTable(props: TableTableProps) {
   };
 
   // Column visibility
-  const [hiddenDropdownOpen, setHiddenDropdownOpen] = createSignal(false);
   let hiddenDropdownRef: HTMLDivElement | undefined;
   useClickOutside(
     () => hiddenDropdownRef,
-    () => setHiddenDropdownOpen(false),
+    () => {
+      const open = overlayOf("hidden-columns");
+      if (open) closeOverlay(open);
+    },
   );
+  const toggleHiddenDropdown = () => {
+    const open = overlayOf("hidden-columns");
+    if (open) closeOverlay(open);
+    else setOverlay({ kind: "hidden-columns" });
+  };
 
   const isColumnVisible = (colName: string): boolean => {
     const vid = activeViewId();
@@ -273,7 +277,7 @@ export default function TableTable(props: TableTableProps) {
   };
 
   const handleRowContextMenu = (e: MouseEvent, recordId: string) => {
-    setMenuState({ recordId, x: e.clientX, y: e.clientY });
+    setOverlay({ kind: "row-menu", recordId, x: e.clientX, y: e.clientY });
   };
 
   const getRowActions = (): ContextMenuAction[] => {
@@ -307,10 +311,8 @@ export default function TableTable(props: TableTableProps) {
     return actions;
   };
 
-  const handleRowAction = (actionId: string) => {
-    const state = menuState();
-    if (!state) return;
-
+  const handleRowAction = (state: RowMenu, actionId: string) => {
+    closeOverlay(state);
     switch (actionId) {
       case "open":
         props.onOpenRecord?.(state.recordId);
@@ -322,7 +324,6 @@ export default function TableTable(props: TableTableProps) {
         props.onDeleteRecord?.(state.recordId);
         break;
     }
-    setMenuState(null);
   };
 
   // Left-click on column header → cycle sort (none → asc → desc → none)
@@ -345,7 +346,7 @@ export default function TableTable(props: TableTableProps) {
     if ((e.target as HTMLElement).tagName === "INPUT") return;
     e.preventDefault();
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setColumnMenu({ colIndex, x: rect.left, y: rect.bottom + 4 });
+    setOverlay({ kind: "column-menu", colIndex, x: rect.left, y: rect.bottom + 4 });
   };
 
   const getColumnActions = (colIndex: number): ContextMenuAction[] => {
@@ -469,11 +470,9 @@ export default function TableTable(props: TableTableProps) {
     }
   };
 
-  const handleColumnAction = (actionId: string) => {
-    const state = columnMenu();
-    if (!state) return;
+  const handleColumnAction = (state: ColumnMenu, actionId: string) => {
+    closeOverlay(state);
     const column = props.columns[state.colIndex];
-    setColumnMenu(null);
     if (!column) return;
 
     switch (actionId) {
@@ -482,7 +481,7 @@ export default function TableTable(props: TableTableProps) {
         setRenamingColumn(state.colIndex);
         break;
       case "edit-options":
-        setOptionsEditor({ column, x: state.x, y: state.y });
+        setOverlay({ kind: "options", column, x: state.x, y: state.y });
         break;
       case "sort-asc":
         applySort(state.colIndex, SortAsc);
@@ -494,7 +493,7 @@ export default function TableTable(props: TableTableProps) {
         removeSort(state.colIndex);
         break;
       case "filter-by":
-        setFilterPanel({ colIndex: state.colIndex, column, x: state.x, y: state.y });
+        setOverlay({ kind: "filter", colIndex: state.colIndex, column, x: state.x, y: state.y });
         break;
       case "hide-column":
         hideColumn(column.name);
@@ -740,11 +739,11 @@ export default function TableTable(props: TableTableProps) {
                     <button
                       class={styles.hiddenColumnsBtn}
                       data-testid="hidden-columns-btn"
-                      onClick={() => setHiddenDropdownOpen(!hiddenDropdownOpen())}
+                      onClick={toggleHiddenDropdown}
                     >
                       {hiddenColumns().length} {t("table.hiddenColumns") || "hidden"}
                     </button>
-                    <Show when={hiddenDropdownOpen()}>
+                    <Show when={overlayOf("hidden-columns")}>
                       <div class={styles.hiddenColumnsDropdown} data-testid="hidden-columns-dropdown">
                         <For each={hiddenColumns()}>
                           {(col) => (
@@ -875,53 +874,53 @@ export default function TableTable(props: TableTableProps) {
       </div>
 
       {/* Row context menu */}
-      <Show when={menuState()}>
+      <Show when={overlayOf("row-menu")} keyed>
         {(state) => (
           <ContextMenu
-            position={{ x: state().x, y: state().y }}
+            position={{ x: state.x, y: state.y }}
             actions={getRowActions()}
-            onAction={handleRowAction}
-            onClose={() => setMenuState(null)}
+            onAction={(actionId) => handleRowAction(state, actionId)}
+            onClose={() => closeOverlay(state)}
           />
         )}
       </Show>
 
       {/* Column header menu */}
-      <Show when={columnMenu()}>
+      <Show when={overlayOf("column-menu")} keyed>
         {(state) => (
           <ContextMenu
-            position={{ x: state().x, y: state().y }}
-            actions={getColumnActions(state().colIndex)}
-            onAction={handleColumnAction}
-            onClose={() => setColumnMenu(null)}
+            position={{ x: state.x, y: state.y }}
+            actions={getColumnActions(state.colIndex)}
+            onAction={(actionId) => handleColumnAction(state, actionId)}
+            onClose={() => closeOverlay(state)}
           />
         )}
       </Show>
 
       {/* Filter panel */}
-      <Show when={filterPanel()}>
+      <Show when={overlayOf("filter")} keyed>
         {(state) => (
           <FilterPanel
-            column={state().column}
-            position={{ x: state().x, y: state().y }}
-            currentFilter={activeFilters().find((f) => f.property === state().column.name)}
-            onApply={(f) => applyFilter(state().colIndex, f)}
-            onRemove={() => removeFilter(state().colIndex)}
-            onClose={() => setFilterPanel(null)}
+            column={state.column}
+            position={{ x: state.x, y: state.y }}
+            currentFilter={activeFilters().find((f) => f.property === state.column.name)}
+            onApply={(f) => applyFilter(state.colIndex, f)}
+            onRemove={() => removeFilter(state.colIndex)}
+            onClose={() => closeOverlay(state)}
           />
         )}
       </Show>
 
       {/* Select options editor */}
-      <Show when={optionsEditor()}>
+      <Show when={overlayOf("options")} keyed>
         {(state) => (
           <SelectOptionsEditor
-            column={state().column}
+            column={state.column}
             allColumns={props.columns}
             records={props.records}
-            position={{ x: state().x, y: state().y }}
+            position={{ x: state.x, y: state.y }}
             onUpdateColumns={(cols) => props.onUpdateColumns?.(cols) ?? Promise.resolve()}
-            onClose={() => setOptionsEditor(null)}
+            onClose={() => closeOverlay(state)}
           />
         )}
       </Show>

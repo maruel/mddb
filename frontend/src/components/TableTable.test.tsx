@@ -443,4 +443,25 @@ describe("TableTable", () => {
       expect(mockUpdateRecord).not.toHaveBeenCalled();
     });
   });
+
+  it("closes the filter panel when a row menu opens", async () => {
+    // A right-click fires no click, so the filter panel's own outside-click
+    // handler never closed it under a row menu.
+    renderWithI18n(() => (
+      <TableTable tableId="db-1" columns={mockColumns} records={mockRecords} onOpenRecord={vi.fn()} />
+    ));
+    const header = (await screen.findByText("Name")).closest("th");
+    if (!header) throw new Error("Name header not rendered");
+
+    fireEvent.contextMenu(header);
+    fireEvent.click(await screen.findByTestId("context-menu-filter-by"));
+    await screen.findByTestId("filter-panel");
+
+    const bobHandle = screen.getAllByTestId("row-handle")[1];
+    if (!bobHandle) throw new Error("row handle not rendered");
+    fireEvent.contextMenu(bobHandle);
+
+    await screen.findByTestId("context-menu-open");
+    expect(screen.queryByTestId("filter-panel")).toBeNull();
+  });
 });
