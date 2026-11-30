@@ -21,6 +21,7 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
 	"github.com/gomodedev/gomode/autoupdate"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -35,7 +36,7 @@ func TestRunNotificationCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	user := ksid.NewID()
-	if err := table.Append(&identityv1.Notification{ID: ksid.NewID(), UserID: user, Type: identityv1.NotifOrgInvite, Title: "Retained", Created: storagev1.ToTime(time.Now().AddDate(-1, 0, 0))}); err != nil {
+	if err := table.Append(&identityv1.Notification{ID: ksid.NewID(), UserID: user, Type: identityv1.NotifOrgInvite, Title: "Retained", Created: apitime.FromTime(time.Now().AddDate(-1, 0, 0))}); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := identity.NewNotificationService(path, nil)
@@ -167,7 +168,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 			t.Fatal(err)
 		}
 		create := func(id ksid.ID, expires time.Duration) {
-			if _, err := s.CreateWithID(id, user, "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(expires)), 0); err != nil {
+			if _, err := s.CreateWithID(id, user, "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(expires)), 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -181,7 +182,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 			_, err := s.Get(id)
 			return err == nil
 		}
-		lastUsed := func() storagev1.Time {
+		lastUsed := func() apitime.Time {
 			got, err := s.Get(current)
 			if err != nil {
 				t.Fatal(err)
@@ -199,7 +200,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 		time.Sleep(sessionUseFlushPeriod)
 		synctest.Wait()
 		flushed := lastUsed()
-		if !flushed.After(before) {
+		if flushed.UnixMilli() <= before.UnixMilli() {
 			t.Fatal("periodic flush did not store the use")
 		}
 
@@ -212,7 +213,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 		s.RecordUse(current)
 		cancel()
 		wg.Wait()
-		if !lastUsed().After(flushed) {
+		if lastUsed().UnixMilli() <= flushed.UnixMilli() {
 			t.Fatal("shutdown did not store the last use")
 		}
 	})

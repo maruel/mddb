@@ -3,18 +3,18 @@
 package v1
 
 import (
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // PushSubscription stores a Web Push subscription for a user.
 type PushSubscription struct {
-	ID       ksid.ID        `json:"id"`
-	UserID   ksid.ID        `json:"user_id"`
-	Endpoint string         `json:"endpoint"`
-	P256dh   string         `json:"p256dh"`
-	Auth     string         `json:"auth"`
-	Created  storagev1.Time `json:"created"`
+	ID       ksid.ID      `json:"id"`
+	UserID   ksid.ID      `json:"user_id"`
+	Endpoint string       `json:"endpoint"`
+	P256dh   string       `json:"p256dh"`
+	Auth     string       `json:"auth"`
+	Created  apitime.Time `json:"created"`
 	// SessionID is the login that registered the subscription; delivery stops
 	// once it is no longer active.
 	SessionID ksid.ID `json:"session_id,omitzero"`

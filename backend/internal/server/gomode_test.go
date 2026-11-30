@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -116,7 +117,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("get discovery: %v", err)
 	}
 	var settings gomode.Settings
-	if err := json.NewDecoder(resp.Body).Decode(&settings); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &settings); err != nil {
 		t.Fatalf("decode discovery: %v", err)
 	}
 	if err := resp.Body.Close(); err != nil {
@@ -160,7 +161,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 					}
 					if tc.name == "choices" && authCase.token != "" {
 						var choices voicev2.VoiceChoicesResp
-						if err := json.NewDecoder(resp.Body).Decode(&choices); err != nil {
+						if err := json.UnmarshalRead(resp.Body, &choices); err != nil {
 							t.Errorf("decode voice choices: %v", err)
 						} else if choices.DefaultChoiceID(voicev2.VoiceTransportWebRTC) != "live" || len(choices.Choices) != 1 || choices.Choices[0].ID != "live" {
 							t.Errorf("voice choices = %+v", choices)
@@ -272,7 +273,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 			t.Fatalf("offer Retry-After = %q, want at most the 20 s until the next offer", resp.Header.Get("Retry-After"))
 		}
 		var got voiceapi.ErrorResponse
-		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		if err := json.UnmarshalRead(resp.Body, &got); err != nil {
 			t.Fatalf("decode voice error: %v", err)
 		}
 		if err := resp.Body.Close(); err != nil {
@@ -574,8 +575,8 @@ func readSSEUntil(t *testing.T, r *bufio.Reader, substr string) string {
 
 // mcpToolOutcome is the decoded tools/call result shared by the MCP write tests.
 type mcpToolOutcome struct {
-	Meta              map[string]json.RawMessage `json:"_meta"`
-	IsError           bool                       `json:"isError"`
+	Meta              map[string]jsontext.Value `json:"_meta"`
+	IsError           bool                      `json:"isError"`
 	StructuredContent struct {
 		Error string               `json:"error"`
 		Node  mcpschema.NodeDetail `json:"node"`
@@ -860,7 +861,7 @@ func expectMCPRefusal(t *testing.T, env *testEnv, token, tool string, args map[s
 		t.Fatalf("MCP %s = %+v (%v), want a mutation error", tool, out, err)
 	}
 	// Both sides decode JSON, so numeric details compare as float64.
-	if mcpErr.Code != httpErr.Error.Code || mcpErr.Error != httpErr.Error.Message || !reflect.DeepEqual(mcpErr.Details, httpErr.Details) {
+	if mcpErr.Code != string(httpErr.Error.Code) || mcpErr.Error != httpErr.Error.Message || !reflect.DeepEqual(mcpErr.Details, httpErr.Details) {
 		t.Fatalf("MCP refusal %+v, HTTP refusal %+v", mcpErr, httpErr)
 	}
 }
@@ -883,7 +884,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 			t.Fatalf("viewer advertised write tool %q", tool.Name)
 		}
 	}
-	args := json.RawMessage(`{"nodeId":"` + ksid.ID(0).String() + `","title":"x","content":"y"}`)
+	args := jsontext.Value(`{"nodeId":"` + ksid.ID(0).String() + `","title":"x","content":"y"}`)
 	for _, name := range []string{"node_update", "page_create", "table_create", "node_append"} {
 		if _, err := viewer.CallTool(t.Context(), &mcp.ToolsCallParams{Name: name, Arguments: args}); err == nil {
 			t.Fatalf("viewer CallTool(%s) succeeded, want an error", name)
@@ -906,7 +907,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 	}
 }
 
-func callMCP(t *testing.T, e *testEnv, token, method string, params map[string]any) json.RawMessage {
+func callMCP(t *testing.T, e *testEnv, token, method string, params map[string]any) jsontext.Value {
 	return callMCPNamed(t, e, token, method, params, "")
 }
 
@@ -921,11 +922,11 @@ func callMCPTool(t *testing.T, e *testEnv, token, name string, args map[string]a
 	return out
 }
 
-func callMCPNamed(t *testing.T, e *testEnv, token, method string, params map[string]any, name string) json.RawMessage {
+func callMCPNamed(t *testing.T, e *testEnv, token, method string, params map[string]any, name string) jsontext.Value {
 	return callMCPNamedAt(t, e, token, goModeMCPEndpoint, method, params, name)
 }
 
-func callMCPNamedAt(t testing.TB, e *testEnv, token, endpoint, method string, params map[string]any, name string) json.RawMessage {
+func callMCPNamedAt(t testing.TB, e *testEnv, token, endpoint, method string, params map[string]any, name string) jsontext.Value {
 	result := mcpResponseAt(t, e, token, endpoint, method, params, name)
 	if result.Error != nil {
 		t.Fatalf("MCP error: %+v", result.Error)
@@ -934,7 +935,7 @@ func callMCPNamedAt(t testing.TB, e *testEnv, token, endpoint, method string, pa
 }
 
 type mcpTestResponse struct {
-	Result json.RawMessage   `json:"result"`
+	Result jsontext.Value    `json:"result"`
 	Error  *mcp.JSONRPCError `json:"error"`
 }
 
@@ -1051,7 +1052,7 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 		t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
 	}
 	var out voicev2.VoiceTextTicketResp
-	if err := json.NewDecoder(authorized.Body).Decode(&out); err != nil {
+	if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
 		t.Fatal(err)
 	}
 	dial := func(ticket string) (*websocket.Conn, *http.Response, error) {

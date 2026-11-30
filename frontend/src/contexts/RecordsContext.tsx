@@ -223,7 +223,7 @@ export const RecordsProvider: ParentComponent = (props) => {
     setResolvedUsers(new Map());
     ws.listWorkspaceMembers()
       .then((res) => {
-        if (identity === workspaceIdentity()) setWorkspaceMembers(res.members ?? []);
+        if (identity === workspaceIdentity()) setWorkspaceMembers(res.members);
       })
       .catch(() => {
         // Non-critical: the member list feeds the user-type column picker, and a
@@ -248,7 +248,7 @@ export const RecordsProvider: ParentComponent = (props) => {
     const unknownIds = new Set<string>();
     for (const rec of loadedRecords) {
       for (const col of userCols) {
-        const v = rec.data?.[col];
+        const v = rec.data[col];
         if (typeof v === "string" && v && !memberIds.has(v)) {
           unknownIds.add(v);
         }
@@ -272,7 +272,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       try {
         const res = await ws.resolveUsers({ ids: toFetch });
 
-        for (const u of res.users ?? []) {
+        for (const u of res.users) {
           merged.set(u.id, u);
         }
       } catch {
@@ -297,7 +297,7 @@ export const RecordsProvider: ParentComponent = (props) => {
     // Simple filter
     if (!filter.property) return true;
 
-    const fieldValue = record.data?.[filter.property];
+    const fieldValue = record.data[filter.property];
     const filterValue = filter.value;
 
     switch (filter.operator) {
@@ -358,9 +358,9 @@ export const RecordsProvider: ParentComponent = (props) => {
 
     return [...recs].sort((a, b) => {
       for (const sort of sorts) {
-        const aVal = a.data?.[sort.property];
+        const aVal = a.data[sort.property];
 
-        const bVal = b.data?.[sort.property];
+        const bVal = b.data[sort.property];
 
         let cmp: number;
         if (aVal === bVal) {
@@ -526,7 +526,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       });
       if (request !== recordsRequest || identity !== recordIdentity(selectedNodeId() ?? "")) return;
 
-      const loadedRecords = data.records || [];
+      const loadedRecords = data.records;
       setRecords(loadedRecords);
       const more = loadedRecords.length === PAGE_SIZE;
       setHasMore(more);
@@ -601,7 +601,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       });
       if (request !== recordsRequest || identity !== recordIdentity(selectedNodeId() ?? "")) return;
 
-      const newRecords = data.records || [];
+      const newRecords = data.records;
       const allRecs = [...records(), ...newRecords];
       setRecords(allRecs);
       const more = newRecords.length === PAGE_SIZE;
@@ -723,7 +723,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       recordDrafts.add(owner, workspaceId, nodeId, recordId, submitted);
       return;
     }
-    const prevData: Record<string, unknown> = prevRecord.data ? structuredClone(prevRecord.data) : {};
+    const prevData: Record<string, unknown> = structuredClone(prevRecord.data);
     const rebased = rebaseRecordEdit(observedData, submitted, prevData);
     let historyRecord = historyRecords.get(recordId);
     if (historyRecord && historyRecord.revision !== prevRecord.revision) {
@@ -817,7 +817,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setSaveError(t("errors.failedToDelete"));
       return;
     }
-    const savedData: Record<string, unknown> = record.data ? structuredClone(record.data) : {};
+    const savedData: Record<string, unknown> = structuredClone(record.data);
     let historyRecord = historyRecords.get(recordId);
     if (historyRecord && historyRecord.revision !== record.revision) {
       undoActions.clear();
@@ -886,7 +886,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       // Invalidate cache since data is changing
       setAllRecords(null);
 
-      await ws.createRecord(nodeId, { data: record.data || {} });
+      await ws.createRecord(nodeId, { data: record.data });
       if (!operationCurrent()) return;
       finish();
       await loadRecords(nodeId);

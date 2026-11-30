@@ -11,10 +11,10 @@ import NotificationsIcon from "@material-symbols/svg-400/outlined/notifications.
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 
 function relativeTime(
-  ms: number,
+  at: Date,
   t: (key: string, params?: Record<string, string>) => string | undefined | null,
 ): string {
-  const diff = Date.now() - ms;
+  const diff = Date.now() - at.getTime();
   const minutes = Math.floor(diff / 60_000);
   if (minutes < 1) return t("notifications.timeJustNow") || "just now";
   if (minutes < 60) return t("notifications.timeMinutesAgo", { count: String(minutes) }) || `${minutes}m ago`;

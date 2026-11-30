@@ -18,7 +18,7 @@ interface PendingInvitation {
   email: string;
   role: string;
   invite_url: string;
-  expires_at: number;
+  expires_at: Date;
 }
 
 interface InviteFormProps<T extends string> {
@@ -100,9 +100,7 @@ export default function InviteForm<T extends string>(props: InviteFormProps<T>) 
                   <div class={styles.invitationHeading}>
                     <strong>{inv.email || t("invitations.anyoneWithLink")}</strong>
                     <span>{props.roleOptions.find((option) => option.value === inv.role)?.label || inv.role}</span>
-                    <span>
-                      {t("invitations.expires", { date: new Date(inv.expires_at * 1000).toLocaleDateString() })}
-                    </span>
+                    <span>{t("invitations.expires", { date: inv.expires_at.toLocaleDateString() })}</span>
                   </div>
                   <div class={styles.linkRow}>
                     <input

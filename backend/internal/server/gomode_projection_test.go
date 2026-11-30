@@ -5,7 +5,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -281,7 +281,7 @@ func TestWorkspaceRegistry(t *testing.T) {
 		if len(got.Properties) != 3 || got.Properties[0].RelationConfig == nil || !got.Properties[0].RelationConfig.IsDualLink || got.Properties[1].RollupConfig.Aggregation != "sum" || got.Properties[2].FormulaConfig.Expression != "Value+1" {
 			t.Fatalf("incomplete canonical schema: %+v", got.Properties)
 		}
-		if len(got.Views) != 1 || len(got.Views[0].Filters) != 1 || got.Views[0].Filters[0].And[0].Value != "a" || got.Created == 0 || got.Modified == 0 {
+		if len(got.Views) != 1 || len(got.Views[0].Filters) != 1 || got.Views[0].Filters[0].And[0].Value != "a" || got.Created.IsZero() || got.Modified.IsZero() {
 			t.Fatalf("incomplete canonical metadata: %+v", got)
 		}
 	})

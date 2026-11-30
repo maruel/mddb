@@ -4,7 +4,9 @@ package storage
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,13 +28,13 @@ func TestServerConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var document map[string]json.RawMessage
+		var document map[string]jsontext.Value
 		if err := json.Unmarshal(data, &document); err != nil {
 			t.Fatal(err)
 		}
 		// Existing settings can contain retired optional fields. Loading them
 		// must retain the supported settings and must not overwrite live files.
-		document["retired_option"] = json.RawMessage(`{"enabled":true}`)
+		document["retired_option"] = jsontext.Value(`{"enabled":true}`)
 		data, err = json.Marshal(document)
 		if err != nil {
 			t.Fatal(err)
@@ -68,7 +70,7 @@ func TestServerConfig(t *testing.T) {
 			RateLimits: DefaultRateLimits(),
 		}
 		// Released binaries wrote settings.json with this encoding/json v1 call.
-		data, err := json.MarshalIndent(&want, "", "  ")
+		data, err := jsonv1.MarshalIndent(&want, "", "  ")
 		if err != nil {
 			t.Fatal(err)
 		}

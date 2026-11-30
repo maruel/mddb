@@ -4,7 +4,8 @@ package server
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -57,10 +58,10 @@ func TestRenderGlassesPage(t *testing.T) {
 
 // glassesOutcome is the wire result of a node_show_on_glasses call.
 type glassesOutcome struct {
-	IsError           bool                       `json:"isError"`
-	Content           []mcp.ContentBlock         `json:"content"`
-	StructuredContent mcp.TextOutput             `json:"structuredContent"`
-	Meta              map[string]json.RawMessage `json:"_meta"`
+	IsError           bool                      `json:"isError"`
+	Content           []mcp.ContentBlock        `json:"content"`
+	StructuredContent mcp.TextOutput            `json:"structuredContent"`
+	Meta              map[string]jsontext.Value `json:"_meta"`
 }
 
 func TestGoModeMCPGlassesSections(t *testing.T) {
@@ -101,7 +102,7 @@ func TestGoModeMCPGlassesSections(t *testing.T) {
 		params := map[string]any{"handle": handle, "input": input, "source": "ring", "_meta": meta}
 		return mcpResponseAt(t, env, credential, goModeMCPEndpoint, string(mcp.MethodInput), params, "")
 	}
-	target := func(t *testing.T, meta map[string]json.RawMessage, inputs ...gomode.Input) string {
+	target := func(t *testing.T, meta map[string]jsontext.Value, inputs ...gomode.Input) string {
 		raw, exists := meta[gomode.InputExtension]
 		if len(inputs) == 0 && !exists {
 			return ""
@@ -175,12 +176,12 @@ func TestGoModeMCPGlassesSections(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var fields map[string]json.RawMessage
+			var fields map[string]jsontext.Value
 			if err := json.Unmarshal(b, &fields); err != nil {
 				t.Fatal(err)
 			}
 			for _, section := range []string{"-1", "3"} {
-				fields["section"] = json.RawMessage(section)
+				fields["section"] = jsontext.Value(section)
 				b, err := json.Marshal(fields)
 				if err != nil {
 					t.Fatal(err)

@@ -9,10 +9,9 @@ import (
 	"sync"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/utils"
@@ -56,8 +55,8 @@ func (s *WorkspaceInvitationService) Create(email string, wsID ksid.ID, role ide
 		Role:        role,
 		Token:       token,
 		InvitedBy:   invitedBy,
-		ExpiresAt:   storagev1.ToTime(time.Now().Add(7 * 24 * time.Hour)), // 7 days
-		Created:     storagev1.Now(),
+		ExpiresAt:   apitime.FromTime(time.Now().Add(7 * 24 * time.Hour)), // 7 days
+		Created:     apitime.Now(),
 	}
 	if err := s.table.Append(invitation); err != nil {
 		return nil, err
@@ -109,7 +108,7 @@ func (s *WorkspaceInvitationService) Accept(token string, user *identityv1.User,
 	if err := grant(inv); err != nil {
 		return nil, err
 	}
-	inv, err = s.table.Modify(inv.ID, func(row *identityv1.WorkspaceInvitation) error { row.AcceptedAt = storagev1.Now(); return nil })
+	inv, err = s.table.Modify(inv.ID, func(row *identityv1.WorkspaceInvitation) error { row.AcceptedAt = apitime.Now(); return nil })
 	if err != nil {
 		return nil, err
 	}

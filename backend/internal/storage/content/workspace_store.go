@@ -33,6 +33,7 @@ import (
 
 	"github.com/maruel/ksid"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/git"
@@ -563,7 +564,7 @@ func (ws *WorkspaceFileStore) mutatePage(ctx context.Context, id ksid.ID, expect
 		previousPageTitle, previousBody := p.title, p.content
 		previousTitle := current.Title
 		mutate(p)
-		p.modified = storagev1.Now()
+		p.modified = apitime.Now()
 		// Parse the exact bytes being persisted so normalization and the returned
 		// revision describe one saved snapshot, without a post-transaction read.
 		data := formatMarkdownFile(p)
@@ -1138,7 +1139,7 @@ func checkTableMetadataVersion(v string) error {
 // layout and quota admission sees only content growth. A nil created is omitted, as are
 // empty views: readers treat a missing key as no views. No properties is always []. Map keys
 // in view filter values are sorted, so an unchanged table keeps its bytes.
-func marshalTableMetadata(title string, created contentv1.Timestamp, modified storagev1.Time, properties []contentv1.Property, views []contentv1.View) ([]byte, error) {
+func marshalTableMetadata(title string, created contentv1.Timestamp, modified apitime.Time, properties []contentv1.Property, views []contentv1.View) ([]byte, error) {
 	data, err := json.Marshal(&contentv1.Table{
 		Created:    created,
 		Modified:   contentv1.NewTimestamp(modified),
@@ -1162,12 +1163,12 @@ func (ws *WorkspaceFileStore) writeTable(node *Node, isNew bool) error {
 	parentID := node.ParentID
 	metadataFile := ws.tableMetadataFile(node.ID, parentID)
 
-	now := storagev1.Now()
+	now := apitime.Now()
 	var created contentv1.Timestamp
 	if isNew {
 		created = contentv1.NewTimestamp(now)
 	} else if oldData, err := os.ReadFile(metadataFile); err == nil { //nolint:gosec // G304: metadataFile is constructed from validated id
-		// Preserve the existing created bytes so a rewrite keeps their width.
+		// A rewrite keeps the table's creation time.
 		var old contentv1.Table
 		if err := json.Unmarshal(oldData, &old); err == nil {
 			created = old.Created
@@ -1341,7 +1342,7 @@ func (ws *WorkspaceFileStore) ReplaceRecord(ctx context.Context, tableID, record
 		if coerced == nil {
 			coerced = make(map[string]any)
 		}
-		record = &contentv1.DataRecord{ID: recordID, Data: coerced, Created: current.Created, Modified: storagev1.Now()}
+		record = &contentv1.DataRecord{ID: recordID, Data: coerced, Created: current.Created, Modified: apitime.Now()}
 		canonical, err := CanonicalRecord(record)
 		if err != nil {
 			return "", nil, err
@@ -1460,7 +1461,7 @@ func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName stri
 		Name:     assetName,
 		MimeType: mime.TypeByExtension(filepath.Ext(assetName)),
 		Size:     info.Size(),
-		Created:  storagev1.ToTime(info.ModTime()),
+		Created:  apitime.FromTime(info.ModTime()),
 		Path:     filePath,
 	}, nil
 }
@@ -1547,7 +1548,7 @@ func (ws *WorkspaceFileStore) IterAssets(nodeID ksid.ID) (iter.Seq[*Asset], erro
 				Name:     entry.Name(),
 				MimeType: mime.TypeByExtension(filepath.Ext(entry.Name())),
 				Size:     info.Size(),
-				Created:  storagev1.ToTime(info.ModTime()),
+				Created:  apitime.FromTime(info.ModTime()),
 				Path:     filepath.Join(dir, entry.Name()),
 			}
 
@@ -1614,7 +1615,7 @@ func (ws *WorkspaceFileStore) CreateNode(ctx context.Context, title string, node
 // Otherwise, it is created under the parent directory.
 func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parentID ksid.ID) (*Node, []string, error) {
 	id := ksid.NewID()
-	now := storagev1.Now()
+	now := apitime.Now()
 
 	node := &Node{
 		ID:       id,
@@ -1759,7 +1760,7 @@ func (ws *WorkspaceFileStore) CreatePageUnderParent(ctx context.Context, parentI
 	var node *Node
 	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
 		id := ksid.NewID()
-		now := storagev1.Now()
+		now := apitime.Now()
 
 		p := &page{
 			title:    title,
@@ -1876,7 +1877,7 @@ func (ws *WorkspaceFileStore) CreateTableUnderParent(ctx context.Context, parent
 			return "", nil, err
 		}
 		id := ksid.NewID()
-		now := storagev1.Now()
+		now := apitime.Now()
 
 		metadataData, err := marshalTableMetadata(title, contentv1.NewTimestamp(now), now, properties, nil)
 		if err != nil {
@@ -2037,7 +2038,7 @@ func (ws *WorkspaceFileStore) ListChildren(parentID ksid.ID) ([]*Node, error) {
 func ParseMarkdown(data []byte) *page {
 	content := string(data)
 	var title, icon, cover string
-	var created, modified storagev1.Time
+	var created, modified apitime.Time
 
 	if strings.HasPrefix(content, "---") {
 		parts := strings.SplitN(content, "\n---", 2)
@@ -2051,12 +2052,12 @@ func ParseMarkdown(data []byte) *page {
 				case strings.HasPrefix(line, "created:"):
 					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "created:"))
 					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-						created = storagev1.ToTime(t)
+						created = apitime.FromTime(t)
 					}
 				case strings.HasPrefix(line, "modified:"):
 					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "modified:"))
 					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-						modified = storagev1.ToTime(t)
+						modified = apitime.FromTime(t)
 					}
 				case strings.HasPrefix(line, "icon:"):
 					icon = strings.TrimSpace(strings.TrimPrefix(line, "icon:"))
@@ -2068,10 +2069,10 @@ func ParseMarkdown(data []byte) *page {
 	}
 
 	if created.IsZero() {
-		created = storagev1.Now()
+		created = apitime.Now()
 	}
 	if modified.IsZero() {
-		modified = storagev1.Now()
+		modified = apitime.Now()
 	}
 
 	return &page{

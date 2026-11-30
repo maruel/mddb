@@ -8,7 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +86,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 					}
 				}()
 				var manifest gomode.Settings
-				if err := json.NewDecoder(discovery.Body).Decode(&manifest); err != nil {
+				if err := json.UnmarshalRead(discovery.Body, &manifest); err != nil {
 					t.Fatal(err)
 				}
 				if v := manifest.WebShell.VoiceGateway; v.URL != "https://voice.example.com" || v.TokenEndpoint != "/api/v1/gomode/voice/token" || !v.AuthRequired {
@@ -114,7 +114,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 					t.Fatal("token response is cacheable")
 				}
 				var svc voicev2.ServiceAuthorization
-				if err := json.NewDecoder(res.Body).Decode(&svc); err != nil {
+				if err := json.UnmarshalRead(res.Body, &svc); err != nil {
 					t.Fatal(err)
 				}
 				if svc.Kind != "mddb" || svc.InstanceID != "mddb-test" || svc.BaseURL != ts.URL || svc.Token == auth.Token {
@@ -129,7 +129,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if claims.Subject != user.ID.String() || claims.BackendOrigin != ts.URL || claims.ServiceKind != "mddb" || claims.ServiceInstanceID != "mddb-test" || len(claims.Capabilities) != 1 || claims.Capabilities[0] != "voice.session" || time.Until(claims.Expiry) > 5*time.Minute {
+					if claims.Subject != user.ID.String() || claims.BackendOrigin != ts.URL || claims.ServiceKind != "mddb" || claims.ServiceInstanceID != "mddb-test" || len(claims.Capabilities) != 1 || claims.Capabilities[0] != "voice.session" || time.Until(claims.Expiry.AsTime()) > 5*time.Minute {
 						t.Fatalf("claims: %+v", claims)
 					}
 					if _, err := gomode.VerifyServiceScopedToken(svc.Token, public, "mddb"); err == nil {

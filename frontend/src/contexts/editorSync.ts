@@ -5,8 +5,8 @@ export type ExternalUpdateDecision = "ignore" | "reload" | "conflict";
 
 /** Distinguish content revisions even when persisted timestamps share a second. */
 export function classifyExternalUpdate(
-  eventModified: number,
-  syncedModified: number | null,
+  eventModified: Date,
+  syncedModified: Date | null,
   localWorkPending: boolean,
   eventRevision: string | null,
   syncedRevision: string | null,
@@ -15,6 +15,6 @@ export function classifyExternalUpdate(
     if (eventRevision === syncedRevision) return "ignore";
     return localWorkPending ? "conflict" : "reload";
   }
-  if (syncedModified !== null && eventModified <= syncedModified) return "ignore";
+  if (syncedModified !== null && eventModified.getTime() <= syncedModified.getTime()) return "ignore";
   return localWorkPending ? "conflict" : "reload";
 }

@@ -4,7 +4,8 @@ package notion
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -550,7 +551,7 @@ func (e *Extractor) DryRunJSON(ctx context.Context, opts ExtractOptions) (string
 		return "", err
 	}
 
-	data, err := json.MarshalIndent(result, "", "  ")
+	data, err := json.Marshal(result, jsontext.WithIndent("  "))
 	if err != nil {
 		return "", err
 	}

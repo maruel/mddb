@@ -4,7 +4,9 @@ package jsonldb
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"maps"
@@ -173,7 +175,7 @@ func TestTable(t *testing.T) {
 			observer := &mockObserver{}
 			table.AddObserver(observer)
 			observer.appends = nil
-			props := json.RawMessage(`{"value":1}`)
+			props := jsontext.Value(`{"value":1}`)
 			if err := table.Replace(props, []*testRow{{ID: 30, Name: "thirty"}, {ID: 5, Name: "five"}}); err != nil {
 				t.Fatal(err)
 			}
@@ -197,7 +199,7 @@ func TestTable(t *testing.T) {
 		})
 		t.Run("empty properties buffer", func(t *testing.T) {
 			table, path := setupTable(t)
-			if err := table.Replace(json.RawMessage{}, nil); err != nil {
+			if err := table.Replace(jsontext.Value{}, nil); err != nil {
 				t.Fatal(err)
 			}
 			header, err := ReadSchemaHeader(path)
@@ -211,7 +213,7 @@ func TestTable(t *testing.T) {
 		t.Run("error", func(t *testing.T) {
 			t.Run("failed publication", func(t *testing.T) {
 				checkFailedPublication(t, func(table *Table[*testRow]) error {
-					return table.Replace(json.RawMessage(`{"label":"after"}`), []*testRow{{ID: 20, Name: "twenty"}, {ID: 40, Name: "forty"}})
+					return table.Replace(jsontext.Value(`{"label":"after"}`), []*testRow{{ID: 20, Name: "twenty"}, {ID: 40, Name: "forty"}})
 				})
 			})
 			t.Run("invalid rows", func(t *testing.T) {
@@ -1714,7 +1716,7 @@ not valid json
 				row.Values[string(rune('a'+i%26))+strconv.Itoa(i)] = i
 			}
 			// encoding/json v1 sorts map keys, as released binaries wrote rows.
-			want, err := json.Marshal(row)
+			want, err := jsonv1.Marshal(row)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1822,7 +1824,7 @@ func TestDeriveBlobDir(t *testing.T) {
 // checkFailedPublication checks cached state, observers, stored bytes, and retry.
 func checkFailedPublication(t *testing.T, mutate func(*Table[*testRow]) error) {
 	table, path := setupTable(t)
-	props := json.RawMessage(`{"label":"before"}`)
+	props := jsontext.Value(`{"label":"before"}`)
 	if err := table.Replace(props, []*testRow{{ID: 10, Name: "ten"}, {ID: 30, Name: "thirty"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1983,7 +1985,7 @@ func TestReadSchemaHeader(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Run("published table", func(t *testing.T) {
 			table, path := setupTable(t)
-			props := json.RawMessage(`[{"name":"Name","type":"text"}]`)
+			props := jsontext.Value(`[{"name":"Name","type":"text"}]`)
 			if err := table.Replace(props, []*testRow{{ID: 1, Name: "a"}}); err != nil {
 				t.Fatal(err)
 			}

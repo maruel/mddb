@@ -13,7 +13,7 @@ import (
 	configv1 "github.com/maruel/mddb/backend/cmd/mddb/data/v1"
 	jsonldbv1 "github.com/maruel/mddb/backend/internal/jsonldb/data/v1"
 	notionv1 "github.com/maruel/mddb/backend/internal/notion/data/v1"
-	serverv1 "github.com/maruel/mddb/backend/internal/server/data/v1"
+	serverv2 "github.com/maruel/mddb/backend/internal/server/data/v2"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
@@ -38,7 +38,7 @@ func generate() error {
 		apisdkgen.NewStorageSchema("../../cmd/mddb/data/v1/schema.json", configv1.Storage),
 		apisdkgen.NewStorageSchema("../jsonldb/data/v1/schema.json", jsonldbv1.Storage),
 		apisdkgen.NewStorageSchema("../notion/data/v1/schema.json", notionv1.Storage),
-		apisdkgen.NewStorageSchema("data/v1/schema.json", serverv1.Storage),
+		apisdkgen.NewStorageSchema("data/v2/schema.json", serverv2.Storage),
 		apisdkgen.NewStorageSchema("../storage/content/data/v1/schema.json", contentv1.Storage),
 		apisdkgen.NewStorageSchema("../storage/data/v1/schema.json", storagev1.Storage),
 		apisdkgen.NewStorageSchema("../storage/identity/data/v1/schema.json", identityv1.Storage),

@@ -46,8 +46,8 @@ describe("TableGallery", () => {
         Price: 99,
       },
       revision: "0".repeat(64),
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     },
     {
       id: "rec-2",
@@ -58,8 +58,8 @@ describe("TableGallery", () => {
         Price: 149,
       },
       revision: "0".repeat(64),
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     },
   ];
 
@@ -102,8 +102,8 @@ describe("TableGallery", () => {
           Category: "Music",
         },
         revision: "0".repeat(64),
-        created: 1704067200,
-        modified: 1704067200,
+        created: new Date(1704067200 * 1000),
+        modified: new Date(1704067200 * 1000),
       },
     ];
 
@@ -149,8 +149,8 @@ describe("TableGallery", () => {
         id: "rec-1",
         data: { Image: "https://example.com/img.jpg", Description: "No title" },
         revision: "0".repeat(64),
-        created: 1704067200,
-        modified: 1704067200,
+        created: new Date(1704067200 * 1000),
+        modified: new Date(1704067200 * 1000),
       },
     ];
 
@@ -278,8 +278,8 @@ describe("TableGallery", () => {
         id: "rec-1",
         data: { Title: "Article A", Description: "Some text", Price: 0 },
         revision: "0".repeat(64),
-        created: 1704067200,
-        modified: 1704067200,
+        created: new Date(1704067200 * 1000),
+        modified: new Date(1704067200 * 1000),
       },
     ];
 

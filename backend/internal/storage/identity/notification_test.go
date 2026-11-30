@@ -5,8 +5,9 @@ package identity
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -260,7 +261,7 @@ func TestNotificationService(t *testing.T) {
 		}
 
 		// Delete everything before "now + 1 minute" (should delete all).
-		cutoff := storagev1.Now() + 60_000
+		cutoff := apitime.FromTime(time.Now().Add(time.Minute))
 		count, err := svc2.DeleteOlderThan(cutoff)
 		if err != nil {
 			t.Fatalf("DeleteOlderThan failed: %v", err)

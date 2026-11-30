@@ -5,7 +5,7 @@ package githubapp
 import (
 	"context"
 	"crypto/rsa"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -89,7 +89,7 @@ func (c *Client) GetInstallationToken(ctx context.Context, installationID int64)
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &result); err != nil {
 		return "", time.Time{}, fmt.Errorf("decode token response: %w", err)
 	}
 
@@ -137,7 +137,7 @@ func (c *Client) ListInstallations(ctx context.Context) ([]Installation, error) 
 			Login string `json:"login"`
 		} `json:"account"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode installations response: %w", err)
 	}
 
@@ -185,7 +185,7 @@ func (c *Client) ListInstallationRepos(ctx context.Context, installationID int64
 			CloneURL string `json:"clone_url"`
 		} `json:"repositories"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &result); err != nil {
 		return nil, fmt.Errorf("decode repos response: %w", err)
 	}
 

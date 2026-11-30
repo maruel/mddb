@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 func TestTable(t *testing.T) {
@@ -38,8 +38,8 @@ func TestTable(t *testing.T) {
 		{Name: "Total", Type: PropertyTypeFormula, FormulaConfig: &FormulaConfig{Expression: "1 + 1"}},
 	}
 	for name, want := range map[string]Table{
-		"store":           {Created: NewTimestamp(1_763_844_580_100), Modified: NewTimestamp(1_763_844_580_123), Properties: properties, Title: "Tasks", Version: TableVersion, Views: views},
-		"rewritten":       {Modified: NewTimestamp(1_763_844_580_123), Properties: []Property{}, Title: "Tasks", Version: TableVersion},
+		"store":           {Created: NewTimestamp(apitime.UnixMilli(1_763_844_580_100)), Modified: NewTimestamp(apitime.UnixMilli(1_763_844_580_123)), Properties: properties, Title: "Tasks", Version: TableVersion, Views: views},
+		"rewritten":       {Modified: NewTimestamp(apitime.UnixMilli(1_763_844_580_123)), Properties: []Property{}, Title: "Tasks", Version: TableVersion},
 		"RFC 3339 before": {Created: Timestamp(`"2026-01-23T10:00:00Z"`), Modified: Timestamp(`"2026-01-23T10:00:01Z"`), Properties: []Property{}, Title: "Old"},
 		"empty JSON":      {Created: Timestamp(`""`), Modified: Timestamp(`[]`), Properties: []Property{}, Title: "Hand edited"},
 	} {
@@ -68,18 +68,18 @@ func TestTable(t *testing.T) {
 	}
 	t.Run("Timestamp", func(t *testing.T) {
 		t.Parallel()
-		for raw, want := range map[string]storagev1.Time{
-			`1763844580.1`:           1_763_844_580_100,
-			`"2026-01-23T10:00:00Z"`: 1_769_162_400_000,
-			`"yesterday"`:            0,
-			`{"a":1}`:                0,
+		for raw, want := range map[string]apitime.Time{
+			`1763844580.1`:           apitime.UnixMilli(1_763_844_580_100),
+			`"2026-01-23T10:00:00Z"`: apitime.UnixMilli(1_769_162_400_000),
+			`"yesterday"`:            {},
+			`{"a":1}`:                {},
 		} {
 			var got Table
 			if err := jsonv2.Unmarshal([]byte(`{"created":`+raw+`}`), &got); err != nil {
 				t.Fatalf("%s: %v", raw, err)
 			}
 			if string(got.Created) != raw || got.Created.Time() != want {
-				t.Errorf("%s: kept %s, time %d, want %d", raw, got.Created, got.Created.Time(), want)
+				t.Errorf("%s: kept %s, time %d, want %d", raw, got.Created, got.Created.Time().UnixMilli(), want.UnixMilli())
 			}
 		}
 		var got Table
@@ -95,8 +95,8 @@ func TestDataRecord(t *testing.T) {
 		"values": {
 			ID:       ksid.ID(1),
 			Data:     RecordData{"text": "a", "number": 1.5, "big": int64(9007199254740993), "bool": true, "null": nil, "list": []any{"x", int64(-9007199254740993), 2.0}, "nested": map[string]any{"b": 1.0, "a": "y"}},
-			Created:  1_763_844_580_100,
-			Modified: 1_763_844_580_123,
+			Created:  apitime.UnixMilli(1_763_844_580_100),
+			Modified: apitime.UnixMilli(1_763_844_580_123),
 		},
 		"empty": {ID: ksid.ID(2), Data: RecordData{}},
 	} {

@@ -21,5 +21,5 @@ var Storage = apispec.Storage{
 		reflect.TypeFor[NodeEntry](),
 		reflect.TypeFor[TableMetadata](),
 	},
-	SpecialTypes: []apispec.SpecialType{contentv1.AnySchema, storagev1.IDSchema, storagev1.TimeSchema},
+	SpecialTypes: []apispec.SpecialType{contentv1.AnySchema, storagev1.IDSchema},
 }

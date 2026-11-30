@@ -15,10 +15,6 @@ function formatUptime(seconds: number): string {
   return `${m}m ${s}s`;
 }
 
-function formatDate(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString();
-}
-
 function reqPerMin(count: number, uptimeSeconds: number): string {
   if (uptimeSeconds <= 0) return "0";
   return ((count / uptimeSeconds) * 60).toFixed(1);
@@ -125,7 +121,7 @@ export default function AdminDashboard() {
                           <td class={styles.numCell}>{org.workspace_count} ws</td>
                           <td />
                           <td />
-                          <td>{formatDate(org.created)}</td>
+                          <td>{org.created.toLocaleDateString()}</td>
                         </tr>
                         <For each={org.workspaces}>
                           {(ws) => (
@@ -135,7 +131,7 @@ export default function AdminDashboard() {
                               <td class={styles.numCell}>{ws.page_count}</td>
                               <td class={styles.numCell}>{formatBytes(ws.storage_bytes)}</td>
                               <td class={styles.numCell}>{ws.git_commits}</td>
-                              <td>{formatDate(ws.created)}</td>
+                              <td>{ws.created.toLocaleDateString()}</td>
                             </tr>
                           )}
                         </For>
@@ -151,34 +147,34 @@ export default function AdminDashboard() {
                 <div class={styles.metricsGrid}>
                   <div class={styles.metric}>
                     <div class={styles.metricLabel}>{t("server.serverUptime")}</div>
-                    <div class={styles.metricValue}>{formatUptime(metrics().uptime_seconds)}</div>
+                    <div class={styles.metricValue}>{formatUptime(metrics().uptime)}</div>
                   </div>
                   <div class={styles.metric}>
                     <div class={styles.metricLabel}>{t("server.authRequests")}</div>
                     <div class={styles.metricValue}>{metrics().auth_count.toLocaleString()}</div>
                     <div class={styles.metricRate}>
-                      {reqPerMin(metrics().auth_count, metrics().uptime_seconds)} {t("server.reqPerMin")}
+                      {reqPerMin(metrics().auth_count, metrics().uptime)} {t("server.reqPerMin")}
                     </div>
                   </div>
                   <div class={styles.metric}>
                     <div class={styles.metricLabel}>{t("server.writeRequests")}</div>
                     <div class={styles.metricValue}>{metrics().write_count.toLocaleString()}</div>
                     <div class={styles.metricRate}>
-                      {reqPerMin(metrics().write_count, metrics().uptime_seconds)} {t("server.reqPerMin")}
+                      {reqPerMin(metrics().write_count, metrics().uptime)} {t("server.reqPerMin")}
                     </div>
                   </div>
                   <div class={styles.metric}>
                     <div class={styles.metricLabel}>{t("server.readAuthRequests")}</div>
                     <div class={styles.metricValue}>{metrics().read_auth_count.toLocaleString()}</div>
                     <div class={styles.metricRate}>
-                      {reqPerMin(metrics().read_auth_count, metrics().uptime_seconds)} {t("server.reqPerMin")}
+                      {reqPerMin(metrics().read_auth_count, metrics().uptime)} {t("server.reqPerMin")}
                     </div>
                   </div>
                   <div class={styles.metric}>
                     <div class={styles.metricLabel}>{t("server.readUnauthRequests")}</div>
                     <div class={styles.metricValue}>{metrics().read_unauth_count.toLocaleString()}</div>
                     <div class={styles.metricRate}>
-                      {reqPerMin(metrics().read_unauth_count, metrics().uptime_seconds)} {t("server.reqPerMin")}
+                      {reqPerMin(metrics().read_unauth_count, metrics().uptime)} {t("server.reqPerMin")}
                     </div>
                   </div>
                 </div>

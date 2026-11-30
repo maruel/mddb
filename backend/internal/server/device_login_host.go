@@ -4,8 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -15,9 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	serverv1 "github.com/maruel/mddb/backend/internal/server/data/v1"
+	serverv2 "github.com/maruel/mddb/backend/internal/server/data/v2"
 
 	"github.com/gomodedev/gomode/devicelogin"
 	"github.com/gomodedev/gomode/httpserver"
@@ -104,10 +104,10 @@ func (h *deviceLoginHost) Audit(_ context.Context, event *devicelogin.AuditEvent
 	// Go Mode audits decisions and creation before exposing credentials.
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	data, err := jsonv2.Marshal(serverv1.DeviceLoginAudit{
+	data, err := json.Marshal(serverv2.DeviceLoginAudit{
 		RequestID: event.RequestID, SessionID: event.SessionID, Kind: event.Kind,
 		Subject: id.String(), Approved: event.Approved, IP: event.IP,
-		UserAgent: event.UserAgent, RequestedAt: event.CreatedAt, DecidedAt: time.Now().UTC(),
+		UserAgent: event.UserAgent, RequestedAt: apitime.FromTime(event.CreatedAt), DecidedAt: apitime.Now(),
 	})
 	if err != nil {
 		return err
@@ -139,9 +139,9 @@ func (s *deviceSession) WriteResponse(w http.ResponseWriter) error {
 		if err := s.config.WriteSessionCookie(w, s.response.Token); err != nil {
 			return err
 		}
-		return json.NewEncoder(w).Encode(s.response.User)
+		return json.MarshalWrite(w, s.response.User)
 	}
-	return json.NewEncoder(w).Encode(s.response)
+	return json.MarshalWrite(w, s.response)
 }
 func (s *deviceSession) Revoke(ctx context.Context) error {
 	defer commitDBIfMutating(ctx, s.request, s.services.RootRepo, handlers.GitAuthor(s.user))

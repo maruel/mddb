@@ -28,5 +28,5 @@ var Storage = apispec.Storage{
 		reflect.TypeFor[WorkspaceInvitation](),
 		reflect.TypeFor[WorkspaceMembership](),
 	},
-	SpecialTypes: []apispec.SpecialType{storagev1.IDSchema, storagev1.TimeSchema},
+	SpecialTypes: []apispec.SpecialType{storagev1.IDSchema},
 }

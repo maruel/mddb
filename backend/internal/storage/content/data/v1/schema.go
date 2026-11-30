@@ -16,7 +16,7 @@ import (
 var Storage = apispec.Storage{
 	Format:       apispec.JSON,
 	Types:        []reflect.Type{reflect.TypeFor[Table](), reflect.TypeFor[DataRecord]()},
-	SpecialTypes: []apispec.SpecialType{AnySchema, RecordDataSchema, TimestampSchema, storagev1.IDSchema, storagev1.TimeSchema},
+	SpecialTypes: []apispec.SpecialType{AnySchema, RecordDataSchema, TimestampSchema, storagev1.IDSchema},
 }
 
 // AnySchema is the storage schema entry of the arbitrary JSON values in view

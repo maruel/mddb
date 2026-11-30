@@ -5,7 +5,8 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -56,7 +57,7 @@ func TestVoiceContext(t *testing.T) {
 	uri := reg.nodeURI(page.ID)
 
 	t.Run("PublicResourceAndToolAcknowledgment", func(t *testing.T) {
-		result, err := reg.CallTool(ctx, &mcp.ToolsCallParams{Meta: mcp.RequestMeta{Session: "conversation"}, Name: "node_read", Arguments: json.RawMessage(`{"nodeId":"` + page.ID.String() + `"}`)})
+		result, err := reg.CallTool(ctx, &mcp.ToolsCallParams{Meta: mcp.RequestMeta{Session: "conversation"}, Name: "node_read", Arguments: jsontext.Value(`{"nodeId":"` + page.ID.String() + `"}`)})
 		if err != nil || result.IsError {
 			t.Fatalf("read: %+v, %v", result, err)
 		}
@@ -78,7 +79,7 @@ func TestVoiceContext(t *testing.T) {
 		if len(resource.Contents) != 1 || resource.Contents[0].Text != *update.Content {
 			t.Fatalf("different public projections: %+v versus %+v", resource, update)
 		}
-		var public map[string]json.RawMessage
+		var public map[string]jsontext.Value
 		if err := json.Unmarshal([]byte(resource.Contents[0].Text), &public); err != nil {
 			t.Fatal(err)
 		}

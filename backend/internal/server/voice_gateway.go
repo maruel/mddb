@@ -7,7 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -177,7 +177,7 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveTextTicket binds a single-use browser ticket to the authenticated owner.
 func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User) {
 	var in voicev2.VoiceTextTicketReq
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
 		writeVoiceError(w, r, http.StatusBadRequest, "invalid text ticket request")
 		return
 	}
@@ -227,7 +227,7 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 	g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.NewEncoder(w).Encode(voicev2.VoiceTextTicketResp{Ticket: ticket}); err != nil {
+	if err := json.MarshalWrite(w, voicev2.VoiceTextTicketResp{Ticket: ticket}); err != nil {
 		g.log.WarnContext(r.Context(), "write voice ticket", "err", err)
 	}
 }
@@ -290,7 +290,7 @@ func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(voiceapi.ErrorResponse{
+	if err := json.MarshalWrite(w, voiceapi.ErrorResponse{
 		Error: voiceapi.ErrorDetails{Code: code, Message: message},
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "encode voice error", "err", err)

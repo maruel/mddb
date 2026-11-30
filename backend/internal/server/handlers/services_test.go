@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -125,7 +126,7 @@ func TestServices(t *testing.T) {
 				t.Fatal(err)
 			}
 			login := func(t *testing.T) ksid.ID {
-				session, err := sessions.Create(user.ID, ksid.NewID().String(), "", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+				session, err := sessions.Create(user.ID, ksid.NewID().String(), "", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 				if err != nil {
 					t.Fatal(err)
 				}

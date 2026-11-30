@@ -7,7 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,6 +25,7 @@ import (
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gomodedev/gomode/devicelogin"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/email"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -158,8 +159,8 @@ func (s *Services) publishWorkspaceEvent(ctx context.Context, wsID, actorID ksid
 	}
 	if event.Type != dto.EventResync {
 		event.ActorID, event.RequestID = actorID, reqctx.RequestID(ctx)
-		if event.Modified == 0 {
-			event.Modified = storagev1.Now()
+		if event.Modified.IsZero() {
+			event.Modified = apitime.Now()
 		}
 	}
 	if slices.Contains(event.Aspects, dto.EventAspectHierarchy) {
@@ -244,7 +245,7 @@ func (s *Services) PublishRecordEvent(ctx context.Context, wsID, nodeID, recordI
 		NodeID:    nodeID,
 		RecordID:  recordID,
 		ActorID:   actorID,
-		Modified:  storagev1.Now(),
+		Modified:  apitime.Now(),
 		RequestID: reqctx.RequestID(ctx),
 	})
 }
@@ -484,7 +485,7 @@ func (c *Config) IssueToken(sessionSvc *identity.SessionService, user *identityv
 
 	// Create session with the pre-generated ID and token hash
 	deviceInfo := devicelogin.UserAgent(userAgent)
-	if created, err := sessionSvc.CreateWithID(sessionID, user.ID, utils.HashToken(tokenString), deviceInfo, clientIP, countryCode, storagev1.ToTime(expiresAt), cfg.Quotas.MaxSessionsPerUser); err != nil {
+	if created, err := sessionSvc.CreateWithID(sessionID, user.ID, utils.HashToken(tokenString), deviceInfo, clientIP, countryCode, apitime.FromTime(expiresAt), cfg.Quotas.MaxSessionsPerUser); err != nil {
 		err = dto.InternalWithError("session_creation", err)
 		if created != nil {
 			return tokenString, sessionID, err

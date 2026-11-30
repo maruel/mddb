@@ -20,8 +20,8 @@ function createNode(partial: Partial<NodeResponse> & { id: string; title: string
     has_children: false,
     has_page: true,
     has_table: false,
-    created: Date.now(),
-    modified: Date.now(),
+    created: new Date(),
+    modified: new Date(),
     ...partial,
   };
 }

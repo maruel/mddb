@@ -5,7 +5,8 @@ package content
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -833,8 +835,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if renamed.Created != created.Created || renamed.Modified.Before(created.Modified) {
-				t.Fatalf("rewrite created %d, modified %d; want created %d and no earlier modified", renamed.Created, renamed.Modified, created.Created)
+			if renamed.Created != created.Created || renamed.Modified.UnixMilli() < created.Modified.UnixMilli() {
+				t.Fatalf("rewrite created %d, modified %d; want created %d and no earlier modified", renamed.Created.UnixMilli(), renamed.Modified.UnixMilli(), created.Created.UnixMilli())
 			}
 		})
 		t.Run("RFC 3339 before 2026-01-24", func(t *testing.T) {
@@ -849,9 +851,9 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := storagev1.ToTime(time.Date(2026, 1, 20, 10, 0, 0, 0, time.UTC))
-			if got.Created != want || got.Modified != want+86400500 {
-				t.Fatalf("created %d, modified %d; want %d and %d", got.Created, got.Modified, want, want+86400500)
+			want := apitime.FromTime(time.Date(2026, 1, 20, 10, 0, 0, 0, time.UTC))
+			if got.Created != want || got.Modified.UnixMilli() != want.UnixMilli()+86400500 {
+				t.Fatalf("created %d, modified %d; want %d and %d", got.Created.UnixMilli(), got.Modified.UnixMilli(), want.UnixMilli(), want.UnixMilli()+86400500)
 			}
 		})
 	})
@@ -874,7 +876,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var raw map[string]json.RawMessage
+			var raw map[string]jsontext.Value
 			if err := json.Unmarshal(data, &raw); err != nil {
 				t.Fatal(err)
 			}
@@ -1168,8 +1170,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			ID:       tableID,
 			Title:    "Test Table",
 			Type:     NodeTypeTable,
-			Created:  storagev1.Now(),
-			Modified: storagev1.Now(),
+			Created:  apitime.Now(),
+			Modified: apitime.Now(),
 			Properties: []contentv1.Property{
 				{Name: "name", Type: contentv1.PropertyTypeText, Required: true},
 				{Name: "value", Type: contentv1.PropertyTypeText},
@@ -1243,8 +1245,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			record := &contentv1.DataRecord{
 				ID:       ksid.NewID(),
 				Data:     map[string]any{"name": "test", "value": "data"},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 
 			t.Run("AppendRecord", func(t *testing.T) {
@@ -1275,7 +1277,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					ID:       record.ID,
 					Data:     map[string]any{"name": "updated", "value": "new data"},
 					Created:  record.Created,
-					Modified: storagev1.Now(),
+					Modified: apitime.Now(),
 				}
 				if err := replaceTestRecord(t, ctx, ws, tableID, record, updated.Data, author); err != nil {
 					t.Fatalf("failed to update record: %v", err)
@@ -1341,8 +1343,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       testTableID,
 				Title:    "Test Table",
 				Type:     NodeTypeTable,
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 				Properties: []contentv1.Property{
 					{Name: "name", Type: contentv1.PropertyTypeText},
 					{Name: "value", Type: contentv1.PropertyTypeText},
@@ -1355,8 +1357,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			initialRecord := &contentv1.DataRecord{
 				ID:       ksid.NewID(),
 				Data:     map[string]any{"name": "original", "value": "data"},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.AppendRecord(ctx, testTableID, initialRecord, author); err != nil {
 				t.Fatalf("failed to append record: %v", err)
@@ -1366,7 +1368,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       initialRecord.ID,
 				Data:     map[string]any{"name": "updated", "value": "new data"},
 				Created:  initialRecord.Created,
-				Modified: storagev1.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := replaceTestRecord(t, ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
 				t.Fatalf("failed to update record: %v", err)
@@ -1404,8 +1406,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       testTableID,
 				Title:    "Test Table",
 				Type:     NodeTypeTable,
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 				Properties: []contentv1.Property{
 					{Name: "name", Type: contentv1.PropertyTypeText},
 				},
@@ -1417,8 +1419,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			initialRecord := &contentv1.DataRecord{
 				ID:       ksid.NewID(),
 				Data:     map[string]any{"name": "test"},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.AppendRecord(ctx, testTableID, initialRecord, author); err != nil {
 				t.Fatalf("failed to append record: %v", err)
@@ -1428,7 +1430,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       initialRecord.ID,
 				Data:     nil, // Explicitly nil
 				Created:  initialRecord.Created,
-				Modified: storagev1.Now(),
+				Modified: apitime.Now(),
 			}
 
 			if err := replaceTestRecord(t, ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
@@ -2396,7 +2398,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			record := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"number": "1"}, Created: storagev1.Now(), Modified: storagev1.Now()}
+			record := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"number": "1"}, Created: apitime.Now(), Modified: apitime.Now()}
 			if err := ws.AppendRecord(t.Context(), node.ID, record, author); err != nil {
 				t.Fatal(err)
 			}
@@ -2697,54 +2699,13 @@ func TestWorkspaceFileStore(t *testing.T) {
 			})
 		})
 
-		t.Run("same-size rewrites keep metadata width", func(t *testing.T) {
-			// A millisecond ending in zero must not serialize shorter than a later one, and
-			// the first rewrite of a created table must keep its layout.
-			fixed := time.Now().Truncate(time.Second).Add(120 * time.Millisecond)
-			synctest.Test(t, func(t *testing.T) {
-				time.Sleep(time.Until(fixed))
-				_, ws, _ := initWS(t)
-				n, err := ws.CreateTableUnderParent(t.Context(), 0, "Before", []contentv1.Property{{Name: "text", Type: contentv1.PropertyTypeText}}, author)
-				if err != nil {
-					t.Fatal(err)
-				}
-				r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"text": "before"}, Created: storagev1.Now(), Modified: storagev1.Now()}
-				if err := ws.AppendRecord(t.Context(), n.ID, r, author); err != nil {
-					t.Fatal(err)
-				}
-				_, used, err := ws.GetWorkspaceUsage()
-				if err != nil {
-					t.Fatal(err)
-				}
-				q := ws.EffectiveQuotas()
-				q.MaxStorageBytes = used
-				ws.quotas = &q
-				time.Sleep(3 * time.Millisecond)
-				revision, err := RecordRevision(r)
-				if err != nil {
-					t.Fatal(err)
-				}
-				stored, err := ws.ReadTable(n.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := ws.ReplaceRecord(t.Context(), n.ID, r.ID, map[string]any{"text": "latter"}, revision, stored.SchemaRevision, author); err != nil {
-					t.Fatalf("same-size record: %v", err)
-				}
-				n.Title = "Latter"
-				if err := ws.WriteTable(t.Context(), n, false, author); err != nil {
-					t.Fatalf("same-size title: %v", err)
-				}
-			})
-		})
-
 		t.Run("record growth and shrinking over limit", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			n, err := ws.CreateTableUnderParent(t.Context(), 0, "Records", nil, author)
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"text": strings.Repeat("a", 200)}, Created: storagev1.Now(), Modified: storagev1.Time(1_000_000_000_999)}
+			r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"text": strings.Repeat("a", 200)}, Created: apitime.Now(), Modified: apitime.UnixMilli(1_000_000_000_999)}
 			_, used, err := ws.GetWorkspaceUsage()
 			if err != nil {
 				t.Fatal(err)
@@ -3034,8 +2995,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       tableID,
 				Title:    "Test",
 				Type:     NodeTypeTable,
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.WriteTable(ctx, tableNode, true, author); err != nil {
 				t.Fatalf("failed to create table: %v", err)
@@ -3045,8 +3006,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				rec := &contentv1.DataRecord{
 					ID:       ksid.NewID(),
 					Data:     map[string]any{"name": "Record"},
-					Created:  storagev1.Now(),
-					Modified: storagev1.Now(),
+					Created:  apitime.Now(),
+					Modified: apitime.Now(),
 				}
 				if err := ws.AppendRecord(ctx, tableID, rec, author); err != nil {
 					t.Fatalf("failed to create record %d: %v", i, err)
@@ -3056,8 +3017,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			rec := &contentv1.DataRecord{
 				ID:       ksid.NewID(),
 				Data:     map[string]any{"name": "Extra"},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.AppendRecord(ctx, tableID, rec, author); err == nil {
 				t.Error("expected record quota exceeded error")
@@ -3086,8 +3047,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       tableID,
 				Title:    "Test",
 				Type:     NodeTypeTable,
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.WriteTable(ctx, tableNode, true, author); err != nil {
 				t.Fatalf("failed to create table: %v", err)
@@ -3097,8 +3058,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			record := &contentv1.DataRecord{
 				ID:       recordID,
 				Data:     map[string]any{"field": strings.Repeat("a", 100)},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.AppendRecord(ctx, tableID, record, author); err != nil {
 				t.Fatalf("failed to create record: %v", err)
@@ -3386,8 +3347,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 				ID:       nodeID,
 				Title:    "Hybrid",
 				Type:     NodeTypeTable,
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			if err := ws.WriteTable(ctx, hybridNode, false, author); err != nil {
 				t.Fatalf("failed to add table metadata: %v", err)
@@ -3463,8 +3424,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 		t.Run("table slot, schema, records and replacement", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			id := ksid.NewID()
-			props := json.RawMessage(`[{"name":"Name","type":"text"},{"name":"Done","type":"checkbox"}]`)
-			at := storagev1.ToTime(time.Unix(1_700_000_000, 0))
+			props := jsontext.Value(`[{"name":"Name","type":"text"},{"name":"Done","type":"checkbox"}]`)
+			at := apitime.FromTime(time.Unix(1_700_000_000, 0))
 			records := make([]*contentv1.DataRecord, 4)
 			for i := range records {
 				records[i] = &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"Name": fmt.Sprintf("row %d %s", i, strings.Repeat("x", 1000))}, Created: at, Modified: at}
@@ -3556,10 +3517,10 @@ func TestWorkspaceFileStore(t *testing.T) {
 		t.Run("a JSONL-only table is a table node after a restart", func(t *testing.T) {
 			svc, ws, wsID := initWS(t)
 			id := ksid.NewID()
-			at := storagev1.ToTime(time.Unix(1_700_000_000, 0))
+			at := apitime.FromTime(time.Unix(1_700_000_000, 0))
 			record := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"Name": "Alpha"}, Created: at, Modified: at}
 			unit := &ImportedNode{ID: id, Table: &ImportedTable{
-				Properties: json.RawMessage(`[{"name":"Name","type":"text"}]`),
+				Properties: jsontext.Value(`[{"name":"Name","type":"text"}]`),
 				Records:    []*contentv1.DataRecord{record},
 			}}
 			if err := ws.ImportNode(t.Context(), unit); err != nil {
@@ -3698,7 +3659,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					_, ws, _ := initWS(t)
 					a, b := ksid.NewID(), ksid.NewID()
 					for _, id := range []ksid.ID{a, b} {
-						unit := &ImportedNode{ID: id, Table: &ImportedTable{Properties: json.RawMessage(`[{"name":"Name","type":"text"}]`)}}
+						unit := &ImportedNode{ID: id, Table: &ImportedTable{Properties: jsontext.Value(`[{"name":"Name","type":"text"}]`)}}
 						if err := ws.ImportNode(t.Context(), unit); err != nil {
 							t.Fatal(err)
 						}
@@ -3808,7 +3769,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Title != big || got.Created != n.Created || got.Modified.Before(n.Created) {
+			if got.Title != big || got.Created != n.Created || got.Modified.UnixMilli() < n.Created.UnixMilli() {
 				t.Fatalf("ReadTable: created=%v modified=%v, want created %v", got.Created, got.Modified, n.Created)
 			}
 			// Snapshot readers keep their bound, so a mutation fails before it writes.
@@ -4281,7 +4242,7 @@ func TestExtractLinkedNodeIDs(t *testing.T) {
 // writePageFixture creates exact-ID legacy fixtures; production creates pages through CreatePageUnderParent.
 // writePage builds test fixtures without a history commit.
 func writePage(ws *WorkspaceFileStore, id, parentID ksid.ID, title, content string) (*Node, error) {
-	now := storagev1.Now()
+	now := apitime.Now()
 	p := &page{
 		title:    title,
 		content:  content,
@@ -4455,7 +4416,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		body := strings.Repeat("x", 256<<10)
-		now := storagev1.Now()
+		now := apitime.Now()
 		record := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"body": body}, Created: now, Modified: now}
 		if err := ws.AppendRecord(b.Context(), table.ID, record, author); err != nil {
 			b.Fatal(err)
@@ -4497,7 +4458,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			b.Fatal(err)
 		}
 		for range 1000 {
-			r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"name": "Representative record", "number": int64(9007199254740993)}, Created: storagev1.Now(), Modified: storagev1.Now()}
+			r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"name": "Representative record", "number": int64(9007199254740993)}, Created: apitime.Now(), Modified: apitime.Now()}
 			if err := table.Append(r); err != nil {
 				b.Fatal(err)
 			}
@@ -4627,8 +4588,8 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			ID:       dbID,
 			Title:    "Benchmark Table",
 			Type:     NodeTypeTable,
-			Created:  storagev1.Now(),
-			Modified: storagev1.Now(),
+			Created:  apitime.Now(),
+			Modified: apitime.Now(),
 			Properties: []contentv1.Property{
 				{Name: "Title", Type: "text"},
 				{Name: "Value", Type: "number"},
@@ -4644,8 +4605,8 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 			for i := range b.N {
 				record := &contentv1.DataRecord{
 					ID:       ksid.NewID(),
-					Created:  storagev1.Now(),
-					Modified: storagev1.Now(),
+					Created:  apitime.Now(),
+					Modified: apitime.Now(),
 					Data: map[string]any{
 						"c1": "Item",
 						"c2": i,
@@ -4663,7 +4624,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 		b.Run("IterRecords", func(b *testing.B) {
 			// Prepare a table with 1000 records
 			readDBID := ksid.NewID()
-			readNode := &Node{ID: readDBID, Title: "Read Bench", Type: NodeTypeTable, Created: storagev1.Now(), Modified: storagev1.Now()}
+			readNode := &Node{ID: readDBID, Title: "Read Bench", Type: NodeTypeTable, Created: apitime.Now(), Modified: apitime.Now()}
 			if err := wsStore.WriteTable(ctx, readNode, true, author); err != nil {
 				b.Fatal(err)
 			}
@@ -4671,8 +4632,8 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 				record := &contentv1.DataRecord{
 					ID:       ksid.NewID(),
 					Data:     map[string]any{"c1": "test"},
-					Created:  storagev1.Now(),
-					Modified: storagev1.Now(),
+					Created:  apitime.Now(),
+					Modified: apitime.Now(),
 				}
 				if err := wsStore.AppendRecord(ctx, readDBID, record, author); err != nil {
 					b.Fatal(err)
@@ -4695,7 +4656,7 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 		// Benchmark Reading Page of Records
 		b.Run("ReadRecordsPage", func(b *testing.B) {
 			readDBID := ksid.ID(100)
-			readNode := &Node{ID: readDBID, Title: "Read Bench Page", Type: NodeTypeTable, Created: storagev1.Now(), Modified: storagev1.Now()}
+			readNode := &Node{ID: readDBID, Title: "Read Bench Page", Type: NodeTypeTable, Created: apitime.Now(), Modified: apitime.Now()}
 			if err := wsStore.WriteTable(ctx, readNode, true, author); err != nil {
 				b.Fatal(err)
 			}
@@ -4704,8 +4665,8 @@ func BenchmarkWorkspaceFileStore(b *testing.B) {
 				record := &contentv1.DataRecord{
 					ID:       ksid.NewID(),
 					Data:     map[string]any{"c1": "test"},
-					Created:  storagev1.Now(),
-					Modified: storagev1.Now(),
+					Created:  apitime.Now(),
+					Modified: apitime.Now(),
 				}
 				if err := wsStore.AppendRecord(ctx, readDBID, record, author); err != nil {
 					b.Fatal(err)
@@ -5127,7 +5088,7 @@ func newSyncFixture(t *testing.T, backend git.Backend) *syncFixture {
 	if f.table, err = f.remote.CreateTableUnderParent(f.ctx, 0, "Base table", []contentv1.Property{{Name: "a", Type: contentv1.PropertyTypeText}}, git.Author{}); err != nil {
 		t.Fatal(err)
 	}
-	r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"a": "0"}, Created: storagev1.Now(), Modified: storagev1.Now()}
+	r := &contentv1.DataRecord{ID: ksid.NewID(), Data: map[string]any{"a": "0"}, Created: apitime.Now(), Modified: apitime.Now()}
 	if err := f.remote.AppendRecord(f.ctx, f.table.ID, r, git.Author{}); err != nil {
 		t.Fatal(err)
 	}

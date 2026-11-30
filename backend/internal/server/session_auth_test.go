@@ -4,7 +4,7 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +17,7 @@ import (
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
@@ -80,7 +81,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Backdate the persisted use beyond the recording resolution.
-		stale := storagev1.ToTime(time.Now().Add(-2 * time.Hour))
+		stale := apitime.FromTime(time.Now().Add(-2 * time.Hour))
 		data, err := os.ReadFile(path) //nolint:gosec // G304: fixture path comes from t.TempDir
 		if err != nil {
 			t.Fatal(err)
@@ -113,7 +114,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 		if err := restarted.FlushUses(); err != nil {
 			t.Fatal(err)
 		}
-		if s, err := restarted.Get(sid); err != nil || !s.LastUsed.After(stale) {
+		if s, err := restarted.Get(sid); err != nil || s.LastUsed.UnixMilli() <= stale.UnixMilli() {
 			t.Fatalf("authenticated request did not record use: %v", err)
 		}
 	})
@@ -176,7 +177,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 					hash = utils.HashToken(token)
 				}
 				if name != "missing session" {
-					if _, err := sessions.CreateWithID(sid, uid, hash, "Browser", "", "", storagev1.ToTime(storedExp), 0); err != nil {
+					if _, err := sessions.CreateWithID(sid, uid, hash, "Browser", "", "", apitime.FromTime(storedExp), 0); err != nil {
 						t.Fatal(err)
 					}
 				}

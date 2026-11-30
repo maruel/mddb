@@ -83,15 +83,15 @@ describe("TableTable", () => {
       id: "rec-1",
       data: { Name: "Alice", Age: 30, Active: true, Birthday: "1994-05-15", Status: "active" },
       revision: "0".repeat(64),
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     },
     {
       id: "rec-2",
       data: { Name: "Bob", Age: 25, Active: false, Birthday: "1999-08-20", Status: "inactive" },
       revision: "0".repeat(64),
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     },
   ];
 

@@ -111,7 +111,7 @@ export const WorkspaceDataProvider: ParentComponent = (props) => {
       const version = operation.refreshVersion;
       try {
         const response = await operation.client.listNodeChildren("0", operation.controller.signal);
-        if (!current(operation) || version === operation.refreshVersion) return response.nodes ?? [];
+        if (!current(operation) || version === operation.refreshVersion) return response.nodes;
       } catch (error) {
         if (!current(operation) || version === operation.refreshVersion) throw error;
         console.warn("Superseded workspace read failed", error);

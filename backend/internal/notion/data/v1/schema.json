@@ -117,7 +117,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "icon": {
           "type": [
@@ -136,7 +137,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "parent_id": {
           "type": [

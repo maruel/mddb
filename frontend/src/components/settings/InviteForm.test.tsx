@@ -11,7 +11,7 @@ const invitation = {
   email: "",
   role: "member",
   invite_url: "https://example.test/accept-invitation/org?token=secret",
-  expires_at: 1900000000,
+  expires_at: new Date(1900000000 * 1000),
 };
 const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 

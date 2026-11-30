@@ -184,9 +184,7 @@ export const EditorProvider: ParentComponent = (props) => {
       title: node.title,
       content: spaContent,
       revision: node.revision ?? "",
-      // API responses may omit metadata despite the generated type.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      modified: node.modified ?? null,
+      modified: node.modified,
     });
     const [outcome, setOutcome] = createSignal<SaveOutcome>("idle");
     const [pending, setPending] = createSignal<Promise<boolean> | null>(null);
@@ -659,7 +657,7 @@ export const EditorProvider: ParentComponent = (props) => {
       const resp = await ws.getNodeTitles({ IDs: linkedIds.join(",") });
       if (!saveCurrent(scope)) return;
 
-      setLinkedNodeTitles(resp.titles || {});
+      setLinkedNodeTitles(resp.titles);
     } catch {
       // Silent failure - just use stored titles in links
       setLinkedNodeTitles({});
@@ -803,7 +801,7 @@ export const EditorProvider: ParentComponent = (props) => {
     try {
       const data = await ws.listNodeVersions(nodeId, { Limit: 100 });
       if (!current()) return;
-      setHistory({ commits: (data.history ?? []).filter((item): item is Commit => Boolean(item)), intent });
+      setHistory({ commits: data.history, intent });
       setShowHistory(true);
     } catch (err) {
       if (current()) setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);

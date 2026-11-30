@@ -89,8 +89,8 @@ test("another-device login preserves user permissions and supports individual re
     const created = sessions.sessions?.find((s) => !s.is_current);
     expect(created).toBeDefined();
     if (!created) throw new Error("Missing display session");
-    expect(created.expires_at - created.created).toBeGreaterThan(31 * 24 * 3600 - 1);
-    expect(created.expires_at - created.created).toBeLessThanOrEqual(31 * 24 * 3600);
+    expect(created.expires_at.getTime() - created.created.getTime()).toBeGreaterThan((31 * 24 * 3600 - 1) * 1000);
+    expect(created.expires_at.getTime() - created.created.getTime()).toBeLessThanOrEqual(31 * 24 * 3600 * 1000);
     await approverApi.revokeSession({ session_id: created.id });
     await expect(displayApi.getMe()).rejects.toThrow();
     expect((await approverApi.getMe()).email).toBe(email);
@@ -328,8 +328,8 @@ test("approval failures offer explicit localized recovery without replaying deci
       user_code: "BCDF-GHJK-MNPQ",
       ip: "192.0.2.0/24",
       user_agent: "Touchscreen car browser",
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 600000).toISOString(),
+      created_at: Date.now() / 1000,
+      expires_at: Date.now() / 1000 + 600,
       csrf_token: "test-csrf",
     };
     for (const [error, message] of [

@@ -3,8 +3,10 @@
 package v1
 
 import (
+	"time"
+
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // OrganizationInvitation represents an invitation for a user to join an organization.
@@ -15,10 +17,10 @@ type OrganizationInvitation struct {
 	Role           OrganizationRole `json:"role" jsonschema:"description=Role assigned upon acceptance"`
 	Token          string           `json:"token" jsonschema:"description=Secret token for invitation verification"`
 	InvitedBy      ksid.ID          `json:"invited_by" jsonschema:"description=User ID who created the invitation"`
-	ExpiresAt      storagev1.Time   `json:"expires_at" jsonschema:"description=Invitation expiration timestamp"`
-	Created        storagev1.Time   `json:"created" jsonschema:"description=Invitation creation timestamp"`
+	ExpiresAt      apitime.Time     `json:"expires_at" jsonschema:"description=Invitation expiration timestamp"`
+	Created        apitime.Time     `json:"created" jsonschema:"description=Invitation creation timestamp"`
 	ClaimedBy      ksid.ID          `json:"claimed_by,omitzero" jsonschema:"description=Account durably bound before membership creation"`
-	AcceptedAt     storagev1.Time   `json:"accepted_at,omitzero" jsonschema:"description=Completed acceptance time"`
+	AcceptedAt     apitime.Time     `json:"accepted_at,omitzero" jsonschema:"description=Completed acceptance time"`
 }
 
 // Clone returns a copy of the OrganizationInvitation.
@@ -51,5 +53,5 @@ func (i *OrganizationInvitation) Validate() error {
 
 // IsExpired returns true if the invitation has expired.
 func (i *OrganizationInvitation) IsExpired() bool {
-	return storagev1.Now().After(i.ExpiresAt)
+	return time.Now().After(i.ExpiresAt.AsTime())
 }

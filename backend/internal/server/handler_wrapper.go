@@ -3,11 +3,10 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -105,9 +104,7 @@ func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *ht
 	}
 
 	if len(body) > 0 {
-		d := json.NewDecoder(bytes.NewReader(body))
-		d.DisallowUnknownFields()
-		if err := d.Decode(input); err != nil {
+		if err := json.Unmarshal(body, input, json.RejectUnknownMembers(true)); err != nil {
 			slog.ErrorContext(ctx, "Failed to decode request body", "err", err)
 			writeAPIError(w, invalidBody("Invalid request body"))
 			return false
@@ -140,7 +137,7 @@ func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, outp
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	if err := json.NewEncoder(w).Encode(output); err != nil {
+	if err := json.MarshalWrite(w, output); err != nil {
 		slog.ErrorContext(ctx, "Failed to encode response", "err", err)
 	}
 }
@@ -885,7 +882,7 @@ func writeErrorResponseWithCode(w http.ResponseWriter, statusCode int, code dto.
 		Details: details,
 	}
 
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := json.MarshalWrite(w, response); err != nil {
 		slog.Error("Failed to encode error response", "error", err)
 	}
 }

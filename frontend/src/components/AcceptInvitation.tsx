@@ -228,7 +228,7 @@ export default function AcceptInvitation() {
                       {info().email ? t("invitations.boundTo", { email: info().email }) : t("invitations.bearerHint")}
                     </p>
                     <p class={styles.hint}>
-                      {t("invitations.expires", { date: new Date(info().expires_at * 1000).toLocaleDateString() })}
+                      {t("invitations.expires", { date: info().expires_at.toLocaleDateString() })}
                     </p>
                     <Show
                       when={user()}

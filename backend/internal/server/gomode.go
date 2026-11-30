@@ -3,15 +3,14 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"iter"
 	"log/slog"
 	"math"
@@ -172,7 +171,7 @@ func goModeSessionOwner(ctx context.Context) (string, error) {
 func writeMCPError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(mcp.JSONRPCResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &mcp.JSONRPCError{Code: -32001, Message: message}})
+	_ = json.MarshalWrite(w, mcp.JSONRPCResponse{JSONRPC: "2.0", ID: jsontext.Value("null"), Error: &mcp.JSONRPCError{Code: -32001, Message: message}})
 }
 
 type workspaceRegistry struct {
@@ -453,7 +452,7 @@ func (m *workspaceRegistry) createTable(ctx context.Context, req *mcp.ToolReques
 		}
 		parentID = id
 	}
-	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: in.Properties})
+	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: tableColumns(in.Properties)})
 	if err != nil {
 		return mutationToolError(err)
 	}
@@ -494,9 +493,9 @@ func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest
 // QUOTA_EXCEEDED with its resource and limit.
 func mutationToolError(err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
 	err = handlers.StorageError(err)
-	out := mcpschema.MutationError{Error: err.Error(), Code: dto.ErrorCodeInternal}
+	out := mcpschema.MutationError{Error: err.Error(), Code: string(dto.ErrorCodeInternal)}
 	if api, ok := errors.AsType[dto.ErrorWithStatus](err); ok {
-		out.Code = api.Code()
+		out.Code = string(api.Code())
 		if details := api.Details(); len(details) > 0 {
 			out.Details = details
 			out.CurrentRevision, _ = details["current_revision"].(string)
@@ -1052,12 +1051,7 @@ func (m *workspaceRegistry) decodeCursor(raw, kind string, parent, node ksid.ID,
 		return c, errors.New("invalid cursor")
 	}
 	var got mcpschema.Cursor
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if err = d.Decode(&got); err != nil {
-		return c, errors.New("invalid cursor")
-	}
-	if err = d.Decode(new(any)); !errors.Is(err, io.EOF) {
+	if err = json.Unmarshal(b, &got, json.RejectUnknownMembers(true)); err != nil {
 		return c, errors.New("invalid cursor")
 	}
 	if got.Version != 1 || got.Workspace != m.wsID || got.Kind != kind || got.Parent != parent || got.Node != node || got.Limit != limit || got.Offset < 0 {
@@ -1441,7 +1435,7 @@ func (m *workspaceRegistry) queryRecords(ctx context.Context, req *mcp.ToolReque
 
 func (m *workspaceRegistry) recordSnapshot(ctx context.Context, resource *recordResource) (mcpschema.RecordsSnapshot, error) {
 	uri := resource.uri()
-	out := mcpschema.RecordsSnapshot{URI: uri, Records: []dto.DataRecordResponse{}}
+	out := mcpschema.RecordsSnapshot{URI: uri, Records: []mcpschema.Record{}}
 	read, err := m.beginResourceRead(ctx, uri, resource.node, resource.record, watchRecords)
 	if err != nil {
 		return out, err
@@ -1454,7 +1448,7 @@ func (m *workspaceRegistry) recordSnapshot(ctx context.Context, resource *record
 			}
 			return out, err
 		}
-		out.Records = append(out.Records, dto.DataRecordResponse{ID: record.ID, Data: record.Data, Created: record.Created, Modified: record.Modified})
+		out.Records = append(out.Records, mcpRecord((*dto.DataRecordResponse)(record)))
 	} else {
 		// The host owns saved-view filtering/sorting. Fetch one look-ahead row to
 		// certify continuation without interpreting a bounded page as deletion.
@@ -1462,15 +1456,19 @@ func (m *workspaceRegistry) recordSnapshot(ctx context.Context, resource *record
 		if err != nil {
 			return out, err
 		}
-		out.Records = page.Records
-		if len(out.Records) > resource.limit {
-			out.Records = out.Records[:resource.limit]
+		rows := page.Records
+		if len(rows) > resource.limit {
+			rows = rows[:resource.limit]
 			next := *resource
 			next.offset += resource.limit
 			out.NextURI = next.uri()
 		}
+		for i := range rows {
+			out.Records = append(out.Records, mcpRecord(&rows[i]))
+		}
 	}
-	encoded, err := json.Marshal(&out)
+	// Sorted record keys keep the revision stable across reads.
+	encoded, err := json.Marshal(&out, json.Deterministic(true))
 	if err != nil {
 		return out, err
 	}
@@ -1668,7 +1666,7 @@ func projectConversationState(state mcpschema.ConversationContext) (gomode.Conve
 	for _, resource := range state.Resources {
 		model.Resources = append(model.Resources, mcpschema.ModelResource{URI: resource.URI, Revision: resource.Revision, Aspects: resource.Aspects, State: resource.State})
 		model.OmittedCount--
-		encoded, marshalErr := json.MarshalIndent(model, "", "  ")
+		encoded, marshalErr := json.Marshal(model, jsontext.WithIndent("  "))
 		if marshalErr != nil {
 			return out, marshalErr
 		}
@@ -1678,7 +1676,7 @@ func projectConversationState(state mcpschema.ConversationContext) (gomode.Conve
 			break
 		}
 	}
-	encoded, err := json.MarshalIndent(model, "", "  ")
+	encoded, err := json.Marshal(model, jsontext.WithIndent("  "))
 	if err != nil {
 		return out, err
 	}
@@ -1688,7 +1686,7 @@ func projectConversationState(state mcpschema.ConversationContext) (gomode.Conve
 }
 
 func contextResource(uri string, projection gomode.ConversationContext) (mcp.ResourcesReadResult, error) {
-	result, err := mcp.ResourceJSON(uri, json.RawMessage(*projection.Content))
+	result, err := mcp.ResourceJSON(uri, jsontext.Value(*projection.Content))
 	projection.Content = nil
 	result.Meta = mcp.MetaObject{gomode.ConversationContextMetaKey: projection}
 	return result, err

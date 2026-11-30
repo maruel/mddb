@@ -8,6 +8,7 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import type { NodeResponse, UserResponse } from "@sdk/types.gen";
 import { OrgRoleOwner, WSRoleAdmin, WSRoleViewer } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
@@ -21,12 +22,14 @@ const account: UserResponse = {
   email: "account@example.com",
   name: "Account",
   session_id: "session",
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   workspace_id: "workspace",
   workspace_role: WSRoleViewer,
   organization_id: "org",
-  organizations: [{ id: "org-member", user_id: "account", organization_id: "org", role: "org:member", created: 1 }],
+  organizations: [
+    { id: "org-member", user_id: "account", organization_id: "org", role: "org:member", created: new Date(1000) },
+  ],
   workspaces: [
     {
       id: "workspace-member",
@@ -35,7 +38,7 @@ const account: UserResponse = {
       organization_id: "org",
       role: WSRoleViewer,
       settings: { notifications: true },
-      created: 1,
+      created: new Date(1000),
     },
   ],
   settings: { theme: "system", language: "en" },
@@ -43,8 +46,8 @@ const account: UserResponse = {
 const node = (id: string): NodeResponse => ({
   id,
   title: id,
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   has_page: true,
   has_table: false,
 });
@@ -127,7 +130,7 @@ function mount(path: string, toolsInitiallyMounted: boolean) {
   ));
   return () => setTools(true);
 }
-const empty = () => Response.json({ nodes: [] });
+const empty = () => wireResponse({ nodes: [] });
 describe("WorkspaceDataContext", () => {
   beforeEach(() => {
     user = account;
@@ -140,8 +143,8 @@ describe("WorkspaceDataContext", () => {
     window.goModeHost = {};
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/auth/session")) return Response.json({ user });
-      if (url.endsWith("/auth/me")) return Response.json(user);
+      if (url.endsWith("/auth/session")) return wireResponse({ user });
+      if (url.endsWith("/auth/me")) return wireResponse(user);
       if (url.endsWith("/nodes/0/children")) {
         rootRequests.push(url);
         if (init?.signal) rootSignals.push(init.signal);
@@ -215,10 +218,10 @@ describe("WorkspaceDataContext", () => {
     expect(writes).toEqual([]);
   });
 
-  it("prepares nullable empty roots through welcome initialization and the canonical read", async () => {
+  it("prepares empty roots through welcome initialization and the canonical read", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
-    rootResponses.push(Response.json({ nodes: null }), Response.json({ nodes: null }));
-    welcomeResponses.push(Response.json({ id: "welcome" }));
+    rootResponses.push(empty(), empty());
+    welcomeResponses.push(wireResponse({ id: "welcome" }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
     expect([...data.nodes]).toEqual([]);
@@ -242,13 +245,13 @@ describe("WorkspaceDataContext", () => {
     expect(rootRequests).toHaveLength(1);
     expect(data.ready()).toBe(false);
     expect(product.preparation()?.ready()).toBe(false);
-    welcome.resolve(Response.json({ id: "welcome" }));
+    welcome.resolve(wireResponse({ id: "welcome" }));
     await waitFor(() => expect(rootRequests).toHaveLength(2));
     InitialEventSource.latest.onopen?.(new Event("open"));
     final.resolve(empty());
     await waitFor(() => expect(rootRequests).toHaveLength(3));
     expect(product.preparation()?.ready()).toBe(false);
-    fresh.resolve(Response.json({ nodes: [node("welcome")] }));
+    fresh.resolve(wireResponse({ nodes: [node("welcome")] }));
     await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
   });
 
@@ -263,18 +266,16 @@ describe("WorkspaceDataContext", () => {
       await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
       await waitFor(() => expect(rootSignals[0]!.aborted).toBe(true));
     } finally {
-      old.resolve(Response.json({ nodes: [node("retired")] }));
+      old.resolve(wireResponse({ nodes: [node("retired")] }));
     }
     await waitFor(() => expect(data.nodes).toEqual([]));
   });
 
   it("keeps cached roots usable after a refresh fails without restarting the failed read", async () => {
-    rootResponses.push(Response.json({ nodes: [node("current")] }));
+    rootResponses.push(wireResponse({ nodes: [node("current")] }));
     mount("/settings/user", true);
     await waitFor(() => expect(data.ready()).toBe(true));
-    rootResponses.push(
-      Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }),
-    );
+    rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }));
     await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
     expect(data.ready()).toBe(true);
     await expect(data.prepareWorkspace()).resolves.toEqual([node("current")]);
@@ -289,7 +290,7 @@ describe("WorkspaceDataContext", () => {
   });
 
   it("requires explicit retry after failure and queues invalidated canonical reads under the same owner", async () => {
-    rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
+    rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
     mount("/settings/user", true);
     await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
     await expect(data.prepareWorkspace()).rejects.toThrow("Roots unavailable");
@@ -307,11 +308,11 @@ describe("WorkspaceDataContext", () => {
     const joinedRefresh = data.refreshRoots();
     expect(rootRequests).toHaveLength(3);
     expect(data.ready()).toBe(true);
-    response.resolve(Response.json({ nodes: [node("obsolete")] }));
+    response.resolve(wireResponse({ nodes: [node("obsolete")] }));
     await waitFor(() => expect(rootRequests).toHaveLength(4));
     expect(rootSignals[2]!.aborted).toBe(false);
     expect(data.nodes.some((entry) => entry.id === "obsolete")).toBe(false);
-    fresh.resolve(Response.json({ nodes: [node("current")] }));
+    fresh.resolve(wireResponse({ nodes: [node("current")] }));
     await Promise.all([refresh, preparation, joinedRefresh]);
     expect(data.nodes[0]?.id).toBe("current");
     expect(rootRequests).toHaveLength(4);
@@ -320,16 +321,14 @@ describe("WorkspaceDataContext", () => {
   for (const initial of ["workspace", "settings"] as const) {
     it(`keeps failed ${initial} roots across route changes and retries with current route admission`, async () => {
       user = { ...account, workspace_role: WSRoleAdmin };
-      rootResponses.push(
-        Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }),
-      );
+      rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
       mount(initial === "workspace" ? "/w/@workspace" : "/settings/user", true);
       await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
       const failure = data.preparationError();
       rootResponses.push(empty());
       if (initial === "settings") {
-        welcomeResponses.push(Response.json({ id: "welcome" }));
-        rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+        welcomeResponses.push(wireResponse({ id: "welcome" }));
+        rootResponses.push(wireResponse({ nodes: [node("welcome")] }));
       }
       const destination = initial === "workspace" ? "/settings/user" : "/w/@workspace";
       navigate(destination);
@@ -345,8 +344,8 @@ describe("WorkspaceDataContext", () => {
       if (initial === "workspace") {
         expect(writes).toHaveLength(0);
         expect(rootRequests).toHaveLength(2);
-        welcomeResponses.push(Response.json({ id: "welcome" }));
-        rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+        welcomeResponses.push(wireResponse({ id: "welcome" }));
+        rootResponses.push(wireResponse({ nodes: [node("welcome")] }));
         navigate("/w/@workspace");
         await waitFor(() => expect(data.nodes[0]?.id).toBe("welcome"));
       }
@@ -357,12 +356,10 @@ describe("WorkspaceDataContext", () => {
 
   it("retains a failed refresh and its cached snapshot through both route policies", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
-    rootResponses.push(Response.json({ nodes: [node("current")] }));
+    rootResponses.push(wireResponse({ nodes: [node("current")] }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.ready()).toBe(true));
-    rootResponses.push(
-      Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }),
-    );
+    rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }));
     await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
     const failure = data.preparationError();
     rootResponses.push(empty());
@@ -387,11 +384,11 @@ describe("WorkspaceDataContext", () => {
     it(`retains the failed ${stage} stage on settings entry and retries without a welcome write`, async () => {
       user = { ...account, workspace_role: WSRoleAdmin };
       rootResponses.push(empty());
-      const failure = Response.json(
+      const failure = wireResponse(
         { error: { code: "NOT_FOUND", message: "Preparation unavailable" } },
         { status: 404 },
       );
-      welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
+      welcomeResponses.push(stage === "welcome" ? failure : wireResponse({ id: "welcome" }));
       if (stage === "final-read") rootResponses.push(failure);
       mount("/w/@workspace", true);
       await waitFor(() => expect(data.preparationError()).toContain("Preparation unavailable"));
@@ -413,7 +410,7 @@ describe("WorkspaceDataContext", () => {
   it("keeps provisioning failure until explicit retry and respects read-only settings on retry", async () => {
     user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
     welcomeResponses.push(
-      Response.json({ error: { code: "NOT_FOUND", message: "Provision unavailable" } }, { status: 404 }),
+      wireResponse({ error: { code: "NOT_FOUND", message: "Provision unavailable" } }, { status: 404 }),
     );
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.preparationError()).toContain("Provision unavailable"));
@@ -431,13 +428,13 @@ describe("WorkspaceDataContext", () => {
   it("retries a failed welcome write before publishing its final roots", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
     rootResponses.push(empty());
-    welcomeResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Welcome failed" } }, { status: 404 }));
+    welcomeResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Welcome failed" } }, { status: 404 }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.preparationError()).not.toBeNull());
     expect(rootRequests).toHaveLength(1);
     expect(product.preparation()?.ready()).toBe(false);
-    welcomeResponses.push(Response.json({ id: "welcome" }));
-    rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+    welcomeResponses.push(wireResponse({ id: "welcome" }));
+    rootResponses.push(wireResponse({ nodes: [node("welcome")] }));
     await data.retryPreparation();
     expect(writes).toHaveLength(2);
     expect(rootRequests).toHaveLength(2);
@@ -448,7 +445,7 @@ describe("WorkspaceDataContext", () => {
   it("settles a failed welcome retry by reading when current permission no longer allows creation", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
     rootResponses.push(empty());
-    welcomeResponses.push(Response.json({ error: { code: "FORBIDDEN", message: "Creation denied" } }, { status: 403 }));
+    welcomeResponses.push(wireResponse({ error: { code: "FORBIDDEN", message: "Creation denied" } }, { status: 403 }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.preparationError()).not.toBeNull());
     auth.setUser({ ...user, workspace_role: WSRoleViewer });
@@ -462,14 +459,14 @@ describe("WorkspaceDataContext", () => {
   for (const stage of ["provision", "roots", "welcome", "final-read"] as const) {
     it(`keeps the ${stage} preparation failure independent of route error replacement and clearing`, async () => {
       user = { ...account, workspace_role: WSRoleAdmin };
-      const failure = Response.json({ error: { code: "NOT_FOUND", message: `${stage} unavailable` } }, { status: 404 });
+      const failure = wireResponse({ error: { code: "NOT_FOUND", message: `${stage} unavailable` } }, { status: 404 });
       if (stage === "provision") {
         user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
         welcomeResponses.push(failure);
       } else if (stage === "roots") rootResponses.push(failure);
       else {
         rootResponses.push(empty());
-        welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
+        welcomeResponses.push(stage === "welcome" ? failure : wireResponse({ id: "welcome" }));
         if (stage === "final-read") rootResponses.push(failure);
       }
       mount("/w/@workspace", true);
@@ -486,7 +483,7 @@ describe("WorkspaceDataContext", () => {
   }
 
   it("recovers initial failure without resetting usable readiness for ordinary refreshes", async () => {
-    rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Missing" } }, { status: 404 }));
+    rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Missing" } }, { status: 404 }));
     mount("/settings/user", true);
     await waitFor(() => expect(data.preparationError()).not.toBeNull());
     expect(product.preparation()?.ready()).toBe(false);
@@ -513,7 +510,7 @@ describe("WorkspaceDataContext", () => {
     auth.setUser({ ...account, workspace_id: "replacement" });
     await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
     expect(first.ready()).toBe(false);
-    old.resolve(Response.json({ nodes: [node("retired")] }));
+    old.resolve(wireResponse({ nodes: [node("retired")] }));
     expect(await retiredResult).toMatchObject({ name: "AbortError" });
     expect(data.nodes).toEqual([]);
     expect(rootRequests).toHaveLength(2);
@@ -557,11 +554,11 @@ describe("WorkspaceDataContext", () => {
     await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
     const welcome = Promise.withResolvers<Response>();
     welcomeResponses.push(welcome.promise);
-    rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+    rootResponses.push(wireResponse({ nodes: [node("welcome")] }));
     navigate("/w/@workspace");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(product.preparation()?.ready()).toBe(true);
-    welcome.resolve(Response.json({ id: "welcome" }));
+    welcome.resolve(wireResponse({ id: "welcome" }));
     await waitFor(() => expect(data.nodes).toHaveLength(1));
     rootResponses.push(empty());
     await data.refreshRoots();
@@ -582,12 +579,12 @@ describe("WorkspaceDataContext", () => {
         if (init.signal) provisioningSignals.push(init.signal);
         if (url.endsWith("/organizations")) {
           user = { ...user, organizations: [{ ...account.organizations![0]!, role: OrgRoleOwner }] };
-          return Response.json({ id: "org" });
+          return wireResponse({ id: "org" });
         }
-        if (url.endsWith("/workspaces")) return Response.json({ id: "workspace" });
+        if (url.endsWith("/workspaces")) return wireResponse({ id: "workspace" });
         if (url.endsWith("/switch-workspace")) {
           user = { ...account, workspace_role: WSRoleAdmin };
-          return Response.json({ user });
+          return wireResponse({ user });
         }
         throw new Error(`Unexpected provisioning request ${url}`);
       }
@@ -604,10 +601,10 @@ describe("WorkspaceDataContext", () => {
     await waitFor(() => expect(provisioningSignals.every((signal) => signal.aborted)).toBe(true));
     expect(welcomeSignals[0]!.aborted).toBe(false);
     expect(data.ready()).toBe(false);
-    welcome.resolve(Response.json({ id: "welcome" }));
+    welcome.resolve(wireResponse({ id: "welcome" }));
     await waitFor(() => expect(rootRequests).toHaveLength(2));
     expect(data.ready()).toBe(false);
-    canonical.resolve(Response.json({ nodes: [node("welcome")] }));
+    canonical.resolve(wireResponse({ nodes: [node("welcome")] }));
     await waitFor(() => expect(data.ready()).toBe(true));
     expect(data.nodes[0]?.id).toBe("welcome");
     expect(welcomeSignals[0]!.aborted).toBe(false);
@@ -618,9 +615,9 @@ describe("WorkspaceDataContext", () => {
       user = { ...account, workspace_role: WSRoleAdmin };
       rootResponses.push(
         empty(),
-        Response.json({ error: { code: "NOT_FOUND", message: "Final read failed" } }, { status: 404 }),
+        wireResponse({ error: { code: "NOT_FOUND", message: "Final read failed" } }, { status: 404 }),
       );
-      welcomeResponses.push(Response.json({ id: "welcome" }));
+      welcomeResponses.push(wireResponse({ id: "welcome" }));
       mount("/w/@workspace", true);
       await waitFor(() => {
         expect(data.preparationError()).not.toBeNull();
@@ -629,7 +626,7 @@ describe("WorkspaceDataContext", () => {
       expect(rootRequests).toHaveLength(2);
       expect(writes).toHaveLength(1);
       expect(product.preparation()?.ready()).toBe(false);
-      rootResponses.push(Response.json({ nodes: recoveredNodes }));
+      rootResponses.push(wireResponse({ nodes: recoveredNodes }));
       await data.retryPreparation();
       expect(data.nodes).toEqual(recoveredNodes);
       expect(data.preparationError()).toBeNull();
@@ -642,11 +639,11 @@ describe("WorkspaceDataContext", () => {
   it("refreshes a pre-subscription root snapshot when the first stream opens", async () => {
     vi.stubGlobal("EventSource", InitialEventSource);
     const initial = Promise.withResolvers<Response>();
-    rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
+    rootResponses.push(initial.promise, wireResponse({ nodes: [node("fresh")] }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(rootRequests).toHaveLength(1));
     InitialEventSource.latest.onopen?.(new Event("open"));
-    initial.resolve(Response.json({ nodes: [node("obsolete")] }));
+    initial.resolve(wireResponse({ nodes: [node("obsolete")] }));
     await waitFor(() => expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]));
     expect(rootRequests).toHaveLength(2);
     expect(product.preparation()?.ready()).toBe(true);
@@ -654,12 +651,12 @@ describe("WorkspaceDataContext", () => {
 
   it("coalesces forced refreshes behind an obsolete root read and ignores its failure", async () => {
     const initial = Promise.withResolvers<Response>();
-    rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
+    rootResponses.push(initial.promise, wireResponse({ nodes: [node("fresh")] }));
     mount("/settings/user", true);
     await waitFor(() => expect(rootRequests).toHaveLength(1));
     const first = data.refreshRoots();
     const second = data.refreshRoots();
-    initial.resolve(Response.json({ error: { code: "NOT_FOUND", message: "Old read failed" } }, { status: 404 }));
+    initial.resolve(wireResponse({ error: { code: "NOT_FOUND", message: "Old read failed" } }, { status: 404 }));
     await Promise.all([first, second]);
     expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]);
     expect(data.preparationError()).toBeNull();
@@ -676,17 +673,17 @@ describe("WorkspaceDataContext", () => {
         pageReads++;
         return pageReads === 1
           ? initial.promise
-          : Promise.resolve(Response.json({ ...node("page"), title: "Fresh page" }));
+          : Promise.resolve(wireResponse({ ...node("page"), title: "Fresh page" }));
       }
       return fetch(input, init);
     });
-    rootResponses.push(Response.json({ nodes: [node("page")] }), Response.json({ nodes: [node("page")] }));
+    rootResponses.push(wireResponse({ nodes: [node("page")] }), wireResponse({ nodes: [node("page")] }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.ready()).toBe(true));
     const loading = workspace.loadNode("page", { refresh: false });
     await waitFor(() => expect(pageReads).toBe(1));
     InitialEventSource.latest.onopen?.(new Event("open"));
-    initial.resolve(Response.json({ ...node("page"), title: "Obsolete page" }));
+    initial.resolve(wireResponse({ ...node("page"), title: "Obsolete page" }));
     await loading;
     expect(workspace.selectedNodeData()?.title).toBe("Fresh page");
     expect(pageReads).toBe(2);
@@ -700,11 +697,11 @@ describe("WorkspaceDataContext", () => {
     vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
       if (String(input).endsWith("/nodes/parent/children")) {
         childReads++;
-        return childReads === 1 ? initial.promise : Promise.resolve(Response.json({ nodes: [node("fresh child")] }));
+        return childReads === 1 ? initial.promise : Promise.resolve(wireResponse({ nodes: [node("fresh child")] }));
       }
       return fetch(input, init);
     });
-    rootResponses.push(Response.json({ nodes: [node("parent")] }), Response.json({ nodes: [node("parent")] }));
+    rootResponses.push(wireResponse({ nodes: [node("parent")] }), wireResponse({ nodes: [node("parent")] }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(data.ready()).toBe(true));
     const loading = workspace.fetchNodeChildren("parent");
@@ -714,7 +711,7 @@ describe("WorkspaceDataContext", () => {
       expect(rootRequests).toHaveLength(2);
       expect(data.loadingNodes()).toBe(false);
     });
-    initial.resolve(Response.json({ nodes: [node("obsolete child")] }));
+    initial.resolve(wireResponse({ nodes: [node("obsolete child")] }));
     await loading;
     expect(data.nodes[0]?.children?.map((value) => value.id)).toEqual(["fresh child"]);
     expect(childReads).toBe(2);

@@ -4,15 +4,14 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
-
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -410,7 +409,7 @@ func (h *NodeHandler) UpdateTable(ctx context.Context, wsID ksid.ID, user *ident
 		}
 		node.Title = req.Title
 		node.Properties = propertiesToEntity(req.Properties)
-		node.Modified = storagev1.Now()
+		node.Modified = apitime.Now()
 		return nil
 	})
 	if err != nil {
@@ -585,7 +584,7 @@ func (h *NodeHandler) CreateRecord(ctx context.Context, wsID ksid.ID, user *iden
 	}
 
 	id := ksid.NewID()
-	now := storagev1.Now()
+	now := apitime.Now()
 	record := &contentv1.DataRecord{
 		ID:       id,
 		Data:     coercedData,

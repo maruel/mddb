@@ -27,7 +27,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "email": {
           "type": [
@@ -39,7 +40,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -83,7 +85,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "installation_id": {
           "type": [
@@ -96,7 +99,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "last_sync_error": {
           "type": [
@@ -163,7 +167,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -266,7 +271,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "provider": {
           "anyOf": [
@@ -309,7 +315,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -354,7 +361,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "claimed_by": {
           "type": [
@@ -367,7 +375,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "email": {
           "type": [
@@ -379,7 +388,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -428,7 +438,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -594,7 +605,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "endpoint": {
           "type": [
@@ -697,7 +709,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "device_info": {
           "type": [
@@ -709,7 +722,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -728,13 +742,15 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "revoked_at": {
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "token_hash": {
           "type": [
@@ -759,7 +775,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "email": {
           "type": [
@@ -790,7 +807,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "name": {
           "type": [
@@ -904,7 +922,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "git_remote": {
           "anyOf": [
@@ -966,7 +985,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "claimed_by": {
           "type": [
@@ -979,7 +999,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "email": {
           "type": [
@@ -991,7 +1012,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [
@@ -1040,7 +1062,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "id": {
           "type": [

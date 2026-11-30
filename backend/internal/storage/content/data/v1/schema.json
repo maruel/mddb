@@ -9,7 +9,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         },
         "data": {
           "type": [
@@ -28,7 +29,8 @@
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
         }
       }
     },
@@ -369,7 +371,7 @@
       "description": "Table is metadata.json, which defines a table. The store writes every key, and\nomits Created only when it rewrites a table whose file had none; the Notion\nimporter writes only Views. Fields follow key order, so the encoding matches\nthe map the store wrote before this type existed, byte for byte.",
       "properties": {
         "created": {
-          "description": "Created keeps its stored bytes through rewrites, so an unchanged schema\ndoes not grow past a quota; earlier releases wrote other widths.",
+          "description": "Created is kept through rewrites.",
           "allOf": [
             {}
           ]

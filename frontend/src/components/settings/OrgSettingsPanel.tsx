@@ -120,9 +120,8 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       if (activeTab() === "members" && isAdmin()) {
         const [membersData, invsData] = await Promise.all([org.listUsers(), org.listOrgInvitations()]);
         if (!current()) return;
-        setMembers(membersData.users || []);
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- API or persisted data can omit fields despite the generated types.
-        setInvitations(invsData.invitations?.filter((i): i is OrgInvitationResponse => !!i) || []);
+        setMembers(membersData.users);
+        setInvitations(invsData.invitations);
       }
 
       if (activeTab() === "settings" || activeTab() === "quotas") {

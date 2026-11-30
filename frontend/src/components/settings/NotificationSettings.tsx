@@ -56,10 +56,10 @@ export default function NotificationSettings() {
     const p = prefs();
     if (!p) return { email: false, web: false };
 
-    const override = p.overrides?.[type];
+    const override = p.overrides[type];
     if (override) return override;
 
-    return p.defaults?.[type] ?? { email: false, web: false };
+    return p.defaults[type] ?? { email: false, web: false };
   };
 
   const setChannel = async (type: string, channel: "email" | "web", value: boolean) => {

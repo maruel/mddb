@@ -8,7 +8,7 @@ import (
 	"math"
 	"testing"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
@@ -72,8 +72,8 @@ func TestDataRecord(t *testing.T) {
 			original := &contentv1.DataRecord{
 				ID:       ksid.ID(1),
 				Data:     map[string]any{"name": "test", "count": 42},
-				Created:  storagev1.Now(),
-				Modified: storagev1.Now(),
+				Created:  apitime.Now(),
+				Modified: apitime.Now(),
 			}
 			clone := original.Clone()
 			if clone.ID != original.ID {

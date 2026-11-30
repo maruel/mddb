@@ -11,10 +11,9 @@ import (
 	"sync"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -232,7 +231,7 @@ func (s *Service) updateLastSync(wsID ksid.ID) {
 	if _, err := s.wsSvc.Modify(wsID, func(ws *identityv1.Workspace) error {
 		ws.GitRemote.SyncStatus = "idle"
 		ws.GitRemote.LastSyncError = ""
-		ws.GitRemote.LastSync = storagev1.Now()
+		ws.GitRemote.LastSync = apitime.Now()
 		return nil
 	}); err != nil {
 		slog.Error("Failed to update last sync", "wsID", wsID, "err", err)

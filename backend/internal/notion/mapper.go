@@ -9,10 +9,9 @@ import (
 	"strings"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/storage/content"
 )
@@ -142,8 +141,8 @@ func (m *Mapper) MapDatabase(db *Database) (*content.Node, error) {
 		ParentID: m.resolveParentID(db.Parent),
 		Title:    richTextToPlain(db.Title),
 		Type:     content.NodeTypeTable,
-		Created:  storagev1.ToTime(db.CreatedTime),
-		Modified: storagev1.ToTime(db.LastEditedTime),
+		Created:  apitime.FromTime(db.CreatedTime),
+		Modified: apitime.FromTime(db.LastEditedTime),
 	}
 
 	// Convert properties to mddb schema
@@ -304,8 +303,8 @@ func (m *Mapper) MapPage(page *Page) (*content.Node, error) {
 		ParentID: m.resolveParentID(page.Parent),
 		Title:    title,
 		Type:     content.NodeTypeDocument,
-		Created:  storagev1.ToTime(page.CreatedTime),
-		Modified: storagev1.ToTime(page.LastEditedTime),
+		Created:  apitime.FromTime(page.CreatedTime),
+		Modified: apitime.FromTime(page.LastEditedTime),
 	}
 
 	return node, nil
@@ -383,8 +382,8 @@ func (m *Mapper) MapDatabasePage(ctx context.Context, page *Page, schema map[str
 	record := &contentv1.DataRecord{
 		ID:       recordID,
 		Data:     make(map[string]any),
-		Created:  storagev1.ToTime(page.CreatedTime),
-		Modified: storagev1.ToTime(page.LastEditedTime),
+		Created:  apitime.FromTime(page.CreatedTime),
+		Modified: apitime.FromTime(page.LastEditedTime),
 	}
 
 	// Map each property value

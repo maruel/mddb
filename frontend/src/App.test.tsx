@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi, waitFor } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { sessionFromMe } from "@tests/session";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
@@ -52,7 +53,7 @@ function routeResponse(url: string, init?: RequestInit): Promise<Response> {
   }
   const unauthenticated = url.endsWith("/auth/me");
   return Promise.resolve(
-    Response.json(
+    wireResponse(
       {
         error: {
           code: unauthenticated ? "UNAUTHORIZED" : "NOT_FOUND",
@@ -112,7 +113,7 @@ const mockUser: UserResponse = {
       organization_id: "org-1",
       organization_name: "Test Org",
       role: "org:member",
-      created: 1704067200,
+      created: new Date(1704067200 * 1000),
     },
   ],
   workspaces: [
@@ -124,12 +125,12 @@ const mockUser: UserResponse = {
       organization_id: "org-1",
       role: WSRoleViewer,
       settings: { notifications: true },
-      created: 1704067200,
+      created: new Date(1704067200 * 1000),
     },
   ],
   settings: { theme: "light", language: "en" },
-  created: 1704067200,
-  modified: 1704067200,
+  created: new Date(1704067200 * 1000),
+  modified: new Date(1704067200 * 1000),
 };
 
 const mockNodes = [
@@ -698,7 +699,7 @@ describe("App", () => {
             organization_id: "new-org-1",
             organization_name: "Test's Organization",
             role: "org:owner",
-            created: 1704067200,
+            created: new Date(1704067200 * 1000),
           },
         ],
         organization_id: "new-org-1",
@@ -761,7 +762,7 @@ describe("App", () => {
             organization_id: "org-1",
             organization_name: "Org 1",
             role: "org:member",
-            created: 1704067200,
+            created: new Date(1704067200 * 1000),
           },
           {
             id: "mem-2",
@@ -769,7 +770,7 @@ describe("App", () => {
             organization_id: "org-2",
             organization_name: "Org 2",
             role: "org:admin",
-            created: 1704067200,
+            created: new Date(1704067200 * 1000),
           },
         ],
       };

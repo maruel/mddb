@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -23,6 +23,7 @@ import (
 	"github.com/gomodedev/gomode/oauth/oauthserver"
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
@@ -126,7 +127,7 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 	} else {
 		token, err = gomode.IssueServiceScopedToken(&gomode.ScopedTokenClaims{
 			ServiceKind: "mddb", ServiceInstanceID: c.InstanceID, BackendOrigin: c.Issuer,
-			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: time.Now().Add(5 * time.Minute),
+			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: apitime.FromTime(time.Now().Add(5 * time.Minute)),
 		}, c.key)
 	}
 	if err != nil {
@@ -135,21 +136,21 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(voicev2.ServiceAuthorization{Kind: "mddb", InstanceID: c.InstanceID, BaseURL: c.Issuer, Token: token}); err != nil {
+	if err := json.MarshalWrite(w, voicev2.ServiceAuthorization{Kind: "mddb", InstanceID: c.InstanceID, BaseURL: c.Issuer, Token: token}); err != nil {
 		slog.WarnContext(r.Context(), "write voice token", "err", err)
 	}
 }
 
 func (c *ExternalVoiceGateway) serveMetadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(oauth.AuthorizationServerMetadata{Issuer: c.Issuer, JWKSURI: c.Issuer + "/oauth/jwks", ScopesSupported: []string{voicegateway.DefaultVoiceScope}}); err != nil {
+	if err := json.MarshalWrite(w, oauth.AuthorizationServerMetadata{Issuer: c.Issuer, JWKSURI: c.Issuer + "/oauth/jwks", ScopesSupported: []string{voicegateway.DefaultVoiceScope}}); err != nil {
 		slog.WarnContext(r.Context(), "write voice issuer metadata", "err", err)
 	}
 }
 
 func (c *ExternalVoiceGateway) serveJWKS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(oauth.JWKSet{Keys: c.tokens.JWK()}); err != nil {
+	if err := json.MarshalWrite(w, oauth.JWKSet{Keys: c.tokens.JWK()}); err != nil {
 		slog.WarnContext(r.Context(), "write voice signing keys", "err", err)
 	}
 }

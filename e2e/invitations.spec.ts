@@ -88,7 +88,7 @@ test("workspace bearer invitation retains its scope through signup without perso
     await recipient.goto(invitation.invite_url);
     await expect(recipient.getByRole("heading", { name: "Invitation", exact: true })).toBeVisible();
     await expect(
-      recipient.getByText(`Expires ${new Date(invitation.expires_at * 1000).toLocaleDateString("en-US")}`, {
+      recipient.getByText(`Expires ${invitation.expires_at.toLocaleDateString("en-US")}`, {
         exact: true,
       }),
     ).toBeVisible();

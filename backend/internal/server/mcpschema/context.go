@@ -50,7 +50,7 @@ type ConversationContext struct {
 	Version      int64             `json:"version"`
 	Focus        *ServiceFocus     `json:"focus,omitempty"`
 	Resources    []ResourceContext `json:"resources"`
-	OmittedCount int               `json:"omittedCount,omitempty"`
+	OmittedCount int               `json:"omittedCount,omitzero"`
 }
 
 // ModelResource describes mddb's public freshness semantics, without transport routing.

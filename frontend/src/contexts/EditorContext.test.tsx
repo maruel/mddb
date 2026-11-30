@@ -7,6 +7,7 @@ import { Router, Route, useLocation, useNavigate } from "@solidjs/router";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import type { NodeResponse, UpdatePageRequest, UserResponse } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { sessionFromMe } from "@tests/session";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
@@ -24,12 +25,14 @@ const account: UserResponse = {
   email: "account@example.com",
   name: "Account",
   session_id: "session",
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   workspace_id: "workspace",
   workspace_role: "ws:editor",
   organization_id: "org",
-  organizations: [{ id: "orgmember", user_id: "account", organization_id: "org", role: "org:member", created: 1 }],
+  organizations: [
+    { id: "orgmember", user_id: "account", organization_id: "org", role: "org:member", created: new Date(1000) },
+  ],
   workspaces: [
     {
       id: "membership",
@@ -38,7 +41,7 @@ const account: UserResponse = {
       organization_id: "org",
       role: "ws:editor",
       settings: { notifications: true },
-      created: 1,
+      created: new Date(1000),
     },
   ],
   settings: { theme: "system", language: "en" },
@@ -48,8 +51,8 @@ const node = (id: string, title: string, revision: string): NodeResponse => ({
   title,
   revision,
   content: "body",
-  created: 1,
-  modified: firstHasPage ? 1 : 0,
+  created: new Date(1000),
+  modified: new Date(firstHasPage ? 1000 : 0),
   has_page: firstHasPage,
   has_table: firstHasTable,
   icon: firstIcon,
@@ -176,7 +179,7 @@ function mount(locale?: "en" | "fr" | "de" | "es") {
     </I18nProvider>
   ));
 }
-const saved = (title: string, revision: string) => Response.json({ node: node("one", title, revision) });
+const saved = (title: string, revision: string) => wireResponse({ node: node("one", title, revision) });
 describe("EditorContext", () => {
   beforeEach(() => {
     calls = [];
@@ -198,20 +201,20 @@ describe("EditorContext", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       const me = () =>
-        Response.json({
+        wireResponse({
           ...account,
           workspace_name: accountWorkspaceName,
           settings: { ...account.settings, language: accountLocale },
         });
       if (url.endsWith("/auth/session")) return sessionFromMe(me());
       if (url.endsWith("/auth/me")) return me();
-      if (url.endsWith("/auth/browser/logout")) return Response.json({ ok: true });
+      if (url.endsWith("/auth/browser/logout")) return wireResponse({ ok: true });
       if (url.endsWith("/switch-workspace")) {
         switches++;
-        return switchResponse ?? Response.json({ user: { ...account, workspace_id: "other" } });
+        return switchResponse ?? wireResponse({ user: { ...account, workspace_id: "other" } });
       }
       if (url.endsWith("/nodes/0/children"))
-        return Response.json({ nodes: [node("one", "Original", firstRevision), node("two", "Other", firstRevision)] });
+        return wireResponse({ nodes: [node("one", "Original", firstRevision), node("two", "Other", firstRevision)] });
       if (url.endsWith("/nodes/one/page") && init?.method === "POST")
         return new Promise<Response>((resolve, reject) =>
           calls.push({ body: JSON.parse(String(init.body)) as UpdatePageRequest, resolve, reject }),
@@ -223,20 +226,20 @@ describe("EditorContext", () => {
       if (url.endsWith("/nodes/one") && documentHold) {
         documentHold.started.resolve();
         await documentHold.release;
-        return Response.json(node("one", firstTitle, firstRevision));
+        return wireResponse(node("one", firstTitle, firstRevision));
       }
       if (url.endsWith("/nodes/one") && latestReply) return latestReply;
       if (url.includes("/nodes/one/history") && historyReply) return historyReply;
-      if (url.endsWith("/nodes/one") && latest) return Response.json(latest);
+      if (url.endsWith("/nodes/one") && latest) return wireResponse(latest);
       if (/\/nodes\/(one|two)$/.test(url))
         return (
           (url.endsWith("two") ? nodeResponse : null) ??
-          Response.json(
+          wireResponse(
             node(url.endsWith("one") ? "one" : "two", url.endsWith("one") ? firstTitle : "Other", firstRevision),
           )
         );
-      if (url.endsWith("/notifications/unread-count")) return Response.json({ count: 0 });
-      return Response.json({ titles: {}, assets: [], history: [], nodes: [] });
+      if (url.endsWith("/notifications/unread-count")) return wireResponse({ count: 0 });
+      return wireResponse({ titles: {}, assets: [], history: [], nodes: [] });
     });
   });
 
@@ -306,7 +309,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(calls).toHaveLength(1));
       editor.handleTitleChange("Original");
       if (outcome === "unknown") calls[0]!.reject(new TypeError("Response lost after commit"));
-      else calls[0]!.resolve(Response.json({ error: { code: "CONFLICT", message: "Changed" } }, { status: 409 }));
+      else calls[0]!.resolve(wireResponse({ error: { code: "CONFLICT", message: "Changed" } }, { status: 409 }));
       expect(await saving).toBe(false);
       expect(editor.hasUnsavedChanges()).toBe(false);
       expect(editor.saveIssue()).toBe(outcome);
@@ -424,7 +427,7 @@ describe("EditorContext", () => {
     const saving = editor.beginIntent().drain();
     await waitFor(() => expect(calls).toHaveLength(1));
     calls[0]!.resolve(
-      Response.json(
+      wireResponse(
         {
           error: { code: "QUOTA_EXCEEDED", message: "Quota exceeded: maximum 0 storage bytes allowed" },
           details: { resource: "storage bytes", limit: 0 },
@@ -490,9 +493,9 @@ describe("EditorContext", () => {
         editor.handleContentChange("Typed body");
         const releaseSchema = async () => {
           schema.resolve(
-            Response.json(
+            wireResponse(
               removed
-                ? { id: "one", title: "Remote title", properties: null, views: null, schema_revision: "" }
+                ? { id: "one", title: "Remote title", properties: [], schema_revision: "" }
                 : {
                     id: "one",
                     title: "Remote title",
@@ -522,9 +525,7 @@ describe("EditorContext", () => {
           has_table: !removed,
           schema_revision: removed ? "" : "after",
         });
-        expect(workspace.selectedNodeData()?.properties).toEqual(
-          removed ? undefined : [{ name: "Remote", type: "text" }],
-        );
+        expect(workspace.selectedNodeData()?.properties).toEqual(removed ? [] : [{ name: "Remote", type: "text" }]);
         expect(editor.title()).toBe("Typed title");
         expect(editor.content()).toBe("Typed body");
         expect(editor.hasUnsavedChanges()).toBe(true);
@@ -609,7 +610,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(currentPath).toBe("/w/workspace/one"));
       if (!openBeforeReturn) FakeEventSource.current.onopen?.(new Event("open"));
       await waitFor(() => expect(editor.title()).toBe("Fresh active page"));
-      destination.resolve(Response.json(node("two", "Canceled destination", firstRevision)));
+      destination.resolve(wireResponse(node("two", "Canceled destination", firstRevision)));
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       expect(workspace.selectedNodeId()).toBe("one");
       expect(workspace.loadingNodeId()).toBeNull();
@@ -627,7 +628,7 @@ describe("EditorContext", () => {
     vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
       if (String(input).endsWith("/nodes/one")) {
         reads++;
-        if (returned) return Promise.resolve(Response.json(node("one", "Fresh returned page", firstRevision)));
+        if (returned) return Promise.resolve(wireResponse(node("one", "Fresh returned page", firstRevision)));
         if (reads > 1) return interrupted.promise.then((response) => response.clone());
       }
       return fetch(input, init);
@@ -642,8 +643,8 @@ describe("EditorContext", () => {
     returned = true;
     navigate("/w/workspace/one");
     await waitFor(() => expect(editor.title()).toBe("Fresh returned page"));
-    interrupted.resolve(Response.json(node("one", "Obsolete interrupted refresh", firstRevision)));
-    destination.resolve(Response.json(node("two", "Canceled destination", firstRevision)));
+    interrupted.resolve(wireResponse(node("one", "Obsolete interrupted refresh", firstRevision)));
+    destination.resolve(wireResponse(node("two", "Canceled destination", firstRevision)));
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(editor.title()).toBe("Fresh returned page");
     expect(workspace.selectedNodeId()).toBe("one");
@@ -666,7 +667,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
       FakeEventSource.current.onopen?.(new Event("open"));
       if (replacement === "destination") {
-        destination.resolve(Response.json(node("two", "Other", firstRevision)));
+        destination.resolve(wireResponse(node("two", "Other", firstRevision)));
         await waitFor(() => expect(editor.title()).toBe("Other"));
       } else {
         auth.setUser({ ...account, workspace_id: "replacement" });
@@ -676,7 +677,7 @@ describe("EditorContext", () => {
       firstTitle = "Fresh replacement read";
       navigate(replacement === "destination" ? "/w/workspace/one" : "/w/replacement/one");
       await waitFor(() => expect(editor.title()).toBe("Fresh replacement read"));
-      destination.resolve(Response.json(node("two", "Retired destination", firstRevision)));
+      destination.resolve(wireResponse(node("two", "Retired destination", firstRevision)));
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       expect(editor.title()).toBe("Fresh replacement read");
       expect(reads).toBe(2);
@@ -702,12 +703,12 @@ describe("EditorContext", () => {
     navigate("/w/workspace/one");
     await waitFor(() => expect(reads).toBe(2));
     editor.handleContentChange("Private returned draft");
-    refreshing.resolve(Response.json(node("one", "Fresh remote title", firstRevision)));
+    refreshing.resolve(wireResponse(node("one", "Fresh remote title", firstRevision)));
     await waitFor(() => expect(editor.externalChange()).toBe(true));
     expect(editor.content()).toBe("Private returned draft");
     expect(editor.title()).toBe("Original");
     await waitFor(() => expect(workspace.breadcrumbPath().at(-1)?.title).toBe("Fresh remote title"));
-    destination.resolve(Response.json(node("two", "Canceled destination", firstRevision)));
+    destination.resolve(wireResponse(node("two", "Canceled destination", firstRevision)));
   });
 
   it("resumes the active document's deferred refresh when a workspace switch fails", async () => {
@@ -746,13 +747,13 @@ describe("EditorContext", () => {
         }
         if (url.endsWith("/nodes/one"))
           return Promise.resolve(
-            Response.json({
+            wireResponse({
               ...node("one", "Original", firstRevision),
               parent_id: moved ? "two" : "parent",
             }),
           );
         if (url.endsWith("/nodes/parent")) {
-          if (!holdAncestor) return Promise.resolve(Response.json(node("parent", "Old parent", firstRevision)));
+          if (!holdAncestor) return Promise.resolve(wireResponse(node("parent", "Old parent", firstRevision)));
           const signal = init?.signal;
           if (!signal) throw new Error("Missing selected ancestry signal");
           signals.push(signal);
@@ -768,7 +769,7 @@ describe("EditorContext", () => {
             ancestor.promise.then(resolve, reject);
           });
         }
-        if (url.endsWith("/nodes/two")) return Promise.resolve(Response.json(node("two", "New parent", firstRevision)));
+        if (url.endsWith("/nodes/two")) return Promise.resolve(wireResponse(node("two", "New parent", firstRevision)));
         return fetcher(input, init);
       });
       const previousSource = FakeEventSource.current;
@@ -778,7 +779,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(workspaceData.ready()).toBe(true));
       await waitFor(() => expect(workspaceData.loadingNodes()).toBe(false));
       if (rootOperation === "retry") {
-        rootResponses.push(Response.json({ error: { message: "Roots unavailable" } }, { status: 403 }));
+        rootResponses.push(wireResponse({ error: { message: "Roots unavailable" } }, { status: 403 }));
         await expect(workspaceData.refreshRoots()).rejects.toMatchObject({ status: 403 });
       }
       holdAncestor = true;
@@ -792,7 +793,7 @@ describe("EditorContext", () => {
       const preparing = rootOperation === "retry" ? workspaceData.retryPreparation() : workspaceData.refreshRoots();
       expect(signals[0]?.aborted).toBe(true);
       expect(stopped).toBe(true);
-      root.resolve(Response.json({ nodes: [node("two", "New parent", firstRevision)] }));
+      root.resolve(wireResponse({ nodes: [node("two", "New parent", firstRevision)] }));
       await preparing;
       await waitFor(() => expect(workspace.loadingNodeId()).toBeNull());
       expect(workspace.breadcrumbPath().map((entry) => entry.id)).toEqual(["two", "one"]);
@@ -802,7 +803,7 @@ describe("EditorContext", () => {
       expect(editor.title()).toBe("Private title survives root replacement");
       expect(editor.hasUnsavedChanges()).toBe(true);
       expect(workspaceData.preparationError()).toBeNull();
-      ancestor.resolve(Response.json(node("parent", "Obsolete parent", firstRevision)));
+      ancestor.resolve(wireResponse(node("parent", "Obsolete parent", firstRevision)));
       expect(workspace.breadcrumbPath().map((entry) => entry.id)).toEqual(["two", "one"]);
     });
   }
@@ -817,12 +818,12 @@ describe("EditorContext", () => {
     vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
       const id = String(input).split("/").at(-1);
       if (id === "one")
-        return Promise.resolve(Response.json({ ...node("one", "Original", firstRevision), parent_id: "parent" }));
+        return Promise.resolve(wireResponse({ ...node("one", "Original", firstRevision), parent_id: "parent" }));
       if (id === "parent") {
         parentReads++;
         return refreshing
           ? failing.promise
-          : Promise.resolve(Response.json(node("parent", "Complete parent", firstRevision)));
+          : Promise.resolve(wireResponse(node("parent", "Complete parent", firstRevision)));
       }
       return fetch(input, init);
     });
@@ -858,10 +859,10 @@ describe("EditorContext", () => {
         destinationReads++;
         return destinationReads === 1
           ? destination.promise
-          : Promise.resolve(Response.json(node("two", "Other", firstRevision)));
+          : Promise.resolve(wireResponse(node("two", "Other", firstRevision)));
       }
       if (String(input).endsWith("/nodes/two/page") && init?.method === "POST")
-        return Promise.resolve(Response.json({ node: node("two", "Destination draft", "b".repeat(64)) }));
+        return Promise.resolve(wireResponse({ node: node("two", "Destination draft", "b".repeat(64)) }));
       return fetch(input, init);
     });
     mount();
@@ -870,7 +871,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
     FakeEventSource.current.onopen?.(new Event("open"));
     expect(editor.editingLocked()).toBe(true);
-    destination.resolve(Response.json(node("two", "Other", firstRevision)));
+    destination.resolve(wireResponse(node("two", "Other", firstRevision)));
     await waitFor(() => expect(editor.title()).toBe("Other"));
     expect(currentPath).toBe("/w/workspace/two");
     expect(workspace.selectedNodeId()).toBe("two");
@@ -906,7 +907,7 @@ describe("EditorContext", () => {
         const id = String(input).split("/").at(-1);
         if (id === "one")
           return Promise.resolve(
-            Response.json({
+            wireResponse({
               ...node("one", "Original", firstRevision),
               content: moved ? "Fresh body" : "body",
               parent_id: "middle",
@@ -914,7 +915,7 @@ describe("EditorContext", () => {
           );
         if (id === "middle")
           return Promise.resolve(
-            Response.json({
+            wireResponse({
               ...node("middle", moved ? "Renamed middle" : "Old middle", firstRevision),
               parent_id: moved ? "0" : "top",
             }),
@@ -928,13 +929,13 @@ describe("EditorContext", () => {
       mount();
       await waitFor(() => expect(topReads).toBe(1));
       if (!pendingPath) {
-        top.resolve(Response.json(node("top", "Old top", firstRevision)));
+        top.resolve(wireResponse(node("top", "Old top", firstRevision)));
         await waitFor(() => expect(workspace.breadcrumbPath()).toHaveLength(3));
       }
       if (dirty) editor.handleContentChange("Private body");
       moved = true;
       FakeEventSource.current.onopen?.(new Event("open"));
-      top.resolve(Response.json(node("top", "Old top", firstRevision)));
+      top.resolve(wireResponse(node("top", "Old top", firstRevision)));
       await waitFor(() =>
         expect(workspace.breadcrumbPath().map((entry) => entry.title)).toEqual(["Renamed middle", "Original"]),
       );
@@ -969,8 +970,8 @@ describe("EditorContext", () => {
       expect(editor.hasUnsavedChanges()).toBe(false);
       release(
         target === "node"
-          ? Response.json(node("two", "Other", firstRevision))
-          : Response.json({ user: { ...account, workspace_id: "other" } }),
+          ? wireResponse(node("two", "Other", firstRevision))
+          : wireResponse({ user: { ...account, workspace_id: "other" } }),
       );
       if (departing) await departing;
       await waitFor(() => expect(editor.editingLocked()).toBe(false));
@@ -1026,7 +1027,7 @@ describe("EditorContext", () => {
     editor.handleTitleChange("Canonical");
     editor.handleContentChange("Canonical body");
     calls[0]!.resolve(
-      Response.json({ node: { ...node("one", "Canonical", "b".repeat(64)), content: "Canonical body" } }),
+      wireResponse({ node: { ...node("one", "Canonical", "b".repeat(64)), content: "Canonical body" } }),
     );
     expect(await saving).toBe(true);
     expect(editor.title()).toBe("Canonical");
@@ -1205,9 +1206,15 @@ describe("EditorContext", () => {
     await workspace.loadNode("one", { refresh: true });
     await waitFor(() => expect(editor.title()).toBe("Reloaded title"));
     const commits = [
-      { hash: "commit", message: "Saved", author_name: "User", author_email: "user@example.com", timestamp: 1 },
+      {
+        hash: "commit",
+        message: "Saved",
+        author_name: "User",
+        author_email: "user@example.com",
+        timestamp: new Date(1000),
+      },
     ];
-    reply(Response.json({ history: commits }));
+    reply(wireResponse({ history: commits }));
     await loading;
     expect(intent.current()).toBe(true);
     expect(editor.showHistory()).toBe(true);
@@ -1223,7 +1230,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     editor.handleTitleChange("Retry draft");
     const retry = intent.drain();
-    calls[0]!.resolve(Response.json({ error: "invalid draft" }, { status: 422 }));
+    calls[0]!.resolve(wireResponse({ error: "invalid draft" }, { status: 422 }));
     expect(await first).toBe(false);
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.body).toEqual({ title: "Retry draft", content: "body", expected_revision: firstRevision });
@@ -1247,7 +1254,7 @@ describe("EditorContext", () => {
     const comparing = editor.compareChanges();
     expect(editor.saveIssue()).toBe(null);
     expect(editor.comparisonBlocked()).toBe(true);
-    calls[0]!.resolve(Response.json({ error: "invalid draft" }, { status: 422 }));
+    calls[0]!.resolve(wireResponse({ error: "invalid draft" }, { status: 422 }));
     expect(await first).toBe(false);
     expect(editor.saveIssue()).toBe(null);
     expect(editor.comparisonBlocked()).toBe(true);
@@ -1298,7 +1305,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(calls).toHaveLength(1));
       expect(workspace.selectedNodeId()).toBe("one");
       expect(currentPath).toBe("/w/workspace/one");
-      calls[0]!.resolve(Response.json({ error: { code: "CONFLICT", message: "Changed" } }, { status: 409 }));
+      calls[0]!.resolve(wireResponse({ error: { code: "CONFLICT", message: "Changed" } }, { status: 409 }));
       if (departure) await departure;
       await waitFor(() => expect(editor.saveIssue()).toBe("conflict"));
       expect(editor.title()).toBe("Private draft");
@@ -1335,7 +1342,7 @@ describe("EditorContext", () => {
       calls[0]!.resolve(
         outcome === "success"
           ? saved("Private draft", "b".repeat(64))
-          : Response.json({ error: { code: "CONFLICT", message: "Retired failure" } }, { status: 409 }),
+          : wireResponse({ error: { code: "CONFLICT", message: "Retired failure" } }, { status: 409 }),
       );
       await Promise.resolve();
       await Promise.resolve();
@@ -1441,9 +1448,9 @@ describe("EditorContext", () => {
       let failRead!: () => void;
       latestReply = new Promise<Response>((resolve, reject) => {
         failRead = () => {
-          if (failure === "http") resolve(Response.json({ error: "read forbidden" }, { status: 403 }));
+          if (failure === "http") resolve(wireResponse({ error: "read forbidden" }, { status: 403 }));
           else if (failure === "unversioned")
-            resolve(Response.json({ ...latest, has_page: false, has_table: true, revision: undefined }));
+            resolve(wireResponse({ ...latest, has_page: false, has_table: true, revision: undefined }));
           else reject(new Error("read reply lost"));
         };
       });
@@ -1485,7 +1492,7 @@ describe("EditorContext", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load latest version" }));
     await new Promise<void>((resolve) => setImmediate(resolve));
     editor.closeRecovery();
-    reply(Response.json(node("one", "Saved title", "c".repeat(64))));
+    reply(wireResponse(node("one", "Saved title", "c".repeat(64))));
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(editor.saveIssue()).toBe("unknown");
     expect(editor.recovery()).toBe(null);
@@ -1497,7 +1504,7 @@ describe("EditorContext", () => {
     editor.handleTitleChange("Draft");
     const saving = editor.beginIntent().drain();
     await waitFor(() => expect(calls).toHaveLength(1));
-    calls[0]!.resolve(Response.json({ error: "conflict" }, { status: 409 }));
+    calls[0]!.resolve(wireResponse({ error: "conflict" }, { status: 409 }));
     expect(await saving).toBe(false);
   }
 
@@ -1515,7 +1522,7 @@ describe("EditorContext", () => {
     const saving = editor.saveRecovery(session, { title: "Draft", content: "saved body" });
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.body).toEqual({ title: "Draft", content: "saved body", expected_revision: latest.revision });
-    calls[1]!.resolve(Response.json({ node: { ...latest, title: "Draft", revision: "c".repeat(64) } }));
+    calls[1]!.resolve(wireResponse({ node: { ...latest, title: "Draft", revision: "c".repeat(64) } }));
     expect(await saving).toBe(true);
     expect(editor.content()).toBe("saved body");
     expect(editor.hasUnsavedChanges()).toBe(false);
@@ -1532,7 +1539,7 @@ describe("EditorContext", () => {
     });
     const comparing = editor.compareChanges();
     editor.handleContentChange("typed while loading");
-    reply(Response.json(node("one", "Saved title", "b".repeat(64))));
+    reply(wireResponse(node("one", "Saved title", "b".repeat(64))));
     await comparing;
     const session = editor.recovery()!;
     expect(session.local.content).toBe("typed while loading");
@@ -1574,7 +1581,7 @@ describe("EditorContext", () => {
     await editor.compareChanges();
     const saving = editor.saveRecovery(editor.recovery()!, { title: "Reviewed draft", content: "reviewed body" });
     await waitFor(() => expect(calls).toHaveLength(2));
-    calls[1]!.resolve(Response.json({ error: "conflict" }, { status: 409 }));
+    calls[1]!.resolve(wireResponse({ error: "conflict" }, { status: 409 }));
     expect(await saving).toBe(false);
     expect(editor.title()).toBe("Reviewed draft");
     expect(editor.content()).toBe("reviewed body");
@@ -1598,7 +1605,7 @@ describe("EditorContext", () => {
     const comparing = editor.compareChanges();
     await auth.logout();
     await waitFor(() => expect(retired.title()).toBe(""));
-    reply(Response.json(node("one", "Private saved title", "b".repeat(64))));
+    reply(wireResponse(node("one", "Private saved title", "b".repeat(64))));
     await comparing;
     expect(retired.recovery()).toBe(null);
     expect(retired.recoveryError()).toBe(null);
@@ -1645,7 +1652,7 @@ describe("EditorContext", () => {
     const saving = editor.saveRecovery(session, { title: "  Reviewed  ", content: session.saved.content });
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.body.content).toBe("[linked](../TARGET/index.md)");
-    calls[1]!.resolve(Response.json({ node: { ...latest, title: "Reviewed", revision: "c".repeat(64) } }));
+    calls[1]!.resolve(wireResponse({ node: { ...latest, title: "Reviewed", revision: "c".repeat(64) } }));
     expect(await saving).toBe(true);
     expect(editor.title()).toBe("Reviewed");
     expect(editor.content()).toBe("[linked](/w/@workspace/@TARGET)");
@@ -1661,7 +1668,7 @@ describe("EditorContext", () => {
     });
     const comparing = editor.compareChanges();
     editor.closeRecovery();
-    reply(Response.json(node("one", "Late version", "b".repeat(64))));
+    reply(wireResponse(node("one", "Late version", "b".repeat(64))));
     await comparing;
     expect(editor.recovery()).toBe(null);
     expect(editor.recoveryLoading()).toBe(false);
@@ -1695,7 +1702,7 @@ describe("EditorContext", () => {
       });
       navigate("/settings");
       expect(currentPath).toBe("/w/workspace/one");
-      reply(Response.json(node("two", "Other", firstRevision)));
+      reply(wireResponse(node("two", "Other", firstRevision)));
       // Let the real lookup and its continuation run while the insertion is held.
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       finish();

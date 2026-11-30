@@ -2,7 +2,7 @@
 
 package mcpschema
 
-import "github.com/maruel/mddb/backend/internal/server/dto/v1"
+import "time"
 
 // ListNodesInput defines the list nodes input wire contract.
 type ListNodesInput struct {
@@ -48,8 +48,8 @@ type ReadNodeOutput struct {
 // can change independently. A continuation is another window, not a deletion.
 type NodeDetail struct {
 	Revision          string     `json:"revision,omitempty"`
-	ContentBytes      int64      `json:"contentBytes,omitempty"`
-	ContentTruncated  bool       `json:"contentTruncated,omitempty"`
+	ContentBytes      int64      `json:"contentBytes,omitzero"`
+	ContentTruncated  bool       `json:"contentTruncated,omitzero"`
 	NextContentCursor string     `json:"nextContentCursor,omitempty"`
 	NextContentURI    string     `json:"nextContentURI,omitempty"`
 	ID                string     `json:"id"`
@@ -59,8 +59,8 @@ type NodeDetail struct {
 	Content           string     `json:"content,omitempty"`
 	Properties        []Property `json:"properties,omitempty"`
 	Views             []View     `json:"views,omitempty"`
-	Created           float64    `json:"created"`
-	Modified          float64    `json:"modified"`
+	Created           time.Time  `json:"created"`
+	Modified          time.Time  `json:"modified"`
 	Tags              []string   `json:"tags,omitempty"`
 	FaviconURL        string     `json:"faviconUrl,omitempty"`
 	Icon              string     `json:"icon,omitempty"`
@@ -84,9 +84,17 @@ type CreatePageInput struct {
 
 // CreateTableInput defines the create table input wire contract.
 type CreateTableInput struct {
-	ParentID   string         `json:"parentId,omitempty" jsonschema:"description=Parent node ID; omit for workspace root"`
-	Title      string         `json:"title" jsonschema:"description=Table title"`
-	Properties []dto.Property `json:"properties" jsonschema:"description=Table column schema"`
+	ParentID   string        `json:"parentId,omitempty" jsonschema:"description=Parent node ID; omit for workspace root"`
+	Title      string        `json:"title" jsonschema:"description=Table title"`
+	Properties []ColumnInput `json:"properties" jsonschema:"description=Table column schema"`
+}
+
+// ColumnInput is one column that table_create defines.
+type ColumnInput struct {
+	Name     string         `json:"name"`
+	Type     string         `json:"type"`
+	Required bool           `json:"required,omitzero"`
+	Options  []SelectOption `json:"options,omitempty" jsonschema:"description=Allowed values of a select or multi_select column"`
 }
 
 // AppendNodeInput defines the append node input wire contract.
@@ -115,7 +123,7 @@ type WriteNodeOutput struct {
 // succeeded, so clients must not automatically rebase and repeat append.
 type MutationError struct {
 	Error           string         `json:"error"`
-	Code            dto.ErrorCode  `json:"code"`
+	Code            string         `json:"code"`
 	Details         map[string]any `json:"details,omitempty"`
 	CurrentRevision string         `json:"currentRevision,omitempty"`
 	Recovery        string         `json:"recovery,omitempty"`

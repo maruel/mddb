@@ -12,8 +12,8 @@ function node(id: string, title: string, partial: Partial<NodeResponse> = {}): N
     parent_id: "0",
     has_page: true,
     has_table: false,
-    created: Date.now(),
-    modified: Date.now(),
+    created: new Date(),
+    modified: new Date(),
     ...partial,
   };
 }

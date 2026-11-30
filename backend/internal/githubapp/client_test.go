@@ -5,7 +5,7 @@ package githubapp
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -76,7 +76,7 @@ func TestClient(t *testing.T) {
 			}
 
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalWrite(w, map[string]any{
 				"token":      "ghs_test_token_123",
 				"expires_at": expiry.Format(time.RFC3339),
 			})
@@ -117,12 +117,12 @@ func TestClient(t *testing.T) {
 			switch r.URL.Path {
 			case "/app/installations/42/access_tokens":
 				w.WriteHeader(http.StatusCreated)
-				_ = json.NewEncoder(w).Encode(map[string]any{
+				_ = json.MarshalWrite(w, map[string]any{
 					"token":      "ghs_test",
 					"expires_at": time.Now().Add(1 * time.Hour).Format(time.RFC3339),
 				})
 			case "/installation/repositories":
-				_ = json.NewEncoder(w).Encode(map[string]any{
+				_ = json.MarshalWrite(w, map[string]any{
 					"repositories": []map[string]any{
 						{
 							"full_name": "org/repo",

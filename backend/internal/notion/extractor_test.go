@@ -5,7 +5,8 @@ package notion
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -329,7 +330,7 @@ func (f *fakeNotion) RoundTrip(r *http.Request) (*http.Response, error) {
 	case body != nil:
 	case path == "/v1/search":
 		var req SearchRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := json.UnmarshalRead(r.Body, &req); err != nil {
 			return nil, err
 		}
 		results := []SearchResult{{Object: "database", ID: "db1"}, {Object: "database", ID: "db2"}}
@@ -370,7 +371,7 @@ func (f *fakeNotion) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(`{"object":"error"}`)), Request: r}, nil
 	}
 	rec := httptest.NewRecorder()
-	if err := json.NewEncoder(rec).Encode(body); err != nil {
+	if err := json.MarshalWrite(rec, body); err != nil {
 		return nil, err
 	}
 	resp := rec.Result()
@@ -575,7 +576,7 @@ func isNodeDir(name string) bool {
 // one database differ only in that order.
 func sortedColumns(t *testing.T, table []byte) []byte {
 	header, rows, _ := bytes.Cut(table, []byte("\n"))
-	var h map[string]json.RawMessage
+	var h map[string]jsontext.Value
 	if err := json.Unmarshal(header, &h); err != nil {
 		t.Fatal(err)
 	}
@@ -584,12 +585,12 @@ func sortedColumns(t *testing.T, table []byte) []byte {
 		t.Fatal(err)
 	}
 	slices.SortFunc(props, func(a, b map[string]any) int { return strings.Compare(a["name"].(string), b["name"].(string)) })
-	raw, err := json.Marshal(props)
+	raw, err := json.Marshal(props, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h["properties"] = raw
-	if header, err = json.Marshal(h); err != nil {
+	if header, err = json.Marshal(h, json.Deterministic(true)); err != nil {
 		t.Fatal(err)
 	}
 	return append(append(header, '\n'), rows...)

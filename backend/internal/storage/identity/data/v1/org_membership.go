@@ -3,8 +3,8 @@
 package v1
 
 import (
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // OrganizationRole defines the role of a user within an organization.
@@ -38,7 +38,7 @@ type OrganizationMembership struct {
 	UserID         ksid.ID          `json:"user_id" jsonschema:"description=User ID this membership belongs to"`
 	OrganizationID ksid.ID          `json:"organization_id" jsonschema:"description=Organization ID the user is a member of"`
 	Role           OrganizationRole `json:"role" jsonschema:"description=User role within the organization (owner/admin/member/guest)"`
-	Created        storagev1.Time   `json:"created" jsonschema:"description=Membership creation timestamp"`
+	Created        apitime.Time     `json:"created" jsonschema:"description=Membership creation timestamp"`
 }
 
 // Clone returns a copy of the OrganizationMembership.

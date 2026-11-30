@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -195,23 +196,16 @@ func dataRecordToResponse(r *contentv1.DataRecord) (*dto.DataRecordResponse, err
 	}, nil
 }
 
-func commitToDTO(c *git.Commit) *dto.Commit {
-	if c == nil {
-		return nil
-	}
-	return &dto.Commit{
-		Hash:        c.Hash,
-		Message:     c.Message,
-		AuthorName:  c.Author,
-		AuthorEmail: c.AuthorEmail,
-		Timestamp:   storagev1.ToTime(c.CommitDate),
-	}
-}
-
-func commitsToDTO(commits []*git.Commit) []*dto.Commit {
-	result := make([]*dto.Commit, len(commits))
+func commitsToDTO(commits []*git.Commit) []dto.Commit {
+	result := make([]dto.Commit, len(commits))
 	for i, c := range commits {
-		result[i] = commitToDTO(c)
+		result[i] = dto.Commit{
+			Hash:        c.Hash,
+			Message:     c.Message,
+			AuthorName:  c.Author,
+			AuthorEmail: c.AuthorEmail,
+			Timestamp:   apitime.FromTime(c.CommitDate),
+		}
 	}
 	return result
 }

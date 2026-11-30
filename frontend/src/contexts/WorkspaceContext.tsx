@@ -316,8 +316,8 @@ export const WorkspaceProvider: ParentComponent = (props) => {
       updateSelectedNode({
         ...current,
         title: next.title,
-        properties: next.properties ?? undefined,
-        views: next.views ?? undefined,
+        properties: next.properties,
+        views: next.views,
         schema_revision: next.schema_revision,
         has_table: next.schema_revision !== "",
       });
@@ -727,7 +727,7 @@ export const WorkspaceProvider: ParentComponent = (props) => {
       const data = await readSubscribedSnapshot(() => ws.listNodeChildren(nodeId), current);
       if (!data) return false;
 
-      const children = data.nodes?.filter((node): node is NodeResponse => Boolean(node)) || [];
+      const children = data.nodes;
 
       // This snapshot replaces descendant metadata as well as the parent's
       // child-presence flag. Older detail reads no longer own either write.

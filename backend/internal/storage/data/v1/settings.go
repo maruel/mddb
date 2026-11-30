@@ -1,5 +1,6 @@
 // Defines settings.json: server secrets, SMTP, Web Push keys, quotas, and rate limits.
 
+// Package v1 defines version 1 of the server settings and resource quotas that mddb persists.
 package v1
 
 import (

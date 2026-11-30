@@ -2,8 +2,6 @@
 
 package mcpschema
 
-import "github.com/maruel/ksid"
-
 // SelectOption preserves the node resource schema.
 type SelectOption struct {
 	ID    string `json:"id"`
@@ -15,7 +13,7 @@ type SelectOption struct {
 type Property struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
-	Required bool   `json:"required,omitempty"`
+	Required bool   `json:"required,omitzero"`
 
 	// Options contains the allowed values for select and multi_select properties.
 	// Each option has an ID (used in storage), name (display), and optional color.
@@ -30,9 +28,9 @@ type Property struct {
 // RelationConfig preserves the node resource schema.
 type RelationConfig struct {
 	// TargetNodeID is the node (table) that this relation points to.
-	TargetNodeID ksid.ID `json:"target_node_id"`
+	TargetNodeID string `json:"target_node_id"`
 	// IsDualLink indicates if this is a bidirectional relation.
-	IsDualLink bool `json:"is_dual_link,omitempty"`
+	IsDualLink bool `json:"is_dual_link,omitzero"`
 	// DualPropertyName is the name of the corresponding property in the target table.
 	DualPropertyName string `json:"dual_property_name,omitempty"`
 }
@@ -55,10 +53,10 @@ type FormulaConfig struct {
 
 // View preserves the node resource schema.
 type View struct {
-	ID      ksid.ID `json:"id"`
-	Name    string  `json:"name"`
-	Type    string  `json:"type"`
-	Default bool    `json:"default,omitempty"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Default bool   `json:"default,omitzero"`
 
 	// Display configuration
 	Columns []ViewColumn `json:"columns,omitempty"`
@@ -72,7 +70,7 @@ type View struct {
 // ViewColumn preserves the node resource schema.
 type ViewColumn struct {
 	Property string `json:"property"`
-	Width    int    `json:"width,omitempty"`
+	Width    int    `json:"width,omitzero"`
 	Visible  bool   `json:"visible"`
 }
 
@@ -80,7 +78,7 @@ type ViewColumn struct {
 type Filter struct {
 	Property string `json:"property,omitempty"`
 	Operator string `json:"operator,omitempty"`
-	Value    any    `json:"value,omitempty"`
+	Value    any    `json:"value,omitzero"`
 
 	// Compound filters (mutually exclusive with Property/Operator/Value)
 	And []Filter `json:"and,omitempty"`

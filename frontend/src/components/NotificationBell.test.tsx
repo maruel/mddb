@@ -25,7 +25,7 @@ const notifications: NotificationDTO[] = [
     title: "Test notification",
     body: "A keyboard-operable notification action",
     read: false,
-    created_at: Date.now(),
+    created_at: new Date(),
   },
 ];
 

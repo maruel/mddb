@@ -11,10 +11,9 @@ import (
 	"sync"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -31,7 +30,7 @@ type SessionService struct {
 	// usesMu guards uses: the latest use of each session that FlushUses has
 	// not stored yet.
 	usesMu sync.Mutex
-	uses   map[ksid.ID]storagev1.Time
+	uses   map[ksid.ID]apitime.Time
 }
 
 // NewSessionService creates a new session service.
@@ -43,7 +42,7 @@ func NewSessionService(tablePath string, onPersist func()) (*SessionService, err
 	byUserID := jsonldb.NewIndex(table, func(s *identityv1.Session) ksid.ID { return s.UserID })
 	lifetimes := &sessionLifetimes{bindings: make(map[ksid.ID]map[*sessionBinding]struct{})}
 	table.AddObserver(lifetimes)
-	return &SessionService{table: table, byUserID: byUserID, lifetimes: lifetimes, uses: make(map[ksid.ID]storagev1.Time)}, nil
+	return &SessionService{table: table, byUserID: byUserID, lifetimes: lifetimes, uses: make(map[ksid.ID]apitime.Time)}, nil
 }
 
 // Context binds a long-lived authenticated request to its validated session.
@@ -84,7 +83,7 @@ func (s *SessionService) Context(ctx context.Context, session *identityv1.Sessio
 
 // Create creates a new session with an auto-generated ID.
 // maxSessions limits the number of active sessions per user. Use 0 to disable the limit.
-func (s *SessionService) Create(userID ksid.ID, tokenHash, deviceInfo, ipAddress, countryCode string, expiresAt storagev1.Time, maxSessions int) (*identityv1.Session, error) {
+func (s *SessionService) Create(userID ksid.ID, tokenHash, deviceInfo, ipAddress, countryCode string, expiresAt apitime.Time, maxSessions int) (*identityv1.Session, error) {
 	return s.CreateWithID(ksid.NewID(), userID, tokenHash, deviceInfo, ipAddress, countryCode, expiresAt, maxSessions)
 }
 
@@ -97,7 +96,7 @@ func (s *SessionService) Create(userID ksid.ID, tokenHash, deviceInfo, ipAddress
 // user keeps at most maxSessions. A revocation failure returns before creation
 // and preserves earlier revocations.
 // A row installed before a persistence error is returned alongside that error for cleanup.
-func (s *SessionService) CreateWithID(id, userID ksid.ID, tokenHash, deviceInfo, ipAddress, countryCode string, expiresAt storagev1.Time, maxSessions int) (*identityv1.Session, error) {
+func (s *SessionService) CreateWithID(id, userID ksid.ID, tokenHash, deviceInfo, ipAddress, countryCode string, expiresAt apitime.Time, maxSessions int) (*identityv1.Session, error) {
 	s.creationMu.Lock()
 	defer s.creationMu.Unlock()
 	if id.IsZero() {
@@ -112,9 +111,11 @@ func (s *SessionService) CreateWithID(id, userID ksid.ID, tokenHash, deviceInfo,
 
 	if maxSessions > 0 {
 		s.usesMu.Lock()
-		lastUsed := func(session *identityv1.Session) storagev1.Time { return max(session.LastUsed, s.uses[session.ID]) }
+		lastUsed := func(session *identityv1.Session) int64 {
+			return max(session.LastUsed.UnixMilli(), s.uses[session.ID].UnixMilli())
+		}
 		active := slices.SortedFunc(s.GetActiveByUserID(userID), func(a, b *identityv1.Session) int {
-			return cmp.Or(cmp.Compare(lastUsed(a), lastUsed(b)), cmp.Compare(a.Created, b.Created), cmp.Compare(a.ID, b.ID))
+			return cmp.Or(cmp.Compare(lastUsed(a), lastUsed(b)), cmp.Compare(a.Created.UnixMilli(), b.Created.UnixMilli()), cmp.Compare(a.ID, b.ID))
 		})
 		s.usesMu.Unlock()
 		for _, old := range active[:max(0, len(active)-maxSessions+1)] {
@@ -124,7 +125,7 @@ func (s *SessionService) CreateWithID(id, userID ksid.ID, tokenHash, deviceInfo,
 		}
 	}
 
-	now := storagev1.Now()
+	now := apitime.Now()
 	session := &identityv1.Session{
 		ID:          id,
 		UserID:      userID,
@@ -184,10 +185,10 @@ func (s *SessionService) GetActiveByUserID(userID ksid.ID) iter.Seq[*identityv1.
 
 // CountActive returns the number of active (non-revoked, non-expired) sessions.
 func (s *SessionService) CountActive() int {
-	now := storagev1.Now()
+	now := apitime.Now()
 	count := 0
 	for session := range s.table.Iter(0) {
-		if session.RevokedAt.IsZero() && session.ExpiresAt.After(now) {
+		if session.RevokedAt.IsZero() && session.ExpiresAt.UnixMilli() > now.UnixMilli() {
 			count++
 		}
 	}
@@ -200,7 +201,7 @@ func (s *SessionService) Revoke(id ksid.ID) error {
 		if !session.RevokedAt.IsZero() {
 			return nil // Already revoked
 		}
-		session.RevokedAt = storagev1.Now()
+		session.RevokedAt = apitime.Now()
 		return nil
 	})
 	return err
@@ -228,7 +229,7 @@ func (s *SessionService) RevokeAllForUser(userID ksid.ID) (int, error) {
 // RecordUse notes that the session was used now. It performs no I/O:
 // FlushUses stores pending uses, and eviction reads them before they are stored.
 func (s *SessionService) RecordUse(id ksid.ID) {
-	now := storagev1.Now()
+	now := apitime.Now()
 	s.usesMu.Lock()
 	defer s.usesMu.Unlock()
 	s.uses[id] = now
@@ -239,14 +240,14 @@ func (s *SessionService) RecordUse(id ksid.ID) {
 func (s *SessionService) FlushUses() error {
 	s.usesMu.Lock()
 	pending := s.uses
-	s.uses = make(map[ksid.ID]storagev1.Time)
+	s.uses = make(map[ksid.ID]apitime.Time)
 	s.usesMu.Unlock()
 	if len(pending) == 0 {
 		return nil
 	}
 	_, err := s.table.UpdateFunc(func(session *identityv1.Session) bool {
 		used, ok := pending[session.ID]
-		if !ok || !used.After(session.LastUsed) {
+		if !ok || used.UnixMilli() <= session.LastUsed.UnixMilli() {
 			return false
 		}
 		session.LastUsed = used
@@ -256,7 +257,9 @@ func (s *SessionService) FlushUses() error {
 		s.usesMu.Lock()
 		defer s.usesMu.Unlock()
 		for id, used := range pending {
-			s.uses[id] = max(s.uses[id], used)
+			if used.UnixMilli() > s.uses[id].UnixMilli() {
+				s.uses[id] = used
+			}
 		}
 	}
 	return err
@@ -264,8 +267,8 @@ func (s *SessionService) FlushUses() error {
 
 // CleanupExpired removes sessions that have been expired for more than the given duration.
 func (s *SessionService) CleanupExpired(olderThan time.Duration) (int, error) {
-	cutoff := storagev1.ToTime(time.Now().Add(-olderThan))
-	deleted, err := s.table.DeleteFunc(func(session *identityv1.Session) bool { return session.ExpiresAt.Before(cutoff) })
+	cutoff := apitime.FromTime(time.Now().Add(-olderThan))
+	deleted, err := s.table.DeleteFunc(func(session *identityv1.Session) bool { return session.ExpiresAt.UnixMilli() < cutoff.UnixMilli() })
 	return len(deleted), err
 }
 

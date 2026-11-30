@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import type { UserResponse } from "@sdk/types.gen";
 import { AuthContext, type AuthContextValue } from "../contexts/AuthContext";
 import { createApi, APIError } from "../useApi";
@@ -24,8 +25,8 @@ const initial: UserResponse = {
   name: "Invited user",
   session_id: "session",
   settings: { theme: "light", language: "en" },
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   organizations: [],
   workspaces: [],
 };
@@ -34,7 +35,9 @@ const granted: UserResponse = {
   organization_id: "org",
   workspace_id: "workspace",
   workspace_role: "ws:viewer",
-  organizations: [{ id: "org-membership", user_id: "user", organization_id: "org", role: "org:member", created: 1 }],
+  organizations: [
+    { id: "org-membership", user_id: "user", organization_id: "org", role: "org:member", created: new Date(1000) },
+  ],
   workspaces: [
     {
       id: "ws-membership",
@@ -43,7 +46,7 @@ const granted: UserResponse = {
       organization_id: "org",
       role: "ws:viewer",
       settings: { notifications: true },
-      created: 1,
+      created: new Date(1000),
     },
   ],
 };
@@ -72,7 +75,7 @@ function mount(client: ReturnType<typeof createApi>, previewFailure: Response | 
   };
   globalThis.fetch = async () =>
     previewFailure ??
-    Response.json({
+    wireResponse({
       email: "",
       role: "ws:viewer",
       organization_id: "org",
@@ -104,7 +107,7 @@ describe("AcceptInvitation", () => {
   it("translates a retained preview failure when the locale changes", async () => {
     mount(
       createApi(undefined, "session"),
-      Response.json({ error: { code: "NOT_FOUND", message: "Missing invitation" } }, { status: 404 }),
+      wireResponse({ error: { code: "NOT_FOUND", message: "Missing invitation" } }, { status: 404 }),
     );
     await screen.findByText("This invitation is unavailable or expired.");
     fireEvent.click(screen.getByRole("button", { name: "French" }));

@@ -9,6 +9,7 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import type { NodeResponse, UserResponse } from "@sdk/types.gen";
 import { WSRoleViewer } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
@@ -21,12 +22,14 @@ const account: UserResponse = {
   email: "account@example.com",
   name: "Account",
   session_id: "session",
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   workspace_id: "workspace",
   workspace_role: WSRoleViewer,
   organization_id: "org",
-  organizations: [{ id: "org-member", user_id: "account", organization_id: "org", role: "org:member", created: 1 }],
+  organizations: [
+    { id: "org-member", user_id: "account", organization_id: "org", role: "org:member", created: new Date(1000) },
+  ],
   workspaces: [
     {
       id: "workspace-member",
@@ -35,7 +38,7 @@ const account: UserResponse = {
       organization_id: "org",
       role: WSRoleViewer,
       settings: { notifications: true },
-      created: 1,
+      created: new Date(1000),
     },
   ],
   settings: { theme: "system", language: "en" },
@@ -43,8 +46,8 @@ const account: UserResponse = {
 const node = (id: string): NodeResponse => ({
   id,
   title: id,
-  created: 1,
-  modified: 1,
+  created: new Date(1000),
+  modified: new Date(1000),
   has_page: true,
   has_table: false,
 });
@@ -134,7 +137,7 @@ async function mount(ready: boolean) {
 function body(id: string) {
   const pending = Promise.withResolvers<NodeResponse>();
   const started = Promise.withResolvers<void>();
-  const response = Response.json({});
+  const response = wireResponse({});
   vi.spyOn(response, "json").mockImplementation(() => {
     started.resolve();
     return pending.promise;
@@ -158,21 +161,21 @@ describe("WorkspaceContext", () => {
     networkOrigin = null;
     requests = [];
     replies = new Map();
-    roots = [Response.json({ nodes: initial() })];
+    roots = [wireResponse({ nodes: initial() })];
     childResponses = [];
     vi.stubGlobal("EventSource", Events);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/auth/session")) return Response.json({ user: account });
-      if (url.endsWith("/auth/me")) return Response.json(account);
+      if (url.endsWith("/auth/session")) return wireResponse({ user: account });
+      if (url.endsWith("/auth/me")) return wireResponse(account);
       if (url.endsWith("/nodes/0/children")) {
         const response = roots.shift();
         if (!response) throw new Error("Unexpected root request");
         return response;
       }
       if (url.endsWith("/children"))
-        return childResponses.shift() ?? Response.json({ nodes: [{ ...node("child"), parent_id: "one" }] });
-      if (init?.method === "POST") return Response.json({});
+        return childResponses.shift() ?? wireResponse({ nodes: [{ ...node("child"), parent_id: "one" }] });
+      if (init?.method === "POST") return wireResponse({});
       const id = url.split("/").at(-1)!;
       const signal = init?.signal;
       if (!signal) throw new Error("Missing SDK signal");
@@ -180,7 +183,7 @@ describe("WorkspaceContext", () => {
       requests.push(request);
       if (networkOrigin && id === "one") return nativeFetch(networkOrigin, init);
       const reply = replies.get(id)?.shift();
-      if (!reply) return Response.json({ ...node(id), ...(id === "child" ? { parent_id: "one" } : {}) });
+      if (!reply) return wireResponse({ ...node(id), ...(id === "child" ? { parent_id: "one" } : {}) });
       return new Promise<Response>((resolve, reject) => {
         signal.addEventListener(
           "abort",
@@ -202,12 +205,12 @@ describe("WorkspaceContext", () => {
     expect(data.loadingNodes()).toBe(true);
     const loading = workspace.loadNode("child", { refresh: false });
     await waitFor(() => expect(workspace.selectedNodeId()).toBe("child"));
-    root.resolve(Response.json({ error: { message: "Roots unavailable" } }, { status: 404 }));
+    root.resolve(wireResponse({ error: { message: "Roots unavailable" } }, { status: 404 }));
     await loading;
     expect(workspace.selectedNodeId()).toBe("child");
     expect(workspace.failedNodeId()).toBeNull();
     expect(data.preparationError()).not.toBeNull();
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     await data.retryPreparation();
     await waitFor(() => expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["one", "child"]));
     expect(workspace.selectedNodeId()).toBe("child");
@@ -226,11 +229,11 @@ describe("WorkspaceContext", () => {
     const selected = workspace.loadNode("two", { refresh: false });
     await waitFor(() => expect(workspace.selectedNodeId()).toBe("two"));
     expect(request.signal.aborted).toBe(true);
-    root.resolve(Response.json({ error: { message: "Roots unavailable" } }, { status: 404 }));
+    root.resolve(wireResponse({ error: { message: "Roots unavailable" } }, { status: 404 }));
     await selected;
-    held.resolve(Response.json(node("one")));
+    held.resolve(wireResponse(node("one")));
     await obsolete;
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     await data.retryPreparation();
     expect(workspace.selectedNodeId()).toBe("two");
     expect(workspace.failedNodeId()).toBeNull();
@@ -245,10 +248,10 @@ describe("WorkspaceContext", () => {
     const obsolete = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    root.resolve(Response.json({ error: { message: "Roots unavailable" } }, { status: 404 }));
+    root.resolve(wireResponse({ error: { message: "Roots unavailable" } }, { status: 404 }));
     await waitFor(() => expect(data.preparationError()).not.toBeNull());
-    roots.push(Response.json({ nodes: initial() }));
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "one", title: "Current document" })]);
+    roots.push(wireResponse({ nodes: initial() }));
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "one", title: "Current document" })]);
     await data.retryPreparation();
     await waitFor(() => expect(workspace.selectedNodeData()?.title).toBe("Current document"));
     expect(request.signal.aborted).toBe(true);
@@ -267,7 +270,7 @@ describe("WorkspaceContext", () => {
     expect(request.signal.aborted).toBe(true);
     expect(request.stopped).toBe(true);
     expect(selected?.id).toBe("two");
-    held.resolve(Response.json(node("one")));
+    held.resolve(wireResponse(node("one")));
     expect(await obsolete).toBeUndefined();
     expect(workspace.selectedNodeId()).toBe("two");
     expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["two"]);
@@ -279,12 +282,12 @@ describe("WorkspaceContext", () => {
     const first = workspace.loadNode("one", { refresh: false });
     await waitFor(() => expect(requests).toHaveLength(1));
     const joined = workspace.loadNode("one", { refresh: false });
-    held.resolve(Response.json(node("one")));
+    held.resolve(wireResponse(node("one")));
     expect((await first)?.id).toBe("one");
     expect((await joined)?.id).toBe("one");
     expect((await workspace.loadNode("one", { refresh: false }))?.id).toBe("one");
     expect(requests).toHaveLength(1);
-    replies.set("one", [Response.json({ ...node("one"), title: "refreshed" })]);
+    replies.set("one", [wireResponse({ ...node("one"), title: "refreshed" })]);
     await workspace.loadNode("one", { refresh: true });
     expect(requests).toHaveLength(2);
     expect(workspace.selectedNodeData()?.title).toBe("refreshed");
@@ -300,7 +303,7 @@ describe("WorkspaceContext", () => {
     await waitFor(() => expect(parent.signal.aborted).toBe(true));
     expect(parent.stopped).toBe(true);
     await workspace.loadNode("two", { refresh: false });
-    held.resolve(Response.json(node("one")));
+    held.resolve(wireResponse(node("one")));
     await loading;
     expect(workspace.selectedNodeId()).toBe("two");
     expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["two"]);
@@ -308,7 +311,7 @@ describe("WorkspaceContext", () => {
 
   it("keeps partial breadcrumbs when the current ancestor read fails", async () => {
     await mount(true);
-    replies.set("one", [Response.json({ error: "ancestor unavailable" }, { status: 404 })]);
+    replies.set("one", [wireResponse({ error: "ancestor unavailable" }, { status: 404 })]);
     expect((await workspace.loadNode("child", { refresh: false }))?.id).toBe("child");
     expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["child"]);
     expect(workspace.failedNodeId()).toBeNull();
@@ -322,7 +325,7 @@ describe("WorkspaceContext", () => {
     await mount(true);
     await workspace.loadNode("child", { refresh: false });
     const parent = body("one");
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "one", title: "refreshed" })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "one", title: "refreshed" })]);
     const refreshing = workspace.loadNode("child", { refresh: true });
     await parent.started;
     expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["one", "child"]);
@@ -355,13 +358,13 @@ describe("WorkspaceContext", () => {
 
   it("retires captured ancestry when a loaded ancestor is moved", async () => {
     await loadDeepTree();
-    replies.set("grandchild", [Response.json({ ...node("grandchild"), parent_id: "child" })]);
+    replies.set("grandchild", [wireResponse({ ...node("grandchild"), parent_id: "child" })]);
     const old = body("child");
     const loading = workspace.loadNode("grandchild", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
     const selected = workspace.selectedNodeData();
-    replies.set("one", [Response.json({ ...node("one"), parent_id: "two" })]);
+    replies.set("one", [wireResponse({ ...node("one"), parent_id: "two" })]);
     await workspace.moveNode("one", "two");
     expect(request.signal.aborted).toBe(true);
     old.resolve({ ...node("child"), parent_id: "one" });
@@ -394,7 +397,7 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "two" })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "two" })]);
     await workspace.moveNode("child", "two");
     expect(request.signal.aborted).toBe(true);
     old.resolve({ ...node("child"), parent_id: "one" });
@@ -409,7 +412,7 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     Events.current.moved("child", "two");
     await waitFor(() => expect(request.signal.aborted).toBe(true));
     old.resolve(node("one"));
@@ -437,16 +440,16 @@ describe("WorkspaceContext", () => {
 
   it("revalidates unknown ancestry after a remote ancestor move and canonical root replacement", async () => {
     await loadDeepTree();
-    replies.set("grandchild", [Response.json({ ...node("grandchild"), parent_id: "child" })]);
+    replies.set("grandchild", [wireResponse({ ...node("grandchild"), parent_id: "child" })]);
     const old = body("child");
     const loading = workspace.loadNode("grandchild", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
     const document = workspace.selectedDocument();
-    replies.set("grandchild", [Response.json({ ...node("grandchild"), parent_id: "child" })]);
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "one" })]);
-    replies.set("one", [Response.json({ ...node("one"), parent_id: "two" })]);
-    roots.push(Response.json({ nodes: [node("two")] }));
+    replies.set("grandchild", [wireResponse({ ...node("grandchild"), parent_id: "child" })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "one" })]);
+    replies.set("one", [wireResponse({ ...node("one"), parent_id: "two" })]);
+    roots.push(wireResponse({ nodes: [node("two")] }));
     Events.current.moved("one", "two");
     await waitFor(() => expect(request.signal.aborted).toBe(true));
     old.resolve({ ...node("child"), parent_id: "one" });
@@ -466,13 +469,13 @@ describe("WorkspaceContext", () => {
     const document = workspace.selectedDocument();
     const root = Promise.withResolvers<Response>();
     roots.push(root.promise);
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "two", content: "must not replay" })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "two", content: "must not replay" })]);
     const refresh = data.refreshRoots();
     expect(request.signal.aborted).toBe(true);
     old.resolve(node("one"));
     await loading;
     expect(requests.filter((item) => item.id === "child")).toHaveLength(1);
-    root.resolve(Response.json({ nodes: initial() }));
+    root.resolve(wireResponse({ nodes: initial() }));
     await refresh;
     await waitFor(() => expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["two", "child"]));
     expect(workspace.selectedNodeData()?.content).toBeUndefined();
@@ -482,7 +485,7 @@ describe("WorkspaceContext", () => {
   for (const rootOperation of ["refresh", "retry", "initial-retry"] as const) {
     it(`retires selected refresh ancestry on canonical root ${rootOperation}`, async () => {
       if (rootOperation === "initial-retry") {
-        roots = [Response.json({ error: { message: "Initial roots unavailable" } }, { status: 403 })];
+        roots = [wireResponse({ error: { message: "Initial roots unavailable" } }, { status: 403 })];
         await mount(false);
         await waitFor(() => expect(data.preparationError()).not.toBeNull());
         expect(data.ready()).toBe(false);
@@ -490,7 +493,7 @@ describe("WorkspaceContext", () => {
       await workspace.loadNode("child", { refresh: false });
       const document = workspace.selectedDocument();
       if (rootOperation === "retry") {
-        roots.push(Response.json({ error: { message: "Roots unavailable" } }, { status: 403 }));
+        roots.push(wireResponse({ error: { message: "Roots unavailable" } }, { status: 403 }));
         await expect(data.refreshRoots()).rejects.toMatchObject({ status: 403 });
       }
       const old = body("one");
@@ -500,11 +503,11 @@ describe("WorkspaceContext", () => {
       const root = Promise.withResolvers<Response>();
       roots.push(root.promise);
       const moved = { ...node("child"), parent_id: "two", content: "must not replay" };
-      replies.set("child", [Response.json(moved), Response.json(moved)]);
+      replies.set("child", [wireResponse(moved), wireResponse(moved)]);
       const preparation = rootOperation === "refresh" ? data.refreshRoots() : data.retryPreparation();
       expect(request.signal.aborted).toBe(true);
       expect(request.stopped).toBe(true);
-      root.resolve(Response.json({ nodes: [node("two")] }));
+      root.resolve(wireResponse({ nodes: [node("two")] }));
       await preparation;
       await waitFor(() => expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["two", "child"]));
       expect(workspace.selectedNodeData()?.parent_id).toBe("two");
@@ -523,7 +526,7 @@ describe("WorkspaceContext", () => {
     await workspace.loadNode("child", { refresh: false });
     const document = workspace.selectedDocument();
     const old = body("one");
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     Events.current.dispatchEvent(
       new window.MessageEvent("workspace", {
         data: JSON.stringify({ type: "resync", node_id: "0", actor_id: "0", modified: 0 }),
@@ -535,11 +538,11 @@ describe("WorkspaceContext", () => {
     const root = Promise.withResolvers<Response>();
     roots.push(root.promise);
     const moved = { ...node("child"), parent_id: "two", content: "must not replay" };
-    replies.set("child", [Response.json(moved), Response.json(moved)]);
+    replies.set("child", [wireResponse(moved), wireResponse(moved)]);
     const preparation = data.refreshRoots();
     expect(request.signal.aborted).toBe(true);
     expect(request.stopped).toBe(true);
-    root.resolve(Response.json({ nodes: [node("two")] }));
+    root.resolve(wireResponse({ nodes: [node("two")] }));
     await preparation;
     await waitFor(() => expect(workspace.loadingNodeId()).toBeNull());
     expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["two", "child"]);
@@ -565,14 +568,14 @@ describe("WorkspaceContext", () => {
 
   it("uses newly learned ancestor links instead of replaying an unknown captured parent", async () => {
     await mount(true);
-    replies.set("grandchild", [Response.json({ ...node("grandchild"), parent_id: "child" })]);
+    replies.set("grandchild", [wireResponse({ ...node("grandchild"), parent_id: "child" })]);
     const old = body("child");
     const loading = workspace.loadNode("grandchild", { refresh: false });
     await old.started;
-    childResponses.push(Response.json({ nodes: [{ ...node("child"), parent_id: "two" }] }));
+    childResponses.push(wireResponse({ nodes: [{ ...node("child"), parent_id: "two" }] }));
     await workspace.fetchNodeChildren("two");
-    replies.set("grandchild", [Response.json({ ...node("grandchild"), parent_id: "child" })]);
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "two" })]);
+    replies.set("grandchild", [wireResponse({ ...node("grandchild"), parent_id: "child" })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "two" })]);
     old.resolve({ ...node("child"), parent_id: "one" });
     await loading;
     await waitFor(() =>
@@ -586,8 +589,8 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    childResponses.push(Response.json({ nodes: [{ ...node("child"), parent_id: "two" }] }));
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "two" })]);
+    childResponses.push(wireResponse({ nodes: [{ ...node("child"), parent_id: "two" }] }));
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "two" })]);
     await workspace.fetchNodeChildren("two");
     expect(request.signal.aborted).toBe(true);
     old.resolve(node("one"));
@@ -602,7 +605,7 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    replies.set("child", [Response.json({ ...node("child"), parent_id: "two", modified: 2 })]);
+    replies.set("child", [wireResponse({ ...node("child"), parent_id: "two", modified: 2 })]);
     await metadata("child");
     await waitFor(() => expect(request.signal.aborted).toBe(true));
     old.resolve(node("one"));
@@ -616,7 +619,7 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("child", { refresh: false });
     await old.started;
     const request = requests.at(-1)!;
-    replies.set("child", [Response.json({ error: "deleted" }, { status: 404 })]);
+    replies.set("child", [wireResponse({ error: "deleted" }, { status: 404 })]);
     workspace.removeNode("one");
     expect(request.signal.aborted).toBe(true);
     old.resolve(node("one"));
@@ -655,7 +658,7 @@ describe("WorkspaceContext", () => {
       const other = workspace.loadNode("two", { refresh: false });
       await waitFor(() => expect(requests).toHaveLength(3));
       if (outcome === "failed") {
-        heldTarget.resolve(Response.json({ error: "target unavailable" }, { status: 403 }));
+        heldTarget.resolve(wireResponse({ error: "target unavailable" }, { status: 403 }));
         await expect(other).rejects.toMatchObject({ status: 403 });
       }
       const latestParent = body("one");
@@ -674,7 +677,7 @@ describe("WorkspaceContext", () => {
       expect(workspace.breadcrumbPath().map((item) => item.id)).toEqual(["one", "child"]);
       expect(workspace.loadError()).toBeNull();
       obsoleteParent.resolve({ ...node("one"), title: "obsolete ancestor" });
-      heldTarget.resolve(Response.json(node("two")));
+      heldTarget.resolve(wireResponse(node("two")));
       await first;
       if (outcome === "pending") await other;
       expect(workspace.breadcrumbPath().map((item) => item.title)).toEqual(["one", "newer local metadata"]);
@@ -688,7 +691,7 @@ describe("WorkspaceContext", () => {
     const oldContent = workspace.selectedNodeData()?.content;
     const parent = body("one");
     replies.set("child", [
-      Response.json({ ...node("child"), parent_id: "one", title: "Remote title", content: "Protected body" }),
+      wireResponse({ ...node("child"), parent_id: "one", title: "Remote title", content: "Protected body" }),
     ]);
     const refresh = workspace.loadNode("child", { refresh: true, canApply: () => false });
     await parent.started;
@@ -704,7 +707,7 @@ describe("WorkspaceContext", () => {
   it("preserves the selected snapshot on read failure and retries the failed target", async () => {
     await mount(true);
     await workspace.loadNode("one", { refresh: false });
-    replies.set("two", [Response.json({ error: "unavailable" }, { status: 403 })]);
+    replies.set("two", [wireResponse({ error: "unavailable" }, { status: 403 })]);
     await expect(workspace.loadNode("two", { refresh: false })).rejects.toMatchObject({ status: 403 });
     expect(workspace.failedNodeId()).toBe("two");
     expect(workspace.selectedNodeId()).toBe("one");
@@ -717,11 +720,11 @@ describe("WorkspaceContext", () => {
   it("retries a failed refresh instead of treating its retained snapshot as a successful read", async () => {
     await mount(true);
     await workspace.loadNode("one", { refresh: false });
-    replies.set("one", [Response.json({ error: "unavailable" }, { status: 403 })]);
+    replies.set("one", [wireResponse({ error: "unavailable" }, { status: 403 })]);
     await expect(workspace.loadNode("one", { refresh: true })).rejects.toMatchObject({ status: 403 });
     expect(workspace.failedNodeId()).toBe("one");
     expect(workspace.selectedNodeId()).toBe("one");
-    replies.set("one", [Response.json({ ...node("one"), title: "recovered" })]);
+    replies.set("one", [wireResponse({ ...node("one"), title: "recovered" })]);
     expect((await workspace.loadNode("one", { refresh: false }))?.title).toBe("recovered");
     expect(workspace.failedNodeId()).toBeNull();
     expect(workspace.loadError()).toBeNull();
@@ -750,13 +753,13 @@ describe("WorkspaceContext", () => {
     const loading = workspace.loadNode("one", { refresh: false });
     await waitFor(() => expect(requests).toHaveLength(1));
     const request = requests[0]!;
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     auth.setUser({ ...account, workspace_id: "replacement" });
     await waitFor(() => expect(request.signal.aborted).toBe(true));
     expect(request.stopped).toBe(true);
     expect(workspace.selectedNodeId()).toBeNull();
     expect(workspace.failedNodeId()).toBeNull();
-    first.resolve(Response.json(node("one")));
+    first.resolve(wireResponse(node("one")));
     await loading;
     await waitFor(() => expect(data.ready()).toBe(true));
     const second = transport("two");
@@ -766,7 +769,7 @@ describe("WorkspaceContext", () => {
     cleanup();
     expect(retired.signal.aborted).toBe(true);
     expect(retired.stopped).toBe(true);
-    second.resolve(Response.json(node("two")));
+    second.resolve(wireResponse(node("two")));
     await pending;
   });
 
@@ -818,8 +821,8 @@ describe("WorkspaceContext", () => {
     expect(otherRequest.signal.aborted).toBe(false);
     newest.resolve({ ...node("one"), title: "newest" });
     await waitFor(() => expect(workspace.nodes[0]?.title).toBe("newest"));
-    first.resolve(Response.json({ ...node("one"), title: "obsolete" }));
-    other.resolve(Response.json({ ...node("two"), title: "independent" }));
+    first.resolve(wireResponse({ ...node("one"), title: "obsolete" }));
+    other.resolve(wireResponse({ ...node("two"), title: "independent" }));
     await waitFor(() => expect(workspace.nodes[1]?.title).toBe("independent"));
     expect(workspace.nodes[0]?.title).toBe("newest");
   });
@@ -866,7 +869,7 @@ describe("WorkspaceContext", () => {
     Events.current.metadata("one");
     await setImmediate();
     expect(requests).toHaveLength(count);
-    root.resolve(Response.json({ nodes: [{ ...node("one"), title: "root snapshot" }, node("two")] }));
+    root.resolve(wireResponse({ nodes: [{ ...node("one"), title: "root snapshot" }, node("two")] }));
     await refresh;
     await queued.started;
     queued.resolve({ ...node("one"), title: "after root" });
@@ -883,7 +886,7 @@ describe("WorkspaceContext", () => {
     const refresh = data.refreshRoots();
     Events.current.metadata("one");
     await setImmediate();
-    root.resolve(Response.json({ nodes: [node("two")] }));
+    root.resolve(wireResponse({ nodes: [node("two")] }));
     await refresh;
     await setImmediate();
     expect(requests).toEqual([]);
@@ -923,9 +926,9 @@ describe("WorkspaceContext", () => {
     expect(parentRequest.stopped).toBe(true);
     expect(childRequest.signal.aborted).toBe(true);
     expect(otherRequest.signal.aborted).toBe(false);
-    parent.resolve(Response.json(node("one")));
+    parent.resolve(wireResponse(node("one")));
     child.resolve({ ...node("child"), title: "removed" });
-    other.resolve(Response.json({ ...node("two"), title: "live" }));
+    other.resolve(wireResponse({ ...node("two"), title: "live" }));
     await waitFor(() => expect(workspace.nodes[0]?.title).toBe("live"));
     expect(workspace.breadcrumbPath()).toEqual(crumbs);
   });
@@ -944,7 +947,7 @@ describe("WorkspaceContext", () => {
     await setImmediate();
     expect(workspace.loadError()).toContain("current failure");
     workspace.clearErrors();
-    replies.set("one", [Response.json({ error: "missing" }, { status: 404 })]);
+    replies.set("one", [wireResponse({ error: "missing" }, { status: 404 })]);
     await metadata("one");
     await setImmediate();
     expect(workspace.loadError()).toBeNull();
@@ -955,7 +958,7 @@ describe("WorkspaceContext", () => {
     const old = body("one");
     const request = await metadata("one");
     await old.started;
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     auth.setUser({ ...account, workspace_id: "replacement" });
     await waitFor(() => expect(request.signal.aborted).toBe(true));
     await waitFor(() => expect(data.ready()).toBe(true));
@@ -967,7 +970,7 @@ describe("WorkspaceContext", () => {
     cleanup();
     expect(heldRequest.signal.aborted).toBe(true);
     expect(heldRequest.stopped).toBe(true);
-    held.resolve(Response.json(node("one")));
+    held.resolve(wireResponse(node("one")));
     await setImmediate();
   });
 
@@ -1016,7 +1019,7 @@ describe("WorkspaceContext", () => {
     const observed = refresh.catch(() => undefined);
     Events.current.metadata("one");
     await setImmediate();
-    pending.resolve(Response.json({ error: "root rejected" }, { status: 403 }));
+    pending.resolve(wireResponse({ error: "root rejected" }, { status: 403 }));
     await observed;
     await setImmediate();
     expect(data.preparationError()).not.toBeNull();
@@ -1056,7 +1059,7 @@ describe("WorkspaceContext", () => {
   });
 
   it("retires moved-node parents before child-presence patches while unrelated metadata stays live", async () => {
-    roots = [Response.json({ nodes: [...initial(), node("other")] })];
+    roots = [wireResponse({ nodes: [...initial(), node("other")] })];
     await mount(true);
     await workspace.fetchNodeChildren("one");
     const source = body("one");
@@ -1113,7 +1116,7 @@ describe("WorkspaceContext", () => {
     const unrelated = body("two");
     const unrelatedRequest = await metadata("two");
     await unrelated.started;
-    childResponses.push(Response.json({ nodes: [{ ...node("child"), parent_id: "one", title: "fresh child" }] }));
+    childResponses.push(wireResponse({ nodes: [{ ...node("child"), parent_id: "one", title: "fresh child" }] }));
     await workspace.fetchNodeChildren("one");
     expect(parentRequest.signal.aborted).toBe(true);
     expect(childRequest.signal.aborted).toBe(true);
@@ -1127,19 +1130,19 @@ describe("WorkspaceContext", () => {
   });
 
   async function loadDeepTree() {
-    roots = [Response.json({ nodes: [...initial(), node("other")] })];
+    roots = [wireResponse({ nodes: [...initial(), node("other")] })];
     await mount(true);
     await workspace.fetchNodeChildren("one");
-    childResponses.push(Response.json({ nodes: [{ ...node("grandchild"), parent_id: "child" }] }));
+    childResponses.push(wireResponse({ nodes: [{ ...node("grandchild"), parent_id: "child" }] }));
     await workspace.fetchNodeChildren("child");
   }
   async function reexpandMovedTree() {
-    childResponses.push(Response.json({ nodes: [{ ...node("one"), parent_id: "two", has_children: true }] }));
+    childResponses.push(wireResponse({ nodes: [{ ...node("one"), parent_id: "two", has_children: true }] }));
     await workspace.fetchNodeChildren("two");
-    childResponses.push(Response.json({ nodes: [{ ...node("child"), parent_id: "one", has_children: true }] }));
+    childResponses.push(wireResponse({ nodes: [{ ...node("child"), parent_id: "one", has_children: true }] }));
     await workspace.fetchNodeChildren("one");
     childResponses.push(
-      Response.json({ nodes: [{ ...node("grandchild"), parent_id: "child", title: "fresh after reentry" }] }),
+      wireResponse({ nodes: [{ ...node("grandchild"), parent_id: "child", title: "fresh after reentry" }] }),
     );
     await workspace.fetchNodeChildren("child");
   }
@@ -1176,27 +1179,27 @@ describe("WorkspaceContext", () => {
     expect(descendantRequest.signal.aborted).toBe(true);
     expect(descendantRequest.stopped).toBe(true);
     expect(unrelatedRequest.signal.aborted).toBe(false);
-    pending.resolve(Response.json({ ...node("grandchild"), title: "obsolete" }));
-    unrelated.resolve(Response.json({ ...node("other"), title: "unrelated remains live" }));
+    pending.resolve(wireResponse({ ...node("grandchild"), title: "obsolete" }));
+    unrelated.resolve(wireResponse({ ...node("other"), title: "unrelated remains live" }));
     await waitFor(() => expect(workspace.nodes[1]?.title).toBe("unrelated remains live"));
   });
 
   it("rejects a root refresh while canonical preparation keeps its usable snapshot and retry", async () => {
     await mount(true);
-    roots.push(Response.json({ error: { message: "roots denied" } }, { status: 403 }));
+    roots.push(wireResponse({ error: { message: "roots denied" } }, { status: 403 }));
     await expect(workspace.refreshRoots()).rejects.toThrow("roots denied");
     expect(data.ready()).toBe(true);
     expect(workspace.nodes.map((item) => item.id)).toEqual(["one", "two"]);
     expect(data.preparationError()).toContain("roots denied");
     expect(workspace.loadError()).toBeNull();
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     await data.retryPreparation();
     expect(data.preparationError()).toBeNull();
   });
 
   it("rejects a selected document failure while retaining owned failure feedback", async () => {
     await mount(true);
-    replies.set("one", [Response.json({ error: { message: "document denied" } }, { status: 403 })]);
+    replies.set("one", [wireResponse({ error: { message: "document denied" } }, { status: 403 })]);
     await expect(workspace.loadNode("one", { refresh: false })).rejects.toThrow("document denied");
     expect(workspace.failedNodeId()).toBe("one");
     expect(workspace.loadError()).toContain("document denied");
@@ -1204,7 +1207,7 @@ describe("WorkspaceContext", () => {
 
   it("rejects child reads without replacing roots or publishing a second caller error", async () => {
     await mount(true);
-    childResponses.push(Response.json({ error: { message: "children denied" } }, { status: 403 }));
+    childResponses.push(wireResponse({ error: { message: "children denied" } }, { status: 403 }));
     await expect(workspace.fetchNodeChildren("one")).rejects.toThrow("children denied");
     expect(workspace.nodes[0]?.children).toBeUndefined();
     expect(workspace.loadError()).toBeNull();
@@ -1216,7 +1219,7 @@ describe("WorkspaceContext", () => {
     if (!fetcher) throw new Error("Missing base fetch fixture");
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
       String(input).endsWith("/move")
-        ? Promise.resolve(Response.json({ error: { message: "move denied" } }, { status: 403 }))
+        ? Promise.resolve(wireResponse({ error: { message: "move denied" } }, { status: 403 }))
         : fetcher(input, init),
     );
     await expect(workspace.moveNode("one", "two")).rejects.toThrow("move denied");
@@ -1230,7 +1233,7 @@ describe("WorkspaceContext", () => {
     if (!fetcher) throw new Error("Missing base fetch fixture");
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
       String(input).endsWith("/switch-workspace")
-        ? Promise.resolve(Response.json({ error: { message: "switch denied" } }, { status: 403 }))
+        ? Promise.resolve(wireResponse({ error: { message: "switch denied" } }, { status: 403 }))
         : fetcher(input, init),
     );
     await expect(workspace.switchWorkspace("other")).rejects.toThrow("switch denied");
@@ -1262,9 +1265,9 @@ describe("WorkspaceContext", () => {
             ? workspace.moveNode("one", "two")
             : workspace.switchWorkspace("other");
       await started.promise;
-      roots.push(Response.json({ nodes: initial() }));
+      roots.push(wireResponse({ nodes: initial() }));
       auth.setUser({ ...account, workspace_id: "replacement" });
-      response.resolve(Response.json({ error: { message: "retired failure" } }, { status: 403 }));
+      response.resolve(wireResponse({ error: { message: "retired failure" } }, { status: 403 }));
       expect(await result).toBe(false);
       await waitFor(() => expect(data.loadingNodes()).toBe(false));
       expect(data.ready()).toBe(true);
@@ -1279,7 +1282,7 @@ describe("WorkspaceContext", () => {
     await workspace.loadNode("one", { refresh: false });
     const document = workspace.selectedDocument();
     replies.set("table", [
-      Response.json({
+      wireResponse({
         id: "one",
         title: "New table title",
         properties: [{ name: "Remote", type: "text" }],
@@ -1292,12 +1295,10 @@ describe("WorkspaceContext", () => {
     expect(workspace.selectedNodeData()?.title).toBe("New table title");
     expect(workspace.selectedDocument()).toBe(document);
     expect(workspace.selectedNodeData()?.has_table).toBe(true);
-    replies.set("table", [
-      Response.json({ id: "one", title: "one", properties: null, views: null, schema_revision: "" }),
-    ]);
+    replies.set("table", [wireResponse({ id: "one", title: "one", properties: [], schema_revision: "" })]);
     await workspace.refreshTableSchema();
     expect(workspace.selectedNodeData()?.has_table).toBe(false);
-    expect(workspace.selectedNodeData()?.properties).toBeUndefined();
+    expect(workspace.selectedNodeData()?.properties).toEqual([]);
     expect(workspace.selectedDocument()).toBe(document);
     const pending = transport("table");
     const refresh = workspace.refreshTableSchema();
@@ -1305,7 +1306,7 @@ describe("WorkspaceContext", () => {
     const request = requests.at(-1)!;
     await workspace.loadNode("two", { refresh: false });
     await waitFor(() => expect(request.stopped).toBe(true));
-    pending.resolve(Response.json({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
+    pending.resolve(wireResponse({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
     await refresh;
     expect(workspace.selectedNodeData()?.id).toBe("two");
     expect(workspace.selectedNodeData()?.schema_revision).not.toBe("obsolete");
@@ -1325,7 +1326,7 @@ describe("WorkspaceContext", () => {
     expect(request).toBeDefined();
     expect(request!.signal.aborted).toBe(false);
     schemaRead.resolve(
-      Response.json({
+      wireResponse({
         id: "one",
         title: "one",
         properties: [{ name: "Recovered", type: "text" }],
@@ -1334,7 +1335,7 @@ describe("WorkspaceContext", () => {
       }),
     );
     await waitFor(() => expect(workspace.selectedNodeData()?.schema_revision).toBe("after"));
-    rootRead.resolve(Response.json({ nodes: initial() }));
+    rootRead.resolve(wireResponse({ nodes: initial() }));
     await waitFor(() => expect(data.loadingNodes()).toBe(false));
     expect(workspace.selectedNodeData()?.schema_revision).toBe("after");
     expect(workspace.selectedDocument()).toBe(document);
@@ -1346,10 +1347,10 @@ describe("WorkspaceContext", () => {
     const pending = transport("table");
     const refresh = workspace.refreshTableSchema();
     const request = requests.at(-1)!;
-    roots.push(Response.json({ nodes: initial() }));
+    roots.push(wireResponse({ nodes: initial() }));
     auth.setUser({ ...account, workspace_id: "replacement" });
     await waitFor(() => expect(request.stopped).toBe(true));
-    pending.resolve(Response.json({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
+    pending.resolve(wireResponse({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
     await refresh;
     expect(workspace.selectedNodeData()).toBeNull();
   });
@@ -1365,13 +1366,13 @@ describe("WorkspaceContext", () => {
       const request = requests.at(-1)!;
       if (retirement === "provider disposal") cleanup();
       else {
-        replies.set("one", [Response.json({ ...node("one"), has_table: true, schema_revision: "canonical" })]);
+        replies.set("one", [wireResponse({ ...node("one"), has_table: true, schema_revision: "canonical" })]);
         await workspace.loadNode("one", { refresh: true, canApply: () => true });
         expect(workspace.selectedDocument()).not.toBe(document);
       }
       expect(request.signal.aborted).toBe(true);
       expect(request.stopped).toBe(true);
-      pending.resolve(Response.json({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
+      pending.resolve(wireResponse({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
       await refresh;
       if (retirement !== "provider disposal")
         expect(workspace.selectedNodeData()).toMatchObject({ schema_revision: "canonical", title: "one" });

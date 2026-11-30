@@ -3,8 +3,8 @@
 package v1
 
 import (
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // NotificationType represents a category of notification.
@@ -46,7 +46,7 @@ type Notification struct {
 	ResourceID string           `json:"resource_id,omitempty"`
 	ActorID    ksid.ID          `json:"actor_id,omitzero"`
 	Read       bool             `json:"read"`
-	Created    storagev1.Time   `json:"created"`
+	Created    apitime.Time     `json:"created"`
 }
 
 // Clone returns a deep copy.

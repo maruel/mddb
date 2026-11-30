@@ -74,13 +74,13 @@ export const NotificationProvider: ParentComponent<{ api: Accessor<APIClient> }>
       });
       if (!current(client)) return;
       if (offset === 0) {
-        setNotifications(result.notifications ?? []);
+        setNotifications(result.notifications);
       } else {
-        setNotifications((prev) => [...prev, ...(result.notifications ?? [])]);
+        setNotifications((prev) => [...prev, ...result.notifications]);
       }
       setUnreadCount(result.unread_count);
 
-      setHasMore((result.notifications?.length ?? 0) >= PAGE_SIZE);
+      setHasMore(result.notifications.length >= PAGE_SIZE);
     } catch {
       // Silently ignore
     } finally {

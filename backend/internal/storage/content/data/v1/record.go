@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/maruel/apisdkgen/apispec"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // DataRecord represents a record in a table.
 type DataRecord struct {
-	ID       ksid.ID        `json:"id" jsonschema:"description=Unique record identifier"`
-	Data     RecordData     `json:"data" jsonschema:"description=Record field values keyed by property name"`
-	Created  storagev1.Time `json:"created" jsonschema:"description=Record creation timestamp"`
-	Modified storagev1.Time `json:"modified" jsonschema:"description=Last modification timestamp"`
+	ID       ksid.ID      `json:"id" jsonschema:"description=Unique record identifier"`
+	Data     RecordData   `json:"data" jsonschema:"description=Record field values keyed by property name"`
+	Created  apitime.Time `json:"created" jsonschema:"description=Record creation timestamp"`
+	Modified apitime.Time `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // Clone returns a deep copy of the DataRecord.

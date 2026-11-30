@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -516,7 +516,7 @@ func TestWorkspaceInvitationService(t *testing.T) {
 type invitationClaimsStore struct {
 	create    func() (string, ksid.ID, error)
 	accept    func(string, *identityv1.User, func() error) error
-	get       func(string) (ksid.ID, storagev1.Time, error)
+	get       func(string) (ksid.ID, apitime.Time, error)
 	revoke    func(ksid.ID) error
 	completed func(func())
 }
@@ -545,10 +545,10 @@ func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsS
 				_, err := svc.Accept(token, user, func(*identityv1.OrganizationInvitation) error { return grant() })
 				return err
 			},
-			get: func(token string) (ksid.ID, storagev1.Time, error) {
+			get: func(token string) (ksid.ID, apitime.Time, error) {
 				inv, err := svc.GetByToken(token)
 				if err != nil {
-					return 0, 0, err
+					return 0, apitime.Time{}, err
 				}
 				return inv.ClaimedBy, inv.AcceptedAt, nil
 			},
@@ -578,10 +578,10 @@ func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsS
 			_, err := svc.Accept(token, user, func(*identityv1.WorkspaceInvitation) error { return grant() })
 			return err
 		},
-		get: func(token string) (ksid.ID, storagev1.Time, error) {
+		get: func(token string) (ksid.ID, apitime.Time, error) {
 			inv, err := svc.GetByToken(token)
 			if err != nil {
-				return 0, 0, err
+				return 0, apitime.Time{}, err
 			}
 			return inv.ClaimedBy, inv.AcceptedAt, nil
 		},

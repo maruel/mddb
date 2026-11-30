@@ -4,7 +4,7 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -527,7 +527,7 @@ func TestConditionalPageWrites(t *testing.T) {
 		if err := json.Unmarshal(stale.Meta["com.fghbuild.mddb/mutationError"], &conflict); err != nil {
 			t.Fatalf("decode MCP recovery: %v", err)
 		}
-		if conflict.Code != dto.ErrorCodeConflict || conflict.CurrentRevision != outcome.StructuredContent.Node.Revision || conflict.Recovery != "read_current" {
+		if conflict.Code != string(dto.ErrorCodeConflict) || conflict.CurrentRevision != outcome.StructuredContent.Node.Revision || conflict.Recovery != "read_current" {
 			t.Fatalf("MCP conflict is not recoverable: %+v", stale)
 		}
 	}
@@ -570,7 +570,7 @@ func TestConditionalPageWrites(t *testing.T) {
 	if err := json.Unmarshal(released.Result.Meta["com.fghbuild.mddb/mutationError"], &releasedConflict); err != nil {
 		t.Fatalf("decode released recovery: %v", err)
 	}
-	if !released.Result.IsError || releasedConflict.Code != dto.ErrorCodeConflict || releasedConflict.CurrentRevision != recovered.Revision || releasedConflict.Recovery != "read_current" {
+	if !released.Result.IsError || releasedConflict.Code != string(dto.ErrorCodeConflict) || releasedConflict.CurrentRevision != recovered.Revision || releasedConflict.Recovery != "read_current" {
 		t.Fatalf("released recovery=%+v", releasedConflict)
 	}
 	currentRevision = recovered.Revision

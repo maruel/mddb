@@ -4,7 +4,8 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"testing"
@@ -16,7 +17,7 @@ import (
 
 func TestBrowserSessions(t *testing.T) {
 	e := setupTestEnv(t)
-	request := func(method, path string, body any, cookie *http.Cookie, bearer, origin, site string) (int, http.Header, map[string]json.RawMessage) {
+	request := func(method, path string, body any, cookie *http.Cookie, bearer, origin, site string) (int, http.Header, map[string]jsontext.Value) {
 		b, err := json.Marshal(body)
 		if err != nil {
 			t.Fatal(err)
@@ -53,7 +54,7 @@ func TestBrowserSessions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out map[string]json.RawMessage
+		var out map[string]jsontext.Value
 		if res.Header.Get("Content-Type") == "application/json" {
 			if err := json.Unmarshal(data, &out); err != nil {
 				t.Fatal(err)

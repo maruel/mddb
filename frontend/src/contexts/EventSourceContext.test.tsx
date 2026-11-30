@@ -62,7 +62,7 @@ class MockEventSource {
           type: "node_updated",
           node_id: "node-1",
           actor_id: actorId,
-          modified: 123,
+          modified: 123.456,
           request_id: source ?? undefined,
         }),
       }),
@@ -86,6 +86,11 @@ function ConnectionStatus() {
 function LatestEvent() {
   const { lastEvent } = useEventSource();
   return <output data-testid="latest-event">{lastEvent()?.actor_id}</output>;
+}
+
+function LatestEventModified() {
+  const { lastEvent } = useEventSource();
+  return <output data-testid="latest-modified">{lastEvent()?.modified.getTime()}</output>;
 }
 
 function LatestEventType() {
@@ -266,6 +271,19 @@ describe("EventSourceProvider", () => {
     expect(screen.getByTestId("latest-event")).toHaveTextContent("user-2");
     source.workspace(testUser.id, "independent-mcp-request");
     expect(screen.getByTestId("latest-event")).toHaveTextContent(testUser.id);
+  });
+
+  it("reads the event time in seconds as a Date", () => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    render(() => (
+      <AuthContext.Provider value={authValue}>
+        <EventSourceProvider>
+          <LatestEventModified />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    MockEventSource.instances[0]!.workspace("user-2", null);
+    expect(screen.getByTestId("latest-modified")).toHaveTextContent("123456");
   });
 
   it("resynchronizes initial REST state on the first open and after recovery", () => {

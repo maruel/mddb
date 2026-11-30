@@ -1,4 +1,5 @@
 // Package mcpschema defines MCP workspace, node, and voice context wire contracts.
+// Its types never reference the HTTP API's dto/v1 types: tools convert at their boundary, so each contract changes on its own.
 
 package mcpschema
 
@@ -39,5 +40,5 @@ type ServiceItem struct {
 type ServiceItemsOutput struct {
 	Items         []ServiceItem `json:"items"`
 	MoreItemsHint string        `json:"moreItemsHint,omitempty"`
-	OmittedCount  int           `json:"omittedCount,omitempty"`
+	OmittedCount  int           `json:"omittedCount,omitzero"`
 }

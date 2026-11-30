@@ -15,8 +15,8 @@ function node(id: string, parentId: string, children: NodeResponse[] = []): Node
     has_table: false,
     has_children: children.length > 0,
     children,
-    created: 0,
-    modified: 0,
+    created: new Date(0),
+    modified: new Date(0),
   };
 }
 

@@ -17,6 +17,7 @@ import (
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/git"
@@ -282,8 +283,8 @@ func (svc *FileStoreService) RootDir() string {
 type page struct {
 	title    string
 	content  string
-	created  storagev1.Time
-	modified storagev1.Time
+	created  apitime.Time
+	modified apitime.Time
 	tags     []string
 	icon     string // emoji character or MDI icon name
 	cover    string // asset filename used as cover image

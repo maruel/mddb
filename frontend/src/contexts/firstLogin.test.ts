@@ -25,8 +25,8 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
     email: "test@example.com",
     name: "Test User",
     settings: { theme: "light", language: "en" },
-    created: 1,
-    modified: 1,
+    created: new Date(1000),
+    modified: new Date(1000),
     organization_id: activeWorkspaceId === "ws-2" ? "org-2" : organization ? "org-1" : undefined,
     workspace_id: activeWorkspaceId,
     organizations: organization
@@ -37,7 +37,7 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
             organization_id: "org-1",
             organization_name: names.organization,
             role: initial.member ? OrgRoleMember : OrgRoleOwner,
-            created: 1,
+            created: new Date(1000),
           } satisfies OrgMembershipResponse,
           ...(initial.otherWorkspace
             ? [
@@ -47,7 +47,7 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
                   organization_id: "org-2",
                   organization_name: "Other Organization",
                   role: OrgRoleMember,
-                  created: 1,
+                  created: new Date(1000),
                 } satisfies OrgMembershipResponse,
               ]
             : []),
@@ -64,7 +64,7 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
               organization_id: "org-1",
               role: WSRoleAdmin,
               settings: { notifications: true },
-              created: 1,
+              created: new Date(1000),
             } satisfies WSMembershipResponse,
           ]
         : []),
@@ -78,7 +78,7 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
               organization_id: "org-2",
               role: WSRoleAdmin,
               settings: { notifications: true },
-              created: 1,
+              created: new Date(1000),
             } satisfies WSMembershipResponse,
           ]
         : []),

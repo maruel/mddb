@@ -6,7 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -310,7 +310,7 @@ func TestGoModeMCPStreamLifetime(t *testing.T) {
 			t.Cleanup(func() { _ = resp.Body.Close() })
 			if method == "missing-header" || method == "mismatched-header" {
 				var failure mcp.JSONRPCResponse
-				if err := json.NewDecoder(resp.Body).Decode(&failure); err != nil {
+				if err := json.UnmarshalRead(resp.Body, &failure); err != nil {
 					t.Fatal(err)
 				}
 				if failure.Error == nil || resp.Header.Get("Content-Type") == "text/event-stream" ||

@@ -4,7 +4,7 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -131,7 +131,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 		MimeType: asset.MimeType,
 		URL:      h.Cfg.GenerateSignedAssetURL(r.Context(), wsID, nodeID, asset.Name),
 	}
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
+	if err := json.MarshalWrite(w, resp); err != nil {
 		slog.Error("Failed to write asset response", "error", err)
 	}
 }

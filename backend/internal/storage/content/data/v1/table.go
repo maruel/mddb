@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/maruel/apisdkgen/apispec"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // TableVersion is the metadata.json version the store writes. Readers accept any
@@ -22,8 +22,7 @@ const TableVersion = "1.0"
 // importer writes only Views. Fields follow key order, so the encoding matches
 // the map the store wrote before this type existed, byte for byte.
 type Table struct {
-	// Created keeps its stored bytes through rewrites, so an unchanged schema
-	// does not grow past a quota; earlier releases wrote other widths.
+	// Created is kept through rewrites.
 	Created    Timestamp  `json:"created,omitzero"`
 	Modified   Timestamp  `json:"modified,omitzero"`
 	Properties []Property `json:"properties"`
@@ -32,30 +31,30 @@ type Table struct {
 	Views      []View     `json:"views,omitempty"`
 }
 
-// Timestamp is a metadata.json time as stored: a storagev1.Time number, or an
+// Timestamp is a metadata.json time as stored: an apitime.Time number, or an
 // RFC 3339 string in tables written before 2026-01-24. It keeps its bytes.
 type Timestamp []byte
 
 // NewTimestamp encodes t the way the store writes it.
-func NewTimestamp(t storagev1.Time) Timestamp {
-	b, _ := t.MarshalJSON() // Time encoding cannot fail.
+func NewTimestamp(t apitime.Time) Timestamp {
+	b, _ := json.Marshal(t) // Time encoding cannot fail.
 	return b
 }
 
 // Time decodes either encoding. A missing or unrecognized value is zero, as
 // readers never rejected one.
-func (t Timestamp) Time() storagev1.Time {
-	var v storagev1.Time
+func (t Timestamp) Time() apitime.Time {
+	var v apitime.Time
 	if err := json.Unmarshal(t, &v); err == nil {
 		return v
 	}
 	var s string
 	if err := json.Unmarshal(t, &s); err == nil {
 		if parsed, err := time.Parse(time.RFC3339, s); err == nil {
-			return storagev1.ToTime(parsed)
+			return apitime.FromTime(parsed)
 		}
 	}
-	return 0
+	return apitime.Time{}
 }
 
 // IsZero reports whether there are no stored timestamp bytes.

@@ -3,7 +3,7 @@
 package notion
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"time"
 )
 
@@ -29,8 +29,8 @@ type SearchResult struct {
 
 	// For pages: properties contains PropertyValue
 	// For databases: properties contains DBProperty (schema definitions)
-	// The JSON structure differs, so we use json.RawMessage and parse based on Object.
-	PropertiesRaw json.RawMessage `json:"properties,omitempty"`
+	// The JSON structure differs, so we use jsontext.Value and parse based on Object.
+	PropertiesRaw jsontext.Value `json:"properties,omitempty"`
 
 	// For databases only
 	Title       []RichText `json:"title,omitempty"`
@@ -43,7 +43,7 @@ type Parent struct {
 	DatabaseID string `json:"database_id,omitempty"`
 	PageID     string `json:"page_id,omitempty"`
 	BlockID    string `json:"block_id,omitempty"`
-	Workspace  bool   `json:"workspace,omitempty"`
+	Workspace  bool   `json:"workspace,omitzero"`
 }
 
 // Database represents a Notion database.
@@ -59,8 +59,8 @@ type Database struct {
 	URL            string                `json:"url"`
 	Archived       bool                  `json:"archived"`
 	IsInline       bool                  `json:"is_inline"`
-	Icon           *Icon                 `json:"icon,omitempty"`
-	Cover          *File                 `json:"cover,omitempty"`
+	Icon           *Icon                 `json:"icon,omitzero"`
+	Cover          *File                 `json:"cover,omitzero"`
 }
 
 // DBProperty represents a property definition in a database schema.
@@ -71,27 +71,27 @@ type DBProperty struct {
 	Description string `json:"description,omitempty"`
 
 	// Type-specific configuration
-	Title          *struct{}       `json:"title,omitempty"`
-	RichText       *struct{}       `json:"rich_text,omitempty"`
-	Number         *NumberConfig   `json:"number,omitempty"`
-	Select         *SelectConfig   `json:"select,omitempty"`
-	MultiSelect    *SelectConfig   `json:"multi_select,omitempty"`
-	Date           *struct{}       `json:"date,omitempty"`
-	Checkbox       *struct{}       `json:"checkbox,omitempty"`
-	URL            *struct{}       `json:"url,omitempty"`
-	Email          *struct{}       `json:"email,omitempty"`
-	PhoneNumber    *struct{}       `json:"phone_number,omitempty"`
-	Formula        *FormulaConfig  `json:"formula,omitempty"`
-	Relation       *RelationConfig `json:"relation,omitempty"`
-	Rollup         *RollupConfig   `json:"rollup,omitempty"`
-	People         *struct{}       `json:"people,omitempty"`
-	Files          *struct{}       `json:"files,omitempty"`
-	CreatedTime    *struct{}       `json:"created_time,omitempty"`
-	CreatedBy      *struct{}       `json:"created_by,omitempty"`
-	LastEditedTime *struct{}       `json:"last_edited_time,omitempty"`
-	LastEditedBy   *struct{}       `json:"last_edited_by,omitempty"`
-	Status         *StatusConfig   `json:"status,omitempty"`
-	UniqueID       *UniqueIDConfig `json:"unique_id,omitempty"`
+	Title          *struct{}       `json:"title,omitzero"`
+	RichText       *struct{}       `json:"rich_text,omitzero"`
+	Number         *NumberConfig   `json:"number,omitzero"`
+	Select         *SelectConfig   `json:"select,omitzero"`
+	MultiSelect    *SelectConfig   `json:"multi_select,omitzero"`
+	Date           *struct{}       `json:"date,omitzero"`
+	Checkbox       *struct{}       `json:"checkbox,omitzero"`
+	URL            *struct{}       `json:"url,omitzero"`
+	Email          *struct{}       `json:"email,omitzero"`
+	PhoneNumber    *struct{}       `json:"phone_number,omitzero"`
+	Formula        *FormulaConfig  `json:"formula,omitzero"`
+	Relation       *RelationConfig `json:"relation,omitzero"`
+	Rollup         *RollupConfig   `json:"rollup,omitzero"`
+	People         *struct{}       `json:"people,omitzero"`
+	Files          *struct{}       `json:"files,omitzero"`
+	CreatedTime    *struct{}       `json:"created_time,omitzero"`
+	CreatedBy      *struct{}       `json:"created_by,omitzero"`
+	LastEditedTime *struct{}       `json:"last_edited_time,omitzero"`
+	LastEditedBy   *struct{}       `json:"last_edited_by,omitzero"`
+	Status         *StatusConfig   `json:"status,omitzero"`
+	UniqueID       *UniqueIDConfig `json:"unique_id,omitzero"`
 }
 
 // NumberConfig defines number property configuration.
@@ -141,8 +141,8 @@ type FormulaConfig struct {
 type RelationConfig struct {
 	DatabaseID     string              `json:"database_id"`
 	Type           string              `json:"type"` // "single_property" or "dual_property"
-	SingleProperty *struct{}           `json:"single_property,omitempty"`
-	DualProperty   *DualPropertyConfig `json:"dual_property,omitempty"`
+	SingleProperty *struct{}           `json:"single_property,omitzero"`
+	DualProperty   *DualPropertyConfig `json:"dual_property,omitzero"`
 }
 
 // DualPropertyConfig defines dual property relation configuration.
@@ -175,16 +175,16 @@ type Page struct {
 	Archived       bool                     `json:"archived"`
 	Properties     map[string]PropertyValue `json:"properties"`
 	URL            string                   `json:"url"`
-	Icon           *Icon                    `json:"icon,omitempty"`
-	Cover          *File                    `json:"cover,omitempty"`
+	Icon           *Icon                    `json:"icon,omitzero"`
+	Cover          *File                    `json:"cover,omitzero"`
 }
 
 // Icon represents a page or database icon.
 type Icon struct {
 	Type     string `json:"type"` // "emoji", "external", "file"
 	Emoji    string `json:"emoji,omitempty"`
-	External *File  `json:"external,omitempty"`
-	File     *File  `json:"file,omitempty"`
+	External *File  `json:"external,omitzero"`
+	File     *File  `json:"file,omitzero"`
 }
 
 // PropertyValue represents a property value on a page.
@@ -195,42 +195,42 @@ type PropertyValue struct {
 	// Value fields based on type
 	Title          []RichText      `json:"title,omitempty"`
 	RichText       []RichText      `json:"rich_text,omitempty"`
-	Number         *float64        `json:"number,omitempty"`
-	Select         *SelectValue    `json:"select,omitempty"`
+	Number         *float64        `json:"number,omitzero"`
+	Select         *SelectValue    `json:"select,omitzero"`
 	MultiSelect    []SelectValue   `json:"multi_select,omitempty"`
-	Date           *DateValue      `json:"date,omitempty"`
-	Checkbox       *bool           `json:"checkbox,omitempty"`
-	URL            *string         `json:"url,omitempty"`
-	Email          *string         `json:"email,omitempty"`
-	PhoneNumber    *string         `json:"phone_number,omitempty"`
-	Formula        *FormulaValue   `json:"formula,omitempty"`
+	Date           *DateValue      `json:"date,omitzero"`
+	Checkbox       *bool           `json:"checkbox,omitzero"`
+	URL            *string         `json:"url,omitzero"`
+	Email          *string         `json:"email,omitzero"`
+	PhoneNumber    *string         `json:"phone_number,omitzero"`
+	Formula        *FormulaValue   `json:"formula,omitzero"`
 	Relation       []RelationValue `json:"relation,omitempty"`
-	Rollup         *RollupValue    `json:"rollup,omitempty"`
+	Rollup         *RollupValue    `json:"rollup,omitzero"`
 	People         []Person        `json:"people,omitempty"`
 	Files          []FileValue     `json:"files,omitempty"`
-	CreatedTime    *time.Time      `json:"created_time,omitempty"`
-	CreatedBy      *Person         `json:"created_by,omitempty"`
-	LastEditedTime *time.Time      `json:"last_edited_time,omitempty"`
-	LastEditedBy   *Person         `json:"last_edited_by,omitempty"`
-	Status         *StatusValue    `json:"status,omitempty"`
-	UniqueID       *UniqueIDValue  `json:"unique_id,omitempty"`
+	CreatedTime    *time.Time      `json:"created_time,omitzero"`
+	CreatedBy      *Person         `json:"created_by,omitzero"`
+	LastEditedTime *time.Time      `json:"last_edited_time,omitzero"`
+	LastEditedBy   *Person         `json:"last_edited_by,omitzero"`
+	Status         *StatusValue    `json:"status,omitzero"`
+	UniqueID       *UniqueIDValue  `json:"unique_id,omitzero"`
 }
 
 // RichText represents formatted text content.
 type RichText struct {
 	Type        string       `json:"type"` // "text", "mention", "equation"
-	Text        *TextContent `json:"text,omitempty"`
-	Mention     *Mention     `json:"mention,omitempty"`
-	Equation    *Equation    `json:"equation,omitempty"`
-	Annotations *Annotations `json:"annotations,omitempty"`
+	Text        *TextContent `json:"text,omitzero"`
+	Mention     *Mention     `json:"mention,omitzero"`
+	Equation    *Equation    `json:"equation,omitzero"`
+	Annotations *Annotations `json:"annotations,omitzero"`
 	PlainText   string       `json:"plain_text"`
-	Href        *string      `json:"href,omitempty"`
+	Href        *string      `json:"href,omitzero"`
 }
 
 // TextContent represents plain text content.
 type TextContent struct {
 	Content string `json:"content"`
-	Link    *Link  `json:"link,omitempty"`
+	Link    *Link  `json:"link,omitzero"`
 }
 
 // Link represents a hyperlink.
@@ -241,11 +241,11 @@ type Link struct {
 // Mention represents a mention in rich text.
 type Mention struct {
 	Type        string       `json:"type"` // "user", "page", "database", "date", "link_preview"
-	User        *Person      `json:"user,omitempty"`
-	Page        *PageRef     `json:"page,omitempty"`
-	Database    *DatabaseRef `json:"database,omitempty"`
-	Date        *DateValue   `json:"date,omitempty"`
-	LinkPreview *LinkPreview `json:"link_preview,omitempty"`
+	User        *Person      `json:"user,omitzero"`
+	Page        *PageRef     `json:"page,omitzero"`
+	Database    *DatabaseRef `json:"database,omitzero"`
+	Date        *DateValue   `json:"date,omitzero"`
+	LinkPreview *LinkPreview `json:"link_preview,omitzero"`
 }
 
 // PageRef is a reference to a page.
@@ -295,17 +295,17 @@ type StatusValue struct {
 // DateValue represents a date property value.
 type DateValue struct {
 	Start    string  `json:"start"`
-	End      *string `json:"end,omitempty"`
-	TimeZone *string `json:"time_zone,omitempty"`
+	End      *string `json:"end,omitzero"`
+	TimeZone *string `json:"time_zone,omitzero"`
 }
 
 // FormulaValue represents a formula result.
 type FormulaValue struct {
 	Type    string     `json:"type"` // "string", "number", "boolean", "date"
-	String  *string    `json:"string,omitempty"`
-	Number  *float64   `json:"number,omitempty"`
-	Boolean *bool      `json:"boolean,omitempty"`
-	Date    *DateValue `json:"date,omitempty"`
+	String  *string    `json:"string,omitzero"`
+	Number  *float64   `json:"number,omitzero"`
+	Boolean *bool      `json:"boolean,omitzero"`
+	Date    *DateValue `json:"date,omitzero"`
 }
 
 // RelationValue represents a relation to another page.
@@ -316,8 +316,8 @@ type RelationValue struct {
 // RollupValue represents a rollup result.
 type RollupValue struct {
 	Type     string          `json:"type"` // "number", "date", "array", "unsupported", "incomplete"
-	Number   *float64        `json:"number,omitempty"`
-	Date     *DateValue      `json:"date,omitempty"`
+	Number   *float64        `json:"number,omitzero"`
+	Date     *DateValue      `json:"date,omitzero"`
 	Array    []PropertyValue `json:"array,omitempty"`
 	Function string          `json:"function"`
 }
@@ -327,9 +327,9 @@ type Person struct {
 	Object    string         `json:"object"`
 	ID        string         `json:"id"`
 	Name      string         `json:"name,omitempty"`
-	AvatarURL *string        `json:"avatar_url,omitempty"`
+	AvatarURL *string        `json:"avatar_url,omitzero"`
 	Type      string         `json:"type,omitempty"` // "person" or "bot"
-	Person    *PersonDetails `json:"person,omitempty"`
+	Person    *PersonDetails `json:"person,omitzero"`
 }
 
 // PersonDetails contains person-specific details.
@@ -341,19 +341,19 @@ type PersonDetails struct {
 type FileValue struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"` // "file" or "external"
-	File     *File  `json:"file,omitempty"`
-	External *File  `json:"external,omitempty"`
+	File     *File  `json:"file,omitzero"`
+	External *File  `json:"external,omitzero"`
 }
 
 // File represents a file reference.
 type File struct {
 	URL        string     `json:"url"`
-	ExpiryTime *time.Time `json:"expiry_time,omitempty"`
+	ExpiryTime *time.Time `json:"expiry_time,omitzero"`
 }
 
 // UniqueIDValue represents a unique_id property value.
 type UniqueIDValue struct {
-	Prefix *string `json:"prefix,omitempty"`
+	Prefix *string `json:"prefix,omitzero"`
 	Number int     `json:"number"`
 }
 
@@ -372,35 +372,35 @@ type Block struct {
 	Children []Block `json:"-"`
 
 	// Block type content - only the matching type field will be populated
-	Paragraph        *ParagraphBlock     `json:"paragraph,omitempty"`
-	Heading1         *HeadingBlock       `json:"heading_1,omitempty"`
-	Heading2         *HeadingBlock       `json:"heading_2,omitempty"`
-	Heading3         *HeadingBlock       `json:"heading_3,omitempty"`
-	BulletedListItem *ListItemBlock      `json:"bulleted_list_item,omitempty"`
-	NumberedListItem *ListItemBlock      `json:"numbered_list_item,omitempty"`
-	ToDo             *ToDoBlock          `json:"to_do,omitempty"`
-	Toggle           *ToggleBlock        `json:"toggle,omitempty"`
-	Code             *CodeBlock          `json:"code,omitempty"`
-	Quote            *QuoteBlock         `json:"quote,omitempty"`
-	Callout          *CalloutBlock       `json:"callout,omitempty"`
-	Divider          *struct{}           `json:"divider,omitempty"`
-	TableOfContents  *struct{}           `json:"table_of_contents,omitempty"`
-	Breadcrumb       *struct{}           `json:"breadcrumb,omitempty"`
-	ColumnList       *struct{}           `json:"column_list,omitempty"`
-	Column           *struct{}           `json:"column,omitempty"`
-	Image            *MediaBlock         `json:"image,omitempty"`
-	Video            *MediaBlock         `json:"video,omitempty"`
-	File             *MediaBlock         `json:"file,omitempty"`
-	PDF              *MediaBlock         `json:"pdf,omitempty"`
-	Bookmark         *BookmarkBlock      `json:"bookmark,omitempty"`
-	Embed            *EmbedBlock         `json:"embed,omitempty"`
-	LinkPreview      *LinkPreviewBlock   `json:"link_preview,omitempty"`
-	Equation         *EquationBlock      `json:"equation,omitempty"`
-	SyncedBlock      *SyncedBlockContent `json:"synced_block,omitempty"`
-	Table            *TableBlock         `json:"table,omitempty"`
-	TableRow         *TableRowBlock      `json:"table_row,omitempty"`
-	ChildPage        *ChildPageBlock     `json:"child_page,omitempty"`
-	ChildDatabase    *ChildDatabaseBlock `json:"child_database,omitempty"`
+	Paragraph        *ParagraphBlock     `json:"paragraph,omitzero"`
+	Heading1         *HeadingBlock       `json:"heading_1,omitzero"`
+	Heading2         *HeadingBlock       `json:"heading_2,omitzero"`
+	Heading3         *HeadingBlock       `json:"heading_3,omitzero"`
+	BulletedListItem *ListItemBlock      `json:"bulleted_list_item,omitzero"`
+	NumberedListItem *ListItemBlock      `json:"numbered_list_item,omitzero"`
+	ToDo             *ToDoBlock          `json:"to_do,omitzero"`
+	Toggle           *ToggleBlock        `json:"toggle,omitzero"`
+	Code             *CodeBlock          `json:"code,omitzero"`
+	Quote            *QuoteBlock         `json:"quote,omitzero"`
+	Callout          *CalloutBlock       `json:"callout,omitzero"`
+	Divider          *struct{}           `json:"divider,omitzero"`
+	TableOfContents  *struct{}           `json:"table_of_contents,omitzero"`
+	Breadcrumb       *struct{}           `json:"breadcrumb,omitzero"`
+	ColumnList       *struct{}           `json:"column_list,omitzero"`
+	Column           *struct{}           `json:"column,omitzero"`
+	Image            *MediaBlock         `json:"image,omitzero"`
+	Video            *MediaBlock         `json:"video,omitzero"`
+	File             *MediaBlock         `json:"file,omitzero"`
+	PDF              *MediaBlock         `json:"pdf,omitzero"`
+	Bookmark         *BookmarkBlock      `json:"bookmark,omitzero"`
+	Embed            *EmbedBlock         `json:"embed,omitzero"`
+	LinkPreview      *LinkPreviewBlock   `json:"link_preview,omitzero"`
+	Equation         *EquationBlock      `json:"equation,omitzero"`
+	SyncedBlock      *SyncedBlockContent `json:"synced_block,omitzero"`
+	Table            *TableBlock         `json:"table,omitzero"`
+	TableRow         *TableRowBlock      `json:"table_row,omitzero"`
+	ChildPage        *ChildPageBlock     `json:"child_page,omitzero"`
+	ChildDatabase    *ChildDatabaseBlock `json:"child_database,omitzero"`
 }
 
 // ParagraphBlock represents a paragraph block.
@@ -451,15 +451,15 @@ type QuoteBlock struct {
 // CalloutBlock represents a callout block.
 type CalloutBlock struct {
 	RichText []RichText `json:"rich_text"`
-	Icon     *Icon      `json:"icon,omitempty"`
+	Icon     *Icon      `json:"icon,omitzero"`
 	Color    string     `json:"color"`
 }
 
 // MediaBlock represents an image, video, file, or PDF block.
 type MediaBlock struct {
 	Type     string     `json:"type"` // "file" or "external"
-	File     *File      `json:"file,omitempty"`
-	External *File      `json:"external,omitempty"`
+	File     *File      `json:"file,omitzero"`
+	External *File      `json:"external,omitzero"`
 	Caption  []RichText `json:"caption,omitempty"`
 }
 
@@ -486,7 +486,7 @@ type EquationBlock struct {
 
 // SyncedBlockContent represents synced block content.
 type SyncedBlockContent struct {
-	SyncedFrom *SyncedFrom `json:"synced_from,omitempty"`
+	SyncedFrom *SyncedFrom `json:"synced_from,omitzero"`
 }
 
 // SyncedFrom indicates where a synced block is synced from.

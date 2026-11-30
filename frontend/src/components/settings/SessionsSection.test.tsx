@@ -19,8 +19,8 @@ it("a late revoke never refetches under replacement-session authority", async ()
     name: "Owner",
     session_id: "A",
     settings: { theme: "light", language: "en" },
-    created: 1,
-    modified: 1,
+    created: new Date(1000),
+    modified: new Date(1000),
   };
   const [user, setUser] = createSignal<UserResponse | null>(account);
   const [identity, setIdentity] = createSignal(1);
@@ -28,11 +28,11 @@ it("a late revoke never refetches under replacement-session authority", async ()
   const apiB = createApi(undefined, "B");
   const row: SessionResponse = {
     id: "other",
-    expires_at: 2000000000,
+    expires_at: new Date(2000000000 * 1000),
     device_info: "Old car",
     ip_address: "",
-    created: 1,
-    last_used: 1,
+    created: new Date(1000),
+    last_used: new Date(1000),
     is_current: false,
   };
   vi.spyOn(apiA, "listSessions").mockResolvedValue({ sessions: [row] });

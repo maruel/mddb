@@ -1,6 +1,7 @@
 // Tests for the Auth component.
 import { describe, it, beforeEach, afterEach } from "node:test";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { render, screen, fireEvent, waitFor, cleanup } from "@solidjs/testing-library";
 import type { JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
@@ -37,7 +38,7 @@ describe("Auth", () => {
     // Default mock for providers endpoint (called on component mount)
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
@@ -89,16 +90,16 @@ describe("Auth", () => {
       email: "test@example.com",
       name: "Test User",
       settings: { theme: "light", language: "en" },
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     };
 
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       if (url === "/api/v1/auth/browser/login") {
-        return Response.json(mockUser);
+        return wireResponse(mockUser);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
@@ -145,10 +146,10 @@ describe("Auth", () => {
 
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       if (url === "/api/v1/auth/browser/login") {
-        return Response.json(errorResponse, { status: 401 });
+        return wireResponse(errorResponse, { status: 401 });
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
@@ -179,7 +180,7 @@ describe("Auth", () => {
   it("handles network error", async () => {
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       throw new Error("Network error");
     });
@@ -228,9 +229,9 @@ describe("Auth", () => {
     for (const tc of cases) {
       it(tc.name, async () => {
         mockFetch.mockImplementation(async (url) => {
-          if (url === "/api/v1/auth/providers") return Response.json(providers);
+          if (url === "/api/v1/auth/providers") return wireResponse(providers);
           if (url === "/api/v1/auth/browser/register") {
-            return Response.json(tc.body, { status: tc.status });
+            return wireResponse(tc.body, { status: tc.status });
           }
           throw new Error(`Unexpected fetch to ${String(url)}`);
         });
@@ -261,16 +262,16 @@ describe("Auth", () => {
       email: "new@example.com",
       name: "New User",
       settings: { theme: "light", language: "en" },
-      created: 1704067200,
-      modified: 1704067200,
+      created: new Date(1704067200 * 1000),
+      modified: new Date(1704067200 * 1000),
     };
 
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       if (url === "/api/v1/auth/browser/register") {
-        return Response.json(mockUser);
+        return wireResponse(mockUser);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
@@ -383,7 +384,7 @@ describe("Auth", () => {
       window.history.replaceState(null, "", "/login?oauth_error=OAUTH_ERROR");
       mockFetch.mockImplementation(async (url) => {
         if (url === "/api/v1/auth/providers") {
-          return Response.json(providers);
+          return wireResponse(providers);
         }
         return new Promise(() => {});
       });
@@ -419,7 +420,7 @@ describe("Auth", () => {
     // Make login fetch hang
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       // Make login request hang
       return new Promise(() => {});
@@ -449,10 +450,10 @@ describe("Auth", () => {
   it("handles response without token or user", async () => {
     mockFetch.mockImplementation(async (url) => {
       if (url === "/api/v1/auth/providers") {
-        return Response.json(providers);
+        return wireResponse(providers);
       }
       if (url === "/api/v1/auth/browser/login") {
-        return Response.json({});
+        return wireResponse({});
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });

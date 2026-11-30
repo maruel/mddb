@@ -210,7 +210,7 @@ type CreatePageRequest struct {
 	ParentID          ksid.ID `path:"id" json:"-"` // Parent node ID; 0 = root
 	Title             string  `json:"title"`
 	Content           string  `json:"content,omitempty"`
-	EnsureRootIfEmpty bool    `json:"ensure_root_if_empty,omitempty"`
+	EnsureRootIfEmpty bool    `json:"ensure_root_if_empty,omitzero"`
 }
 
 // Validate validates the create page request fields.
@@ -250,9 +250,9 @@ type UpdateVoiceFocusRequest struct {
 	NodeID  ksid.ID `json:"nodeId"`
 	Version uint64  `json:"version"`
 	// BrowserSelection reserves focus for the validated screen selection.
-	BrowserSelection bool `json:"browserSelection,omitempty"`
+	BrowserSelection bool `json:"browserSelection,omitzero"`
 	// Release clears this publisher's focus and relinquishes screen ownership.
-	Release bool `json:"release,omitempty"`
+	Release bool `json:"release,omitzero"`
 }
 
 // Validate checks the conversation identity and workspace scope.
@@ -852,10 +852,10 @@ func (r *ServeAssetRequest) Validate() error {
 type SearchRequest struct {
 	WsID        ksid.ID `path:"wsID" json:"-"`
 	Query       string  `json:"query"`
-	Limit       int     `json:"limit,omitempty"`
-	MatchTitle  bool    `json:"match_title,omitempty"`
-	MatchBody   bool    `json:"match_body,omitempty"`
-	MatchFields bool    `json:"match_fields,omitempty"`
+	Limit       int     `json:"limit,omitzero"`
+	MatchTitle  bool    `json:"match_title,omitzero"`
+	MatchBody   bool    `json:"match_body,omitzero"`
+	MatchFields bool    `json:"match_fields,omitzero"`
 }
 
 // Validate validates the search request fields.
@@ -1071,7 +1071,7 @@ func (r *UpdateOrganizationRequest) Validate() error {
 // CreateOrganizationRequest is a request to create a new organization.
 type CreateOrganizationRequest struct {
 	Name        string `json:"name"`
-	EnsureFirst bool   `json:"ensure_first,omitempty"`
+	EnsureFirst bool   `json:"ensure_first,omitzero"`
 }
 
 // Validate validates the create organization request fields.
@@ -1086,7 +1086,7 @@ func (r *CreateOrganizationRequest) Validate() error {
 type CreateWorkspaceRequest struct {
 	OrgID       ksid.ID `path:"orgID" json:"-"`
 	Name        string  `json:"name"`
-	EnsureFirst bool    `json:"ensure_first,omitempty"`
+	EnsureFirst bool    `json:"ensure_first,omitzero"`
 }
 
 // Validate validates the create workspace request fields.

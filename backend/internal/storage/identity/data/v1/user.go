@@ -3,8 +3,8 @@
 package v1
 
 import (
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // User represents a system user (persistent fields only).
@@ -17,8 +17,8 @@ type User struct {
 	OAuthIdentities []OAuthIdentity `json:"oauth_identities,omitempty" jsonschema:"description=Linked OAuth provider accounts"`
 	Quotas          UserQuota       `json:"quotas" jsonschema:"description=Resource limits for the user"`
 	Settings        UserSettings    `json:"settings" jsonschema:"description=Global user preferences"`
-	Created         storagev1.Time  `json:"created" jsonschema:"description=Account creation timestamp"`
-	Modified        storagev1.Time  `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Created         apitime.Time    `json:"created" jsonschema:"description=Account creation timestamp"`
+	Modified        apitime.Time    `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // GetID returns the User's ID.
@@ -62,11 +62,11 @@ const (
 
 // OAuthIdentity represents a link between a local user and an OAuth2 provider.
 type OAuthIdentity struct {
-	Provider   OAuthProvider  `json:"provider" jsonschema:"description=OAuth provider name (google/microsoft/github)"`
-	ProviderID string         `json:"provider_id" jsonschema:"description=User ID at the OAuth provider"`
-	Email      string         `json:"email" jsonschema:"description=Email address from OAuth provider"`
-	AvatarURL  string         `json:"avatar_url,omitempty" jsonschema:"description=Profile picture URL from OAuth provider"`
-	LastLogin  storagev1.Time `json:"last_login" jsonschema:"description=Last login timestamp via this provider"`
+	Provider   OAuthProvider `json:"provider" jsonschema:"description=OAuth provider name (google/microsoft/github)"`
+	ProviderID string        `json:"provider_id" jsonschema:"description=User ID at the OAuth provider"`
+	Email      string        `json:"email" jsonschema:"description=Email address from OAuth provider"`
+	AvatarURL  string        `json:"avatar_url,omitempty" jsonschema:"description=Profile picture URL from OAuth provider"`
+	LastLogin  apitime.Time  `json:"last_login" jsonschema:"description=Last login timestamp via this provider"`
 }
 
 // StoredUser is a users.jsonl row: the user and its password hash.

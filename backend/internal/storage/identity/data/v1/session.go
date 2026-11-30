@@ -5,22 +5,22 @@ package v1
 import (
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 // Session represents an active user session.
 type Session struct {
-	ID          ksid.ID        `json:"id" jsonschema:"description=Unique session identifier"`
-	UserID      ksid.ID        `json:"user_id" jsonschema:"description=User who owns this session"`
-	TokenHash   string         `json:"token_hash" jsonschema:"description=SHA-256 hash of the JWT token"`
-	DeviceInfo  string         `json:"device_info" jsonschema:"description=Parsed User-Agent (browser/OS)"`
-	IPAddress   string         `json:"ip_address" jsonschema:"description=Client IP address at login"`
-	CountryCode string         `json:"country_code,omitempty" jsonschema:"description=ISO 3166-1 alpha-2 country code at login"`
-	Created     storagev1.Time `json:"created" jsonschema:"description=Session creation timestamp"`
-	LastUsed    storagev1.Time `json:"last_used" jsonschema:"description=Last activity timestamp"`
-	ExpiresAt   storagev1.Time `json:"expires_at" jsonschema:"description=Session expiration timestamp"`
-	RevokedAt   storagev1.Time `json:"revoked_at,omitzero" jsonschema:"description=Revocation timestamp if revoked"`
+	ID          ksid.ID      `json:"id" jsonschema:"description=Unique session identifier"`
+	UserID      ksid.ID      `json:"user_id" jsonschema:"description=User who owns this session"`
+	TokenHash   string       `json:"token_hash" jsonschema:"description=SHA-256 hash of the JWT token"`
+	DeviceInfo  string       `json:"device_info" jsonschema:"description=Parsed User-Agent (browser/OS)"`
+	IPAddress   string       `json:"ip_address" jsonschema:"description=Client IP address at login"`
+	CountryCode string       `json:"country_code,omitempty" jsonschema:"description=ISO 3166-1 alpha-2 country code at login"`
+	Created     apitime.Time `json:"created" jsonschema:"description=Session creation timestamp"`
+	LastUsed    apitime.Time `json:"last_used" jsonschema:"description=Last activity timestamp"`
+	ExpiresAt   apitime.Time `json:"expires_at" jsonschema:"description=Session expiration timestamp"`
+	RevokedAt   apitime.Time `json:"revoked_at,omitzero" jsonschema:"description=Revocation timestamp if revoked"`
 }
 
 // Active reports whether the session is neither revoked nor expired at now.

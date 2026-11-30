@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -21,19 +21,19 @@ type Node struct {
 	Revision       string               `json:"revision,omitempty" jsonschema:"description=Canonical page content revision"`
 	SchemaRevision string               `json:"-"`
 	ID             ksid.ID              `json:"id" jsonschema:"description=Unique node identifier"`
-	ParentID       ksid.ID              `json:"parent_id,omitempty" jsonschema:"description=Parent node ID for hierarchical structure"`
+	ParentID       ksid.ID              `json:"parent_id,omitzero" jsonschema:"description=Parent node ID for hierarchical structure"`
 	Title          string               `json:"title" jsonschema:"description=Node title"`
 	Content        string               `json:"content,omitempty" jsonschema:"description=Markdown content (Page part)"`
 	Properties     []contentv1.Property `json:"properties,omitempty" jsonschema:"description=Schema definition (Table part)"`
 	Views          []contentv1.View     `json:"views,omitempty" jsonschema:"description=Saved view configurations (Table part)"`
-	Created        storagev1.Time       `json:"created" jsonschema:"description=Node creation timestamp"`
-	Modified       storagev1.Time       `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Created        apitime.Time         `json:"created" jsonschema:"description=Node creation timestamp"`
+	Modified       apitime.Time         `json:"modified" jsonschema:"description=Last modification timestamp"`
 	Tags           []string             `json:"tags,omitempty" jsonschema:"description=Node tags for categorization"`
 	FaviconURL     string               `json:"favicon_url,omitempty" jsonschema:"description=Custom favicon URL"`
 	Icon           string               `json:"icon,omitempty" jsonschema:"description=Node icon (emoji or local asset path)"`
 	Cover          string               `json:"cover,omitempty" jsonschema:"description=Cover image (local asset path)"`
 	Type           NodeType             `json:"type" jsonschema:"description=Node type (document/table/hybrid)"`
-	HasChildren    bool                 `json:"has_children,omitempty" jsonschema:"description=Whether this node has child nodes"`
+	HasChildren    bool                 `json:"has_children,omitzero" jsonschema:"description=Whether this node has child nodes"`
 	Children       []*Node              `json:"children,omitempty" jsonschema:"description=Nested child nodes"`
 }
 
@@ -121,33 +121,33 @@ func RecordRevision(record *contentv1.DataRecord) (string, error) {
 // Asset represents an uploaded file/image associated with a node.
 // Asset IDs are filenames, not generated IDs, hence the string type.
 type Asset struct {
-	ID       string         `json:"id" jsonschema:"description=Asset identifier (filename)"`
-	Name     string         `json:"name" jsonschema:"description=Original filename"`
-	MimeType string         `json:"mime_type" jsonschema:"description=MIME type of the asset"`
-	Size     int64          `json:"size" jsonschema:"description=File size in bytes"`
-	Created  storagev1.Time `json:"created" jsonschema:"description=Upload timestamp"`
-	Path     string         `json:"path" jsonschema:"description=Storage path on disk"`
+	ID       string       `json:"id" jsonschema:"description=Asset identifier (filename)"`
+	Name     string       `json:"name" jsonschema:"description=Original filename"`
+	MimeType string       `json:"mime_type" jsonschema:"description=MIME type of the asset"`
+	Size     int64        `json:"size" jsonschema:"description=File size in bytes"`
+	Created  apitime.Time `json:"created" jsonschema:"description=Upload timestamp"`
+	Path     string       `json:"path" jsonschema:"description=Storage path on disk"`
 }
 
 // SearchResult represents a single search result.
 type SearchResult struct {
 	Type     string            `json:"type" jsonschema:"description=Result type (page or record)"`
 	NodeID   ksid.ID           `json:"node_id" jsonschema:"description=Node containing the result"`
-	RecordID ksid.ID           `json:"record_id,omitempty" jsonschema:"description=Record ID if result is a table record"`
+	RecordID ksid.ID           `json:"record_id,omitzero" jsonschema:"description=Record ID if result is a table record"`
 	Title    string            `json:"title" jsonschema:"description=Title of the matched item"`
 	Snippet  string            `json:"snippet" jsonschema:"description=Text snippet with match context"`
 	Score    float64           `json:"score" jsonschema:"description=Relevance score"`
 	Matches  map[string]string `json:"matches" jsonschema:"description=Matched fields and their values"`
-	Modified storagev1.Time    `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Modified apitime.Time      `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // SearchOptions defines parameters for a search.
 type SearchOptions struct {
 	Query       string `json:"query" jsonschema:"description=Search query string"`
-	Limit       int    `json:"limit,omitempty" jsonschema:"description=Maximum number of results"`
-	MatchTitle  bool   `json:"match_title,omitempty" jsonschema:"description=Search in titles"`
-	MatchBody   bool   `json:"match_body,omitempty" jsonschema:"description=Search in body content"`
-	MatchFields bool   `json:"match_fields,omitempty" jsonschema:"description=Search in table fields"`
+	Limit       int    `json:"limit,omitzero" jsonschema:"description=Maximum number of results"`
+	MatchTitle  bool   `json:"match_title,omitzero" jsonschema:"description=Search in titles"`
+	MatchBody   bool   `json:"match_body,omitzero" jsonschema:"description=Search in body content"`
+	MatchFields bool   `json:"match_fields,omitzero" jsonschema:"description=Search in table fields"`
 }
 
 // BacklinkInfo represents a page that links to another page.

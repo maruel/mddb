@@ -5,7 +5,7 @@ package notion
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -153,9 +153,9 @@ type SearchFilter struct {
 // SearchRequest is the request body for the search endpoint.
 type SearchRequest struct {
 	Query       string        `json:"query,omitempty"`
-	Filter      *SearchFilter `json:"filter,omitempty"`
+	Filter      *SearchFilter `json:"filter,omitzero"`
 	StartCursor string        `json:"start_cursor,omitempty"`
-	PageSize    int           `json:"page_size,omitempty"`
+	PageSize    int           `json:"page_size,omitzero"`
 }
 
 // Search searches for pages and databases.
@@ -221,10 +221,10 @@ func (c *Client) GetDatabase(ctx context.Context, id string) (*Database, error) 
 
 // QueryOptions defines options for querying a database.
 type QueryOptions struct {
-	Filter      any    `json:"filter,omitempty"`
+	Filter      any    `json:"filter,omitzero"`
 	Sorts       []Sort `json:"sorts,omitempty"`
 	StartCursor string `json:"start_cursor,omitempty"`
-	PageSize    int    `json:"page_size,omitempty"`
+	PageSize    int    `json:"page_size,omitzero"`
 }
 
 // Sort defines a sort order for database queries.

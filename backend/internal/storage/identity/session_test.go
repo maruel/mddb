@@ -14,7 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -27,7 +27,7 @@ func TestSessionService(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+		session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestSessionService(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 32 {
-			session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+			session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -100,7 +100,7 @@ func TestSessionService(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					session, err := s.CreateWithID(id, user, "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(2*time.Hour)), 0)
+					session, err := s.CreateWithID(id, user, "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(2*time.Hour)), 0)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -168,10 +168,10 @@ func TestSessionService(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := ksid.NewID()
-		if _, err := s.CreateWithID(id, ksid.NewID(), "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0); err != nil {
+		if _, err := s.CreateWithID(id, ksid.NewID(), "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0); err != nil {
 			t.Fatal(err)
 		}
-		if created, err := s.CreateWithID(id, ksid.NewID(), "other-hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0); created != nil || err == nil {
+		if created, err := s.CreateWithID(id, ksid.NewID(), "other-hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0); created != nil || err == nil {
 			t.Fatalf("duplicate handle=%v error=%v", created, err)
 		}
 	})
@@ -187,7 +187,7 @@ func TestSessionService(t *testing.T) {
 		observer := &closeAppendFile{t: t, path: path}
 		s.table.AddObserver(observer)
 		id := ksid.NewID()
-		created, err := s.CreateWithID(id, ksid.NewID(), "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+		created, err := s.CreateWithID(id, ksid.NewID(), "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 		if !observer.injected || err == nil || created == nil || created.ID != id {
 			t.Fatalf("partial creation handle=%v error=%v injected=%v", created, err, observer.injected)
 		}
@@ -214,7 +214,7 @@ func TestSessionService(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			created, err := s.CreateWithID(id, user, "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(24*time.Hour)), 0)
+			created, err := s.CreateWithID(id, user, "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(24*time.Hour)), 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -247,7 +247,7 @@ func TestSessionService(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, err := reloaded.Get(id); err != nil || !got.LastUsed.After(created.LastUsed) {
+			if got, err := reloaded.Get(id); err != nil || got.LastUsed.UnixMilli() <= created.LastUsed.UnixMilli() {
 				t.Fatalf("stored use = %+v, %v; want after %v", got, err, created.LastUsed)
 			}
 		})
@@ -263,7 +263,7 @@ func TestSessionService(t *testing.T) {
 		for range 16 {
 			wg.Go(func() {
 				<-start
-				if _, err := s.Create(userID, "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 1); err != nil {
+				if _, err := s.Create(userID, "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 1); err != nil {
 					t.Error(err)
 				}
 			})
@@ -281,7 +281,7 @@ func TestSessionService(t *testing.T) {
 			t.Fatal(err)
 		}
 		userID := ksid.NewID()
-		expires := storagev1.ToTime(time.Now().Add(time.Hour))
+		expires := apitime.FromTime(time.Now().Add(time.Hour))
 		for range 2 {
 			if _, err := s.Create(userID, "hash", "Browser", "", "", expires, 2); err != nil {
 				t.Fatal(err)
@@ -309,7 +309,7 @@ func TestSessionService(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			expires := storagev1.ToTime(time.Now().Add(24 * time.Hour))
+			expires := apitime.FromTime(time.Now().Add(24 * time.Hour))
 			create := func(user ksid.ID, maxSessions int) *identityv1.Session {
 				session, err := s.CreateWithID(<-ids, user, "hash", "Browser", "", "", expires, maxSessions)
 				if err != nil {
@@ -402,7 +402,7 @@ func BenchmarkSessionContext(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+	session, err := s.Create(ksid.NewID(), "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 	if err != nil {
 		b.Fatal(err)
 	}

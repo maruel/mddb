@@ -17,6 +17,7 @@
 - The page tree stays reachable with Tab after another client deletes the page that had keyboard focus. In a table, opening a row or column menu closes an open filter panel or options editor; only one table menu or panel is open at a time.
 - Changing a role no longer adds a member. Joining an organization or a workspace takes an invitation that the person accepts. Only an owner can grant the owner role, invite an owner, or change or remove an owner; an administrator could previously make itself owner. The last owner cannot step down.
 - The organization member list shows each member's role; it used to show an empty role selector.
+- Page history, the Git remote's last synchronization, and notification ages show the correct time; they used to read seconds as milliseconds.
 
 ## Upgrading
 
@@ -29,10 +30,20 @@
 - API clients that added a member with `POST /api/v1/organizations/{orgID}/users/role` or `POST /api/v1/workspaces/{wsID}/users/role` now receive 404. Create an invitation and have the person accept it instead.
 - Existing organizations admit no guests until an administrator raises `Max Guests (Org)` in the organization settings; new organizations admit 10. Until then, a workspace invitation accepted by someone outside the organization is refused, including invitations sent before the upgrade. A workspace administrator invitation is refused for anyone outside the organization: invite them as an editor or viewer, or invite them to the organization first.
 - The first rewrite of a table after the upgrade can change lines whose content did not change: `<`, `>`, `&`, U+2028, and U+2029 are no longer escaped, and an empty value written as `null` becomes `[]` or `{}`.
+- Every JSON API, event stream, and MCP endpoint uses `encoding/json/v2`. mddb refuses a request body whose member names differ in case from the API or repeat, that holds invalid UTF-8, or that has data after the value. Responses send empty lists and maps as `[]` and `{}` instead of `null`.
+- The TypeScript SDK types each time as a `Date`; on the wire it stays a number of seconds with millisecond precision. Lists in SDK types are no longer `null`. Replace arithmetic on SDK times, such as `expires_at * 1000`, with `Date` methods.
+- Durations are a number of seconds with millisecond precision too. The Notion import status replaces `duration_ms` with `duration`, and the admin request metrics replace `uptime_seconds` with `uptime`; `server_start_time` is a time like the others.
+- MCP tools and resources give a node's or record's `created` and `modified` as RFC 3339 text, such as `2026-01-02T15:04:05.123Z`, instead of seconds. Their output schemas now describe these times as `date-time` strings and record, view, and relation IDs as strings, the form the tools already sent.
+- A client that holds a table view revision from an earlier release gets one conflict on its next view update: the revision now hashes the `encoding/json/v2` form. Reload the view and retry.
+- With `token_mode = "scoped"`, upgrade the standalone Go Mode gateway together with mddb: the voice token's `exp` is now a number, so a gateway of one version rejects tokens of the other.
+- `device-login-audit.jsonl` now writes `requested_at` and `decided_at` as seconds; lines from earlier releases keep RFC 3339 strings.
+- The first start discards the IP-origin cache that `server.allow_origins` uses and fetches the IP ranges again.
 
 ## Documentation updates
 
+- In the `docs.mddb.app` API guide, show API times as a number of seconds with millisecond precision, such as `1700000000.123`, and the TypeScript SDK reading them as `Date`. State that the API refuses member names that differ in case or repeat.
 - In `docs.mddb.app/guide/notion-import.md`, explain per-node admission, that completed nodes survive interruption, and how to interpret the retained count before retrying.
+- In `guide/go-mode.md`, show MCP times as RFC 3339 text and API times as seconds.
 - In `guide/github-sync.md`, document that a pull containing symbolic links or submodules is refused. In `guide/go-mode.md`, distinguish quota refusals from rate-limit refusals with a retry delay.
 - In `docs.mddb.app/guide/voice.md`, state that signing out or revoking a login ends its embedded voice session.
 - In `docs.mddb.app/guide/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.

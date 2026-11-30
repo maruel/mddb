@@ -154,7 +154,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
         if (!current()) return;
         if (membersResult.status === "fulfilled") {
           setMembers(
-            (membersResult.value.members || []).map((member) => ({
+            membersResult.value.members.map((member) => ({
               id: member.id,
               name: member.name,
               email: member.email,
@@ -166,7 +166,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
           setError(`${t("errors.failedToLoad")}: ${membersResult.reason}`);
         }
         if (invitationResult.status === "fulfilled") {
-          setInvitations(invitationResult.value.invitations || []);
+          setInvitations(invitationResult.value.invitations);
         } else {
           setError(`${t("errors.failedToLoad")}: ${invitationResult.reason}`);
         }
@@ -199,7 +199,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
             try {
               const instResp = await client.listGitHubAppInstallations();
               if (!current()) return;
-              setGhInstallations(instResp.installations || []);
+              setGhInstallations(instResp.installations);
             } catch {
               if (!current()) return;
               setGhInstallations([]);
@@ -452,7 +452,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setError(null);
       const resp = await api().listGitHubAppRepos({ installation_id: instId });
 
-      setGhAppRepos(resp.repos || []);
+      setGhAppRepos(resp.repos);
     } catch (err) {
       setError(`${t("errors.failedToLoad")}: ${String(err)}`);
     } finally {
@@ -705,7 +705,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
                       <td>
                         {(() => {
                           const ls = remote().last_sync;
-                          return ls ? new Date(ls).toLocaleString() : t("settings.never");
+                          return ls ? ls.toLocaleString() : t("settings.never");
                         })()}
                       </td>
                       <td class={styles.actions}>

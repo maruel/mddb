@@ -7,7 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,13 +18,12 @@ import (
 	"strings"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gomodedev/gomode/httpserver"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -117,9 +116,7 @@ func (h *OAuthHandler) ListProviders(_ context.Context, _ *dto.ProvidersRequest)
 func (h *OAuthHandler) LinkOAuth(w http.ResponseWriter, r *http.Request) {
 	user := reqctx.User(r.Context())
 	var req dto.LinkOAuthAccountRequest
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if err := d.Decode(&req); err != nil {
+	if err := json.UnmarshalRead(r.Body, &req, json.RejectUnknownMembers(true)); err != nil {
 		writeErrorResponse(w, dto.BadRequest("Invalid request body"))
 		return
 	}
@@ -152,7 +149,7 @@ func (h *OAuthHandler) LinkOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(&dto.LinkOAuthAccountResponse{RedirectURL: authCodeURL(config, provider, state)}); err != nil {
+	if err := json.MarshalWrite(w, &dto.LinkOAuthAccountResponse{RedirectURL: authCodeURL(config, provider, state)}); err != nil {
 		slog.ErrorContext(r.Context(), "Failed to encode response", "err", err)
 	}
 }
@@ -415,7 +412,7 @@ func getProviderJSON(ctx context.Context, client *http.Client, apiURL string, v 
 	if resp.StatusCode != http.StatusOK {
 		return dto.OAuthError("user_info: status " + strconv.Itoa(resp.StatusCode))
 	}
-	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+	if err := json.UnmarshalRead(resp.Body, v); err != nil {
 		return dto.OAuthError("decode: " + err.Error())
 	}
 	return nil
@@ -452,7 +449,7 @@ func (h *OAuthHandler) link(ctx context.Context, userID ksid.ID, provider identi
 			ProviderID: info.ID,
 			Email:      email,
 			AvatarURL:  info.AvatarURL,
-			LastLogin:  storagev1.Now(),
+			LastLogin:  apitime.Now(),
 		})
 		return nil
 	}); err != nil {
@@ -694,7 +691,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 				ProviderID: info.ID,
 				Email:      email,
 				AvatarURL:  info.AvatarURL,
-				LastLogin:  storagev1.Now(),
+				LastLogin:  apitime.Now(),
 			})
 			return nil
 		}); err != nil {
@@ -714,7 +711,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 						u.EmailVerified = true
 					}
 					u.OAuthIdentities[i].AvatarURL = info.AvatarURL
-					u.OAuthIdentities[i].LastLogin = storagev1.Now()
+					u.OAuthIdentities[i].LastLogin = apitime.Now()
 					break
 				}
 			}
@@ -881,7 +878,7 @@ func fetchGitHubVerifiedEmail(client *http.Client) (email string, err error) {
 		return "", fmt.Errorf("GitHub emails: status %d", resp.StatusCode)
 	}
 	var emails []githubEmail
-	if err := json.NewDecoder(resp.Body).Decode(&emails); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &emails); err != nil {
 		return "", fmt.Errorf("GitHub emails: %w", err)
 	}
 

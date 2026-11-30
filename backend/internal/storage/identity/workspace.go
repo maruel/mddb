@@ -11,6 +11,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -69,7 +70,7 @@ func (s *WorkspaceService) Create(_ context.Context, orgID ksid.ID, name string,
 		OrganizationID: orgID,
 		Name:           name,
 		Quotas:         DefaultWorkspaceQuotas(),
-		Created:        storagev1.Now(),
+		Created:        apitime.Now(),
 	}
 	if err := s.table.Append(ws); err != nil {
 		return nil, err

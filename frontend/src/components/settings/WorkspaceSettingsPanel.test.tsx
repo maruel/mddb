@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import type { ResourceQuotas, UserResponse, WorkspaceResponse, WorkspaceRole } from "@sdk/types.gen";
 import { AuthContext, type AuthContextValue } from "../../contexts/AuthContext";
 import { createApi } from "../../useApi";
@@ -23,15 +24,17 @@ function mount(roleB: WorkspaceRole, section?: string) {
     id: "user",
     email: "user@example.test",
     name: "Member",
-    created: 1,
-    modified: 1,
+    created: new Date(1000),
+    modified: new Date(1000),
     settings: { theme: "light", language: "en" },
     session_id: "session",
     organization_id: "org",
     org_role: "org:member",
     workspace_id: "workspace-a",
     workspace_role: "ws:admin",
-    organizations: [{ id: "org-membership", user_id: "user", organization_id: "org", role: "org:member", created: 1 }],
+    organizations: [
+      { id: "org-membership", user_id: "user", organization_id: "org", role: "org:member", created: new Date(1000) },
+    ],
     workspaces: ["workspace-a", "workspace-b"].map((id) => ({
       id: `${id}-membership`,
       user_id: "user",
@@ -39,7 +42,7 @@ function mount(roleB: WorkspaceRole, section?: string) {
       organization_id: "org",
       role: id === "workspace-b" ? roleB : "ws:admin",
       settings: { notifications: true },
-      created: 1,
+      created: new Date(1000),
     })),
   };
   const [selected, setSelected] = createSignal("workspace-b");
@@ -85,8 +88,8 @@ function invitation(workspace: string) {
     workspace_id: workspace,
     role: "ws:viewer",
     invited_by: "user",
-    created: 1,
-    expires_at: 1900000000,
+    created: new Date(1000),
+    expires_at: new Date(1900000000 * 1000),
     invite_url: `https://example.test/accept-invitation/ws?token=${workspace}`,
   };
 }
@@ -112,18 +115,18 @@ function workspaceResponse(id: string, own: number, parent: number): WorkspaceRe
     quotas: quotas(own),
     settings: { public_access: false, git_auto_push: false },
     member_count: 1,
-    created: 1,
+    created: new Date(1000),
     parent_resource_limits: quotas(parent),
   };
 }
 
 describe("WorkspaceSettingsPanel", () => {
-  it("can create the first invitation when the pending list is null", async () => {
+  it("can create the first invitation when none is pending", async () => {
     globalThis.fetch = async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/members")) return Response.json({ members: [] });
-      if (init?.method === "POST") return Response.json(invitation("workspace-b"));
-      return Response.json({ invitations: null });
+      if (url.endsWith("/members")) return wireResponse({ members: [] });
+      if (init?.method === "POST") return wireResponse(invitation("workspace-b"));
+      return wireResponse({ invitations: [] });
     };
     mount("ws:admin");
     const create = await screen.findByRole("button", { name: "Create invite link" });
@@ -142,14 +145,14 @@ describe("WorkspaceSettingsPanel", () => {
         const url = String(input);
         calls.push(`${init?.method || "GET"} ${url}`);
         if (url.endsWith("/members"))
-          return Response.json({
+          return wireResponse({
             members: [{ id: "user", name: "Member", email: "user@example.test", role: "ws:admin" }],
           });
         if (url.endsWith("/users"))
-          return Response.json({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 });
-        if (url.endsWith("/delete")) return Response.json({ ok: true });
+          return wireResponse({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 });
+        if (url.endsWith("/delete")) return wireResponse({ ok: true });
         if (url.endsWith("/invitations"))
-          return Response.json({
+          return wireResponse({
             invitations: [invitation(url.includes("workspace-b") ? "workspace-b" : "workspace-a")],
           });
         throw new Error(`Unexpected request ${url}`);
@@ -177,9 +180,9 @@ describe("WorkspaceSettingsPanel", () => {
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       calls.push(`${init?.method || "GET"} ${url}`);
-      if (url.endsWith("/members") || url.endsWith("/users")) return Response.json({ members: [], users: [] });
+      if (url.endsWith("/members") || url.endsWith("/users")) return wireResponse({ members: [], users: [] });
       if (init?.method === "POST") return created.promise;
-      return Response.json({ invitations: [] });
+      return wireResponse({ invitations: [] });
     };
     const select = mount("ws:admin");
     const create = await screen.findByRole("button", { name: "Create invite link" });
@@ -188,13 +191,13 @@ describe("WorkspaceSettingsPanel", () => {
     await waitFor(() => expect(calls).toContain("POST /api/v1/workspaces/workspace-b/invitations"));
     select("workspace-a");
     await waitFor(() => expect(screen.getByTestId("selected-workspace")).toHaveTextContent("workspace-a"));
-    created.resolve(Response.json(invitation("workspace-b")));
+    created.resolve(wireResponse(invitation("workspace-b")));
     await waitFor(() => expect(create).toBeEnabled());
     expect(screen.queryByDisplayValue("https://example.test/accept-invitation/ws?token=workspace-b")).toBeNull();
   });
 
   it("does not inherit active-workspace administrator rights for a selected viewer workspace", async () => {
-    globalThis.fetch = async () => Response.json({ invitations: [], users: [] });
+    globalThis.fetch = async () => wireResponse({ invitations: [], users: [] });
     mount("ws:viewer");
     await screen.findByText("Only admins can view member list.");
     expect(screen.queryByRole("button", { name: "Create invite link" })).toBeNull();
@@ -209,13 +212,13 @@ describe("WorkspaceSettingsPanel", () => {
         const url = String(input);
         if (init?.method === "POST") {
           writes.push({ url, body: JSON.parse(String(init.body)) });
-          return Response.json(workspaceResponse("workspace-a", 2222, 4444));
+          return wireResponse(workspaceResponse("workspace-a", 2222, 4444));
         }
         if (url.endsWith("/workspaces/workspace-b")) return pending.promise;
         if (url.endsWith("/workspaces/workspace-a")) return reply();
         throw new Error(`Unexpected request ${url}`);
       };
-      return { release: () => pending.resolve(Response.json(workspaceResponse("workspace-b", 1111, 3333))), writes };
+      return { release: () => pending.resolve(wireResponse(workspaceResponse("workspace-b", 1111, 3333))), writes };
     };
     // Reports whether any of workspace-b's values is on screen.
     const showsB = () =>
@@ -224,7 +227,7 @@ describe("WorkspaceSettingsPanel", () => {
       screen.queryByDisplayValue("Name of workspace-b") !== null;
 
     it("shows and saves only the selected workspace's values when the previous read lands late", async () => {
-      const { release, writes } = serve(() => Response.json(workspaceResponse("workspace-a", 2222, 4444)));
+      const { release, writes } = serve(() => wireResponse(workspaceResponse("workspace-a", 2222, 4444)));
       const select = mount("ws:admin", "quotas");
       select("workspace-a");
       await waitFor(() => expect(screen.getAllByDisplayValue("2222")).toHaveLength(6));
@@ -241,7 +244,7 @@ describe("WorkspaceSettingsPanel", () => {
 
     it("offers no save when the selected workspace cannot be read", async () => {
       const { release, writes } = serve(() =>
-        Response.json({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 }),
+        wireResponse({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 }),
       );
       const select = mount("ws:admin", "quotas");
       select("workspace-a");

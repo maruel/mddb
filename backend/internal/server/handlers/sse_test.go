@@ -13,12 +13,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 	"golang.org/x/crypto/bcrypt"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -85,7 +85,7 @@ func TestSSEHandler(t *testing.T) {
 				Type:     dto.EventNodeUpdated,
 				NodeID:   ksid.NewID(),
 				ActorID:  ksid.NewID(),
-				Modified: storagev1.Now(),
+				Modified: apitime.Now(),
 			})
 			f.waitFlush(t, w, "workspace frame")
 			cancel()
@@ -157,7 +157,7 @@ func TestSSEHandler(t *testing.T) {
 								f.change(t, change)
 								synctest.Wait()
 								if !idle {
-									f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: ksid.NewID(), Modified: storagev1.Now()})
+									f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: ksid.NewID(), Modified: apitime.Now()})
 								}
 								// A session ends at once; memberships at the next delivery.
 								if change != "session" && idle {
@@ -290,7 +290,7 @@ func newSSEFixture(t *testing.T) *sseFixture {
 	if _, err := wsMembers.Create(user.ID, ws.ID, identityv1.WSRoleViewer); err != nil {
 		t.Fatal(err)
 	}
-	session, err := sessions.Create(user.ID, "token-hash", "test", "127.0.0.1", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+	session, err := sessions.Create(user.ID, "token-hash", "test", "127.0.0.1", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

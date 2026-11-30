@@ -9,12 +9,12 @@ type Cursor struct {
 	Version   int     `json:"v"`
 	Workspace ksid.ID `json:"workspace"`
 	Kind      string  `json:"kind"`
-	Parent    ksid.ID `json:"parent,omitempty"`
-	Last      ksid.ID `json:"last,omitempty"`
+	Parent    ksid.ID `json:"parent,omitzero"`
+	Last      ksid.ID `json:"last,omitzero"`
 	Limit     int     `json:"limit"`
-	Node      ksid.ID `json:"node,omitempty"`
+	Node      ksid.ID `json:"node,omitzero"`
 	Revision  string  `json:"revision,omitempty"`
-	Offset    int64   `json:"offset,omitempty"`
+	Offset    int64   `json:"offset,omitzero"`
 }
 
 // GlassesPosition identifies a section in a page snapshot. The server checks

@@ -3,7 +3,7 @@
 package server
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"reflect"
 	"slices"
@@ -80,8 +80,11 @@ func TestRecordResources(t *testing.T) {
 	// or the directly watched record.
 	callMCPNamedAt(t, env, token, endpoint, "tools/call", map[string]any{"name": "node_read", "arguments": map[string]any{"nodeId": table.ID.String()}, "_meta": meta}, "node_read")
 	record := call("record_read", map[string]any{"nodeId": table.ID.String(), "recordId": first.ID.String()})
+	if len(record.Records) != 1 || record.Records[0].ID != first.ID.String() || record.Records[0].Revision != originalFirst.Revision || record.Records[0].Revision == "" {
+		t.Fatalf("record_read: %+v, want revision %q", record, originalFirst.Revision)
+	}
 	query := call("records_query", map[string]any{"nodeId": table.ID.String(), "viewId": view.View.ID.String(), "limit": 1})
-	if len(query.Records) != 1 || query.Records[0].ID != first.ID || query.NextURI == "" || query.Revision == "" {
+	if len(query.Records) != 1 || query.Records[0].ID != first.ID.String() || query.NextURI == "" || query.Revision == "" {
 		t.Fatalf("saved-view range: %+v", query)
 	}
 	raw := callMCPNamedAt(t, env, token, endpoint, "resources/read", map[string]any{"uri": query.URI, "_meta": meta}, query.URI)
@@ -113,7 +116,7 @@ func TestRecordResources(t *testing.T) {
 		}
 	}
 	current := call("records_query", map[string]any{"nodeId": table.ID.String(), "viewId": view.View.ID.String(), "limit": 1})
-	if current.Records[0].ID != second.ID || current.Revision == query.Revision {
+	if current.Records[0].ID != second.ID.String() || current.Revision == query.Revision {
 		t.Fatalf("query order did not change: %+v", current)
 	}
 	if status := env.doJSON(t, http.MethodPost, base+table.ID.String()+"/table/records/"+first.ID.String(), dto.UpdateRecordRequest{Data: map[string]any{"Score": 40, "Keep": true}, ExpectedRevision: originalFirst.Revision, ExpectedSchemaRevision: node.SchemaRevision}, nil, token); status != http.StatusOK {

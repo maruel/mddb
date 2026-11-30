@@ -4,7 +4,7 @@ package server
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/url"
 	"strings"
@@ -12,6 +12,7 @@ import (
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
 	"github.com/maruel/ksid"
+	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/mcpschema"
 	"github.com/maruel/mddb/backend/internal/storage/content"
 )
@@ -20,11 +21,30 @@ const mcpNodePageSize = 50
 const mcpContentPageSize = 32 << 10
 const maxMCPCursorBytes = 512
 
+// tableColumns converts table_create columns to the API's properties.
+func tableColumns(columns []mcpschema.ColumnInput) []dto.Property {
+	out := make([]dto.Property, 0, len(columns))
+	for _, c := range columns {
+		p := dto.Property{Name: c.Name, Type: dto.PropertyType(c.Type), Required: c.Required}
+		for _, o := range c.Options {
+			p.Options = append(p.Options, dto.SelectOption(o))
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// mcpRecord converts an API record to its tool form, which writes times as
+// RFC 3339 text instead of the API's seconds.
+func mcpRecord(r *dto.DataRecordResponse) mcpschema.Record {
+	return mcpschema.Record{Revision: r.Revision, ID: r.ID.String(), Data: r.Data, Created: r.Created.AsTime(), Modified: r.Modified.AsTime()}
+}
+
 func nodeDetailFrom(n *content.Node) mcpschema.NodeDetail {
 	out := mcpschema.NodeDetail{
 		ID: n.ID.String(), ParentID: n.ParentID.String(), Title: n.Title,
-		Content: n.Content, Type: string(n.Type), Created: float64(n.Created) / 1000,
-		Modified: float64(n.Modified) / 1000, Tags: n.Tags,
+		Content: n.Content, Type: string(n.Type), Created: n.Created.AsTime(),
+		Modified: n.Modified.AsTime(), Tags: n.Tags,
 		FaviconURL: n.FaviconURL, Icon: n.Icon, Cover: n.Cover,
 	}
 	for i := range n.Properties {
@@ -34,8 +54,7 @@ func nodeDetailFrom(n *content.Node) mcpschema.NodeDetail {
 			prop.Options = append(prop.Options, mcpschema.SelectOption(o))
 		}
 		if p.RelationConfig != nil {
-			v := mcpschema.RelationConfig(*p.RelationConfig)
-			prop.RelationConfig = &v
+			prop.RelationConfig = &mcpschema.RelationConfig{TargetNodeID: p.RelationConfig.TargetNodeID.String(), IsDualLink: p.RelationConfig.IsDualLink, DualPropertyName: p.RelationConfig.DualPropertyName}
 		}
 		if p.RollupConfig != nil {
 			v := p.RollupConfig
@@ -49,7 +68,7 @@ func nodeDetailFrom(n *content.Node) mcpschema.NodeDetail {
 	}
 	for i := range n.Views {
 		v := &n.Views[i]
-		view := mcpschema.View{ID: v.ID, Name: v.Name, Type: string(v.Type), Default: v.Default, Filters: snapshotFilters(v.Filters)}
+		view := mcpschema.View{ID: v.ID.String(), Name: v.Name, Type: string(v.Type), Default: v.Default, Filters: snapshotFilters(v.Filters)}
 		for _, c := range v.Columns {
 			view.Columns = append(view.Columns, mcpschema.ViewColumn(c))
 		}

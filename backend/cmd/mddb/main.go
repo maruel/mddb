@@ -30,13 +30,13 @@ import (
 	"time"
 
 	mddbv1 "github.com/maruel/mddb/backend/cmd/mddb/data/v1"
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/gomodedev/gomode/voicegateway"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 	"github.com/lmittmann/tint"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/mddb/backend/internal/email"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/server"
@@ -691,7 +691,7 @@ func runNotificationCleanup(ctx context.Context, notifSvc *identity.Notification
 
 		maxPerUser := quotas.MaxNotificationsPerUser
 
-		cutoff := storagev1.ToTime(time.Now().AddDate(0, 0, -retentionDays))
+		cutoff := apitime.FromTime(time.Now().AddDate(0, 0, -retentionDays))
 		var totalDeleted int
 
 		if retentionDays > 0 {

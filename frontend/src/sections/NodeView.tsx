@@ -241,8 +241,8 @@ export default function NodeView() {
       updateSelectedNode({
         ...current,
         title: current.title === nodeData.title ? saved.title : current.title,
-        properties: saved.properties ?? undefined,
-        views: saved.views ?? undefined,
+        properties: saved.properties,
+        views: saved.views,
         schema_revision: saved.schema_revision,
       });
       setSaveError(null);
@@ -475,7 +475,7 @@ export default function NodeView() {
                         }}
                       >
                         <div class={styles.historyMeta}>
-                          <span class={styles.historyDate}>{new Date(commit.timestamp).toLocaleString()}</span>
+                          <span class={styles.historyDate}>{commit.timestamp.toLocaleString()}</span>
                           <span class={styles.historyHash}>{commit.hash.substring(0, 7)}</span>
                         </div>
                         <div class={styles.historyMessage}>
@@ -737,7 +737,7 @@ export default function NodeView() {
                 <div class={styles.previewInfo}>
                   <h4>{t("editor.versionPreview")}</h4>
                   <span class={styles.previewMeta}>
-                    {previewCommit()?.author_name} • {new Date(previewCommit()?.timestamp || 0).toLocaleString()}
+                    {previewCommit()?.author_name} • {previewCommit()?.timestamp.toLocaleString()}
                   </span>
                 </div>
                 <button

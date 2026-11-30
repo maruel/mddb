@@ -341,7 +341,7 @@ AdminWorkspaceDetail contains workspace details for the admin dashboard.
 | `page_count` | `int` |  | yes |
 | `storage_bytes` | `int64` |  | yes |
 | `git_commits` | `int` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 
 ### AdminOrgDetail
 
@@ -354,8 +354,8 @@ AdminOrgDetail contains organization details for the admin dashboard.
 | `member_count` | `int` |  | yes |
 | `guest_count` | `int` |  | yes |
 | `workspace_count` | `int` |  | yes |
-| `created` | `number` |  | yes |
-| `workspaces` | `AdminWorkspaceDetail[] \| null` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `workspaces` | `AdminWorkspaceDetail[]` |  | yes |
 
 ### AdminRequestMetrics
 
@@ -363,8 +363,8 @@ AdminRequestMetrics contains request throughput metrics.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `server_start_time` | `float64` |  | yes |
-| `uptime_seconds` | `float64` |  | yes |
+| `server_start_time` | `time (seconds)` |  | yes |
+| `uptime` | `duration (seconds)` |  | yes |
 | `auth_count` | `int64` |  | yes |
 | `write_count` | `int64` |  | yes |
 | `read_auth_count` | `int64` |  | yes |
@@ -381,7 +381,7 @@ AdminServerDetail contains server-wide dashboard data.
 | `workspace_count` | `int` |  | yes |
 | `total_storage` | `int64` |  | yes |
 | `active_sessions` | `int` |  | yes |
-| `organizations` | `AdminOrgDetail[] \| null` |  | yes |
+| `organizations` | `AdminOrgDetail[]` |  | yes |
 | `request_metrics` | `AdminRequestMetrics` |  | yes |
 | `pooled_storage_bytes` | `int64` |  | yes |
 | `data_directory_bytes` | `int64` |  | yes |
@@ -518,7 +518,7 @@ OAuthIdentity represents a link between a local user and an OAuth2 provider.
 | `provider_id` | `string` |  | yes |
 | `email` | `string` |  | yes |
 | `avatar_url` | `string` |  |  |
-| `last_login` | `number` |  | yes |
+| `last_login` | `time (seconds)` |  | yes |
 
 ### UserSettings
 
@@ -541,7 +541,7 @@ OrgMembershipResponse is the API representation of an organization membership.
 | `organization_id` | `string` |  | yes |
 | `organization_name` | `string` |  |  |
 | `role` | `OrganizationRole` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 
 ### WorkspaceMembershipSettings
 
@@ -564,7 +564,7 @@ WSMembershipResponse is the API representation of a workspace membership.
 | `organization_id` | `string` |  | yes |
 | `role` | `WorkspaceRole` |  | yes |
 | `settings` | `WorkspaceMembershipSettings` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 
 ### UserResponse
 
@@ -581,8 +581,8 @@ UserResponse is the API representation of a user.
 | `has_password` | `boolean` |  |  |
 | `oauth_identities` | `OAuthIdentity[]` |  |  |
 | `settings` | `UserSettings` |  | yes |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 | `organization_id` | `string` | Current context |  |
 | `org_role` | `OrganizationRole` |  |  |
 | `workspace_id` | `string` |  |  |
@@ -629,7 +629,7 @@ OrgInvitationInfoResponse describes a token-selected organization grant.
 | `role` | `OrganizationRole` |  | yes |
 | `organization_id` | `string` |  | yes |
 | `organization_name` | `string` |  | yes |
-| `expires_at` | `number` |  | yes |
+| `expires_at` | `time (seconds)` |  | yes |
 
 ### WSInvitationInfoRequest
 
@@ -651,7 +651,7 @@ WSInvitationInfoResponse describes a token-selected workspace grant.
 | `organization_name` | `string` |  | yes |
 | `workspace_id` | `string` |  | yes |
 | `workspace_name` | `string` |  | yes |
-| `expires_at` | `number` |  | yes |
+| `expires_at` | `time (seconds)` |  | yes |
 
 ### AcceptInvitationRequest
 
@@ -669,7 +669,7 @@ ProvidersResponse is a response containing the list of configured OAuth provider
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `providers` | `OAuthProvider[] \| null` |  | yes |
+| `providers` | `OAuthProvider[]` |  | yes |
 
 ### SessionUserResponse
 
@@ -685,13 +685,13 @@ SessionResponse is the API representation of a session.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `expires_at` | `number` |  | yes |
+| `expires_at` | `time (seconds)` |  | yes |
 | `id` | `string` |  | yes |
 | `device_info` | `string` |  | yes |
 | `ip_address` | `string` |  | yes |
 | `country_code` | `string` |  |  |
-| `created` | `number` |  | yes |
-| `last_used` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `last_used` | `time (seconds)` |  | yes |
 | `is_current` | `boolean` |  | yes |
 
 ### ListSessionsResponse
@@ -700,7 +700,7 @@ ListSessionsResponse is a response containing user's sessions.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `sessions` | `SessionResponse[] \| null` |  | yes |
+| `sessions` | `SessionResponse[]` |  | yes |
 
 ### RevokeSessionRequest
 
@@ -869,7 +869,7 @@ OrganizationResponse is the API representation of an organization.
 | `member_count` | `int` |  | yes |
 | `guest_count` | `int` |  | yes |
 | `workspace_count` | `int` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 | `server_resource_limits` | `ResourceQuotas` | ServerResourceLimits shows the server-imposed upper bound for each resource quota. The organization's resource quotas cannot exceed these server-level limits. | yes |
 
 ### UpdateOrganizationRequest
@@ -895,7 +895,7 @@ ListUsersResponse is a response containing a list of users.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `users` | `UserResponse[] \| null` |  | yes |
+| `users` | `UserResponse[]` |  | yes |
 
 ### UpdateOrgMemberRoleRequest
 
@@ -925,8 +925,8 @@ OrgInvitationResponse is the API representation of an organization invitation wi
 | `organization_id` | `string` |  | yes |
 | `role` | `OrganizationRole` |  | yes |
 | `invited_by` | `string` |  | yes |
-| `expires_at` | `number` |  | yes |
-| `created` | `number` |  | yes |
+| `expires_at` | `time (seconds)` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 | `invite_url` | `string` |  | yes |
 
 ### ListOrgInvitationsResponse
@@ -935,7 +935,7 @@ ListOrgInvitationsResponse is a response containing a list of organization invit
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `invitations` | `OrgInvitationResponse[] \| null` |  | yes |
+| `invitations` | `OrgInvitationResponse[]` |  | yes |
 
 ### CreateOrgInvitationRequest
 
@@ -982,8 +982,8 @@ GitRemoteResponse is the API representation of a git remote.
 | `branch` | `string` |  |  |
 | `sync_status` | `string` |  |  |
 | `last_sync_error` | `string` |  |  |
-| `created` | `number` |  | yes |
-| `last_sync` | `number` |  |  |
+| `created` | `time (seconds)` |  | yes |
+| `last_sync` | `time (seconds)` |  |  |
 
 ### WorkspaceResponse
 
@@ -998,7 +998,7 @@ WorkspaceResponse is the API representation of a workspace.
 | `settings` | `WorkspaceSettings` |  | yes |
 | `git_remote` | `GitRemoteResponse` |  |  |
 | `member_count` | `int` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 | `parent_resource_limits` | `ResourceQuotas` | ParentResourceLimits shows the effective upper bound imposed by the server and organization. The workspace's resource quotas cannot exceed these combined limits. For each resource, it is the lower of the server and organization values; 0 admits no growth. | yes |
 
 ### NotionImportRequest
@@ -1034,7 +1034,7 @@ NotionImportStatusResponse is a response containing import status.
 | `records` | `int` |  |  |
 | `assets` | `int` |  |  |
 | `errors` | `int` |  |  |
-| `duration_ms` | `int64` |  |  |
+| `duration` | `duration (seconds)` |  |  |
 
 ### UpdateWorkspaceRequest
 
@@ -1072,7 +1072,7 @@ GitSyncStatusResponse is a response containing sync status.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `sync_status` | `string` |  | yes |
-| `last_sync` | `number` |  |  |
+| `last_sync` | `time (seconds)` |  |  |
 | `last_sync_error` | `string` |  |  |
 
 ### SetupGitHubAppRemoteRequest
@@ -1112,7 +1112,7 @@ ListGitHubAppReposResponse is a response containing GitHub App repos.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repos` | `GitHubAppRepoResponse[] \| null` |  | yes |
+| `repos` | `GitHubAppRepoResponse[]` |  | yes |
 
 ### GitHubAppInstallationResponse
 
@@ -1129,7 +1129,7 @@ ListGitHubAppInstallationsResponse is a response containing GitHub App installat
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `installations` | `GitHubAppInstallationResponse[] \| null` |  | yes |
+| `installations` | `GitHubAppInstallationResponse[]` |  | yes |
 
 ### GitHubAppAvailableResponse
 
@@ -1159,7 +1159,7 @@ ListWorkspaceMembersResponse is a response containing current workspace members.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `members` | `WorkspaceMemberResponse[] \| null` |  | yes |
+| `members` | `WorkspaceMemberResponse[]` |  | yes |
 
 ### ResolveUsersRequest
 
@@ -1167,7 +1167,7 @@ ResolveUsersRequest is a request to resolve user IDs to display info.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `ids` | `string[] \| null` |  | yes |
+| `ids` | `string[]` |  | yes |
 
 ### ResolvedUser
 
@@ -1188,7 +1188,7 @@ ResolveUsersResponse is a response containing resolved user details.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `users` | `ResolvedUser[] \| null` |  | yes |
+| `users` | `ResolvedUser[]` |  | yes |
 
 ### UpdateWSMemberRoleRequest
 
@@ -1210,8 +1210,8 @@ WSInvitationResponse is the API representation of a workspace invitation with an
 | `workspace_id` | `string` |  | yes |
 | `role` | `WorkspaceRole` |  | yes |
 | `invited_by` | `string` |  | yes |
-| `expires_at` | `number` |  | yes |
-| `created` | `number` |  | yes |
+| `expires_at` | `time (seconds)` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 | `invite_url` | `string` |  | yes |
 
 ### ListWSInvitationsResponse
@@ -1220,7 +1220,7 @@ ListWSInvitationsResponse is a response containing a list of workspace invitatio
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `invitations` | `WSInvitationResponse[] \| null` |  | yes |
+| `invitations` | `WSInvitationResponse[]` |  | yes |
 
 ### CreateWSInvitationRequest
 
@@ -1238,7 +1238,7 @@ GetNodeTitlesRequest is a request to get titles for multiple nodes.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `IDs` | `string \| null` | Comma-separated node IDs<br>Query parameter: `ids`. | yes |
+| `IDs` | `string` | Comma-separated node IDs<br>Query parameter: `ids`. | yes |
 
 ### GetNodeTitlesResponse
 
@@ -1246,7 +1246,7 @@ GetNodeTitlesResponse is a response containing a map of node IDs to titles.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `titles` | `Record<string, string> \| null` |  | yes |
+| `titles` | `Record<string, string>` |  | yes |
 
 ### SelectOption
 
@@ -1287,7 +1287,7 @@ Filter defines a condition for filtering records.
 |-------|------|-------------|----------|
 | `property` | `string` |  |  |
 | `operator` | `FilterOp` |  |  |
-| `value` | `JSONValue` |  |  |
+| `value` | `JSONValue \| null` |  |  |
 | `and` | `Filter[]` |  |  |
 | `or` | `Filter[]` |  |  |
 
@@ -1307,7 +1307,7 @@ Group defines how to group records by a property.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `property` | `string` |  | yes |
-| `hidden` | `JSONValue[]` |  |  |
+| `hidden` | `(JSONValue \| null)[]` |  |  |
 
 ### View
 
@@ -1348,8 +1348,8 @@ NodeResponse is the API representation of a node.
 | `content` | `string` |  |  |
 | `properties` | `Property[]` |  |  |
 | `views` | `View[]` |  |  |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 | `tags` | `string[]` |  |  |
 | `favicon_url` | `string` |  |  |
 | `icon` | `string` |  |  |
@@ -1367,7 +1367,7 @@ ListNodeChildrenResponse is a response containing children of a node.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `nodes` | `NodeResponse[] \| null` |  | yes |
+| `nodes` | `NodeResponse[]` |  | yes |
 
 ### MoveNodeRequest
 
@@ -1406,8 +1406,8 @@ GetPageResponse is a response containing page content.
 | `id` | `string` |  | yes |
 | `title` | `string` |  | yes |
 | `content` | `string` |  | yes |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### UpdateVoiceFocusRequest
 
@@ -1474,7 +1474,7 @@ UpdatePageFrontmatterResponse is a response from updating a page's icon and cove
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `id` | `string` |  | yes |
-| `modified` | `number` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### CreateTableRequest
 
@@ -1484,7 +1484,7 @@ The parent ID is in the path ({id}); use "0" for root.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `title` | `string` |  | yes |
-| `properties` | `Property[] \| null` |  | yes |
+| `properties` | `Property[]` |  | yes |
 
 ### CreateTableUnderParentResponse
 
@@ -1503,10 +1503,10 @@ GetTableSchemaResponse is a response containing table schema.
 | `schema_revision` | `string` |  | yes |
 | `id` | `string` |  | yes |
 | `title` | `string` |  | yes |
-| `properties` | `Property[] \| null` |  | yes |
+| `properties` | `Property[]` |  | yes |
 | `views` | `View[]` |  |  |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### UpdateTableRequest
 
@@ -1516,7 +1516,7 @@ Now used for /nodes/{id}/table endpoint.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `title` | `string` |  | yes |
-| `properties` | `Property[] \| null` |  | yes |
+| `properties` | `Property[]` |  | yes |
 | `expected_title` | `string` |  | yes |
 | `expected_schema_revision` | `string` |  | yes |
 
@@ -1528,8 +1528,8 @@ UpdateTableResponse is a response from updating a table.
 |-------|------|-------------|----------|
 | `id` | `string` |  | yes |
 | `title` | `string` |  | yes |
-| `properties` | `Property[] \| null` |  | yes |
-| `views` | `View[] \| null` |  | yes |
+| `properties` | `Property[]` |  | yes |
+| `views` | `View[]` |  | yes |
 | `schema_revision` | `string` |  | yes |
 
 ### CreateViewRequest
@@ -1600,9 +1600,9 @@ DataRecordResponse is the API representation of a data record.
 |-------|------|-------------|----------|
 | `revision` | `string` |  | yes |
 | `id` | `string` |  | yes |
-| `data` | `Record<string, JSONValue> \| null` |  | yes |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `data` | `Record<string, JSONValue \| null>` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### ListRecordsResponse
 
@@ -1610,7 +1610,7 @@ ListRecordsResponse is a response containing a list of records.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `records` | `DataRecordResponse[] \| null` |  | yes |
+| `records` | `DataRecordResponse[]` |  | yes |
 
 ### GetRecordResponse
 
@@ -1620,9 +1620,9 @@ GetRecordResponse is a response containing a record.
 |-------|------|-------------|----------|
 | `revision` | `string` |  | yes |
 | `id` | `string` |  | yes |
-| `data` | `Record<string, JSONValue> \| null` |  | yes |
-| `created` | `number` |  | yes |
-| `modified` | `number` |  | yes |
+| `data` | `Record<string, JSONValue \| null>` |  | yes |
+| `created` | `time (seconds)` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### CreateRecordRequest
 
@@ -1631,7 +1631,7 @@ Now used for /nodes/{id}/table/records/create endpoint.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `data` | `Record<string, JSONValue> \| null` |  | yes |
+| `data` | `Record<string, JSONValue \| null>` |  | yes |
 
 ### CreateRecordResponse
 
@@ -1649,7 +1649,7 @@ Now used for /nodes/{id}/table/records/{rid} endpoint.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `data` | `Record<string, JSONValue> \| null` |  | yes |
+| `data` | `Record<string, JSONValue \| null>` |  | yes |
 | `expected_revision` | `string` |  | yes |
 | `expected_schema_revision` | `string` |  | yes |
 
@@ -1688,7 +1688,7 @@ Commit represents a commit in git history.
 | `message` | `string` |  | yes |
 | `author_name` | `string` |  | yes |
 | `author_email` | `string` |  | yes |
-| `timestamp` | `number` |  | yes |
+| `timestamp` | `time (seconds)` |  | yes |
 
 ### ListNodeVersionsResponse
 
@@ -1696,7 +1696,7 @@ ListNodeVersionsResponse is a response containing node version history.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `history` | `(Commit \| null)[] \| null` |  | yes |
+| `history` | `Commit[]` |  | yes |
 
 ### GetNodeVersionResponse
 
@@ -1716,7 +1716,7 @@ AssetSummary is a brief representation of an asset for list responses.
 | `name` | `string` |  | yes |
 | `size` | `int64` |  | yes |
 | `mime_type` | `string` |  | yes |
-| `created` | `number` |  | yes |
+| `created` | `time (seconds)` |  | yes |
 | `url` | `string` |  | yes |
 
 ### ListNodeAssetsResponse
@@ -1725,7 +1725,7 @@ ListNodeAssetsResponse is a response containing a list of assets.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `assets` | `AssetSummary[] \| null` |  | yes |
+| `assets` | `AssetSummary[]` |  | yes |
 
 ### SearchRequest
 
@@ -1751,8 +1751,8 @@ SearchResult represents a single search result.
 | `title` | `string` |  | yes |
 | `snippet` | `string` |  | yes |
 | `score` | `float64` |  | yes |
-| `matches` | `Record<string, string> \| null` |  | yes |
-| `modified` | `number` |  | yes |
+| `matches` | `Record<string, string>` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
 
 ### SearchResponse
 
@@ -1760,7 +1760,7 @@ SearchResponse is the response to a search request.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `results` | `SearchResult[] \| null` |  | yes |
+| `results` | `SearchResult[]` |  | yes |
 
 ### ListNotificationsRequest
 
@@ -1786,7 +1786,7 @@ NotificationDTO is the API representation of a notification.
 | `actor_id` | `string` |  |  |
 | `actor_name` | `string` |  |  |
 | `read` | `boolean` |  | yes |
-| `created_at` | `number` |  | yes |
+| `created_at` | `time (seconds)` |  | yes |
 
 ### ListNotificationsResponse
 
@@ -1794,7 +1794,7 @@ ListNotificationsResponse is a response containing paginated notifications.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `notifications` | `NotificationDTO[] \| null` |  | yes |
+| `notifications` | `NotificationDTO[]` |  | yes |
 | `total` | `int` |  | yes |
 | `unread_count` | `int` |  | yes |
 
@@ -1821,8 +1821,8 @@ NotificationPrefsDTO holds user notification preferences.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `defaults` | `Record<string, ChannelSetDTO> \| null` |  | yes |
-| `overrides` | `Record<string, ChannelSetDTO> \| null` |  | yes |
+| `defaults` | `Record<string, ChannelSetDTO>` |  | yes |
+| `overrides` | `Record<string, ChannelSetDTO>` |  | yes |
 
 ### UpdateNotificationPrefsRequest
 
@@ -1830,7 +1830,7 @@ UpdateNotificationPrefsRequest updates notification channel preferences.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `overrides` | `Record<string, ChannelSetDTO> \| null` |  | yes |
+| `overrides` | `Record<string, ChannelSetDTO>` |  | yes |
 
 ### VAPIDKeyResponse
 

@@ -71,7 +71,7 @@ export const EventSourceProvider: ParentComponent = (props) => {
         setConnected(true);
         // Every open establishes the subscription boundary. Initial REST reads
         // can predate it too; refresh through the same draft-preserving path.
-        setLastEvent({ type: EventResync, node_id: "0", actor_id: "0", modified: 0 });
+        setLastEvent({ type: EventResync, node_id: "0", actor_id: "0", modified: new Date(0) });
       };
       es.onerror = () => {
         if (!current()) return;
@@ -86,7 +86,16 @@ export const EventSourceProvider: ParentComponent = (props) => {
         if (!current()) return;
         alive();
         try {
-          const evt = JSON.parse(e.data) as WorkspaceEvent;
+          // The stream carries modified as seconds; the SDK type holds a Date.
+          // TODO: this copies decodeTime from sdk/mddb/ts/v1/api.gen.ts, and the
+          // cast below accepts the payload unvalidated. WorkspaceEvent is only an
+          // ExtraSeed in backend/internal/server/dto/v1/sdk.go, so the SDK
+          // generates no decoder for it. Declare the workspace event stream as
+          // an SDK SSE route with SSEEvents in sdk.go, then move
+          // EventSourceProvider onto the generated client and delete this
+          // decoding.
+          const raw = JSON.parse(e.data) as Omit<WorkspaceEvent, "modified"> & { modified: number };
+          const evt: WorkspaceEvent = { ...raw, modified: new Date(Math.round(raw.modified * 1000)) };
           // Suppress only writes the UI explicitly owns. MCP calls remain visible.
           if (evt.actor_id === userId && isLocalWriteRequest(evt.request_id)) return;
           setLastEvent(evt);

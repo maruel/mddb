@@ -10,7 +10,7 @@ const event: WorkspaceEvent = {
   node_id: "table",
   record_id: "row",
   actor_id: "actor",
-  modified: 1,
+  modified: new Date(1000),
   aspects: ["records"],
 };
 it("routes record edits to the actual record and query, without invalidating schema or context globally", () => {

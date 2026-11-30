@@ -3,7 +3,7 @@
 package handlers
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -56,7 +56,7 @@ func writeErrorResponse(w http.ResponseWriter, err error) {
 		Details: details,
 	}
 
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := json.MarshalWrite(w, response); err != nil {
 		slog.Error("Failed to encode error response", "error", err)
 	}
 }

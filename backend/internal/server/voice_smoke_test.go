@@ -7,7 +7,8 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -139,9 +140,9 @@ func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev2.T
 	raw := smokeMCPCall(t, env, token, "tools/list", "", map[string]any{})
 	var listed struct {
 		Tools []struct {
-			Name        string          `json:"name"`
-			Description string          `json:"description"`
-			InputSchema json.RawMessage `json:"inputSchema"`
+			Name        string         `json:"name"`
+			Description string         `json:"description"`
+			InputSchema jsontext.Value `json:"inputSchema"`
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal(raw, &listed); err != nil {
@@ -399,7 +400,7 @@ func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTC
 
 // smokeCallMCPTool runs one workspace MCP tool call and returns the structured
 // content the assistant should reason over.
-func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args json.RawMessage) json.RawMessage {
+func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args jsontext.Value) jsontext.Value {
 	t.Helper()
 	arguments := map[string]any{}
 	if len(args) > 0 {
@@ -409,8 +410,8 @@ func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args json.
 	}
 	raw := smokeMCPCall(t, env, token, "tools/call", name, map[string]any{"name": name, "arguments": arguments})
 	var result struct {
-		StructuredContent json.RawMessage `json:"structuredContent"`
-		IsError           bool            `json:"isError"`
+		StructuredContent jsontext.Value `json:"structuredContent"`
+		IsError           bool           `json:"isError"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		t.Fatalf("decode tools/call: %v", err)
@@ -419,14 +420,14 @@ func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args json.
 		t.Fatalf("tools/call %s failed: %s", name, raw)
 	}
 	if len(result.StructuredContent) == 0 {
-		return json.RawMessage(`{}`)
+		return jsontext.Value(`{}`)
 	}
 	return result.StructuredContent
 }
 
 // smokeMCPCall issues one workspace MCP request, setting the Mcp-Name header
 // that tools/call requires. name is empty for methods that do not need it.
-func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params map[string]any) json.RawMessage {
+func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params map[string]any) jsontext.Value {
 	t.Helper()
 	full := make(map[string]any, len(params)+1)
 	for k, v := range params {
@@ -472,8 +473,8 @@ func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params
 		t.Fatalf("MCP status = %d: %s", resp.StatusCode, data)
 	}
 	var result struct {
-		Result json.RawMessage `json:"result"`
-		Error  json.RawMessage `json:"error"`
+		Result jsontext.Value `json:"result"`
+		Error  jsontext.Value `json:"error"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatalf("decode MCP response: %v", err)

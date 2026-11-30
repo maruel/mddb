@@ -3466,7 +3466,8 @@
         "description": "AdminOrgDetail contains organization details for the admin dashboard.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "guest_count": {
             "type": "integer",
@@ -3487,10 +3488,7 @@
             "format": "int64"
           },
           "workspaces": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminWorkspaceDetail"
             }
@@ -3524,11 +3522,11 @@
           },
           "server_start_time": {
             "type": "number",
-            "format": "double"
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
-          "uptime_seconds": {
+          "uptime": {
             "type": "number",
-            "format": "double"
+            "description": "Seconds, with millisecond precision."
           },
           "write_count": {
             "type": "integer",
@@ -3537,7 +3535,7 @@
         },
         "required": [
           "server_start_time",
-          "uptime_seconds",
+          "uptime",
           "auth_count",
           "write_count",
           "read_auth_count",
@@ -3561,10 +3559,7 @@
             "format": "int64"
           },
           "organizations": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminOrgDetail"
             }
@@ -3606,7 +3601,8 @@
         "description": "AdminWorkspaceDetail contains workspace details for the admin dashboard.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "git_commits": {
             "type": "integer",
@@ -3666,7 +3662,8 @@
         "description": "AssetSummary is a brief representation of an asset for list responses.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "type": "string"
@@ -3802,7 +3799,8 @@
             "type": "string"
           },
           "timestamp": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -3882,10 +3880,7 @@
         "description": "CreateRecordRequest is a request to create a record.\nNow used for /nodes/{id}/table/records/create endpoint.",
         "properties": {
           "data": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "description": "JSONValue"
             }
@@ -3916,10 +3911,7 @@
         "description": "CreateTableRequest is a request to create a table under a parent node.\nThe parent ID is in the path ({id}); use \"0\" for root.",
         "properties": {
           "properties": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Property"
             }
@@ -4012,13 +4004,11 @@
         "description": "DataRecordResponse is the API representation of a data record.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "data": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "description": "JSONValue"
             }
@@ -4027,7 +4017,8 @@
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "revision": {
             "type": "string"
@@ -4223,10 +4214,7 @@
         "description": "GetNodeTitlesResponse is a response containing a map of node IDs to titles.",
         "properties": {
           "titles": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "type": "string"
             }
@@ -4256,13 +4244,15 @@
             "type": "string"
           },
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "revision": {
             "type": "string"
@@ -4285,13 +4275,11 @@
         "description": "GetRecordResponse is a response containing a record.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "data": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "description": "JSONValue"
             }
@@ -4300,7 +4288,8 @@
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "revision": {
             "type": "string"
@@ -4319,19 +4308,18 @@
         "description": "GetTableSchemaResponse is a response containing table schema.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "properties": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Property"
             }
@@ -4426,14 +4414,16 @@
             "type": "string"
           },
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "installation_id": {
             "type": "integer",
             "format": "int64"
           },
           "last_sync": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "last_sync_error": {
             "type": "string"
@@ -4470,7 +4460,8 @@
         "description": "GitSyncStatusResponse is a response containing sync status.",
         "properties": {
           "last_sync": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "last_sync_error": {
             "type": "string"
@@ -4561,10 +4552,7 @@
         "description": "ListGitHubAppInstallationsResponse is a response containing GitHub App installations.",
         "properties": {
           "installations": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitHubAppInstallationResponse"
             }
@@ -4592,10 +4580,7 @@
         "description": "ListGitHubAppReposResponse is a response containing GitHub App repos.",
         "properties": {
           "repos": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitHubAppRepoResponse"
             }
@@ -4610,10 +4595,7 @@
         "description": "ListNodeAssetsResponse is a response containing a list of assets.",
         "properties": {
           "assets": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssetSummary"
             }
@@ -4628,10 +4610,7 @@
         "description": "ListNodeChildrenResponse is a response containing children of a node.",
         "properties": {
           "nodes": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/NodeResponse"
             }
@@ -4660,19 +4639,9 @@
         "description": "ListNodeVersionsResponse is a response containing node version history.",
         "properties": {
           "history": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Commit"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/Commit"
             }
           }
         },
@@ -4707,10 +4676,7 @@
         "description": "ListNotificationsResponse is a response containing paginated notifications.",
         "properties": {
           "notifications": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotificationDTO"
             }
@@ -4735,10 +4701,7 @@
         "description": "ListOrgInvitationsResponse is a response containing a list of organization invitations.",
         "properties": {
           "invitations": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/OrgInvitationResponse"
             }
@@ -4790,10 +4753,7 @@
         "description": "ListRecordsResponse is a response containing a list of records.",
         "properties": {
           "records": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DataRecordResponse"
             }
@@ -4808,10 +4768,7 @@
         "description": "ListSessionsResponse is a response containing user's sessions.",
         "properties": {
           "sessions": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/SessionResponse"
             }
@@ -4826,10 +4783,7 @@
         "description": "ListUsersResponse is a response containing a list of users.",
         "properties": {
           "users": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UserResponse"
             }
@@ -4844,10 +4798,7 @@
         "description": "ListWSInvitationsResponse is a response containing a list of workspace invitations.",
         "properties": {
           "invitations": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/WSInvitationResponse"
             }
@@ -4862,10 +4813,7 @@
         "description": "ListWorkspaceMembersResponse is a response containing current workspace members.",
         "properties": {
           "members": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceMemberResponse"
             }
@@ -4937,7 +4885,8 @@
             "type": "string"
           },
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "favicon_url": {
             "type": "string"
@@ -4958,7 +4907,8 @@
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "parent_id": {
             "description": "string"
@@ -5014,7 +4964,8 @@
             "type": "string"
           },
           "created_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -5045,19 +4996,13 @@
         "description": "NotificationPrefsDTO holds user notification preferences.",
         "properties": {
           "defaults": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/ChannelSetDTO"
             }
           },
           "overrides": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/ChannelSetDTO"
             }
@@ -5112,9 +5057,9 @@
             "type": "integer",
             "format": "int64"
           },
-          "duration_ms": {
-            "type": "integer",
-            "format": "int64"
+          "duration": {
+            "type": "number",
+            "description": "Seconds, with millisecond precision."
           },
           "errors": {
             "type": "integer",
@@ -5160,7 +5105,8 @@
             "type": "string"
           },
           "last_login": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "provider": {
             "$ref": "#/components/schemas/OAuthProvider"
@@ -5217,7 +5163,8 @@
             "type": "string"
           },
           "expires_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "organization_id": {
             "description": "string"
@@ -5242,13 +5189,15 @@
         "description": "OrgInvitationResponse is the API representation of an organization invitation with an administrator-copyable link.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "email": {
             "type": "string"
           },
           "expires_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -5282,7 +5231,8 @@
         "description": "OrgMembershipResponse is the API representation of an organization membership.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -5378,7 +5328,8 @@
             "type": "string"
           },
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "guest_count": {
             "type": "integer",
@@ -5493,10 +5444,7 @@
         "description": "ProvidersResponse is a response containing the list of configured OAuth providers.",
         "properties": {
           "providers": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/OAuthProvider"
             }
@@ -5777,10 +5725,7 @@
         "description": "ResolveUsersRequest is a request to resolve user IDs to display info.",
         "properties": {
           "ids": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -5795,10 +5740,7 @@
         "description": "ResolveUsersResponse is a response containing resolved user details.",
         "properties": {
           "users": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/ResolvedUser"
             }
@@ -5982,10 +5924,7 @@
         "description": "SearchResponse is the response to a search request.",
         "properties": {
           "results": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/SearchResult"
             }
@@ -6000,16 +5939,14 @@
         "description": "SearchResult represents a single search result.",
         "properties": {
           "matches": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "type": "string"
             }
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "node_id": {
             "type": "string"
@@ -6104,13 +6041,15 @@
             "type": "string"
           },
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "device_info": {
             "type": "string"
           },
           "expires_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -6122,7 +6061,8 @@
             "type": "boolean"
           },
           "last_used": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -6305,10 +6245,7 @@
         "description": "UpdateNotificationPrefsRequest updates notification channel preferences.",
         "properties": {
           "overrides": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/ChannelSetDTO"
             }
@@ -6379,7 +6316,8 @@
             "description": "string"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -6424,10 +6362,7 @@
         "description": "UpdateRecordRequest is a request to update a record.\nNow used for /nodes/{id}/table/records/{rid} endpoint.",
         "properties": {
           "data": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": {
               "description": "JSONValue"
             }
@@ -6483,10 +6418,7 @@
             "type": "string"
           },
           "properties": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Property"
             }
@@ -6510,10 +6442,7 @@
             "description": "string"
           },
           "properties": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Property"
             }
@@ -6525,10 +6454,7 @@
             "type": "string"
           },
           "views": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/View"
             }
@@ -6731,7 +6657,8 @@
         "description": "UserResponse is the API representation of a user.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "email": {
             "type": "string"
@@ -6749,7 +6676,8 @@
             "type": "boolean"
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "name": {
             "type": "string"
@@ -6950,7 +6878,8 @@
             "type": "string"
           },
           "expires_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "organization_id": {
             "description": "string"
@@ -6983,13 +6912,15 @@
         "description": "WSInvitationResponse is the API representation of a workspace invitation with an administrator-copyable link.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "email": {
             "type": "string"
           },
           "expires_at": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -7023,7 +6954,8 @@
         "description": "WSMembershipResponse is the API representation of a workspace membership.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "description": "string"
@@ -7081,7 +7013,8 @@
             "description": "ChangeID is an opaque process-epoch invalidation watermark, not a read\nsnapshot revision. Reconnection or a delivery gap requires resynchronization."
           },
           "modified": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "node_id": {
             "description": "string"
@@ -7168,7 +7101,8 @@
         "description": "WorkspaceResponse is the API representation of a workspace.",
         "properties": {
           "created": {
-            "description": "number"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "git_remote": {
             "$ref": "#/components/schemas/GitRemoteResponse"

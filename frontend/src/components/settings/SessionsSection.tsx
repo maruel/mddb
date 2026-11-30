@@ -61,7 +61,7 @@ export default function SessionsSection() {
           {(session) => (
             <li data-testid={`session-${session.id}`}>
               <strong>{session.device_info}</strong>
-              <p>{t("deviceLogin.expires", { time: new Date(session.expires_at * 1000).toLocaleString() })}</p>
+              <p>{t("deviceLogin.expires", { time: session.expires_at.toLocaleString() })}</p>
               <Button
                 class={styles.action}
                 type="button"

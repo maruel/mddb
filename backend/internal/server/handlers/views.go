@@ -6,14 +6,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
-
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -41,7 +40,7 @@ func (h *ViewHandler) CreateView(ctx context.Context, wsID ksid.ID, user *identi
 
 	node, err := ws.MutateTable(ctx, req.NodeID, GitAuthor(user), func(node *content.Node) error {
 		node.Views = append(node.Views, view)
-		node.Modified = storagev1.Now()
+		node.Modified = apitime.Now()
 		return nil
 	})
 	if err != nil {
@@ -89,7 +88,7 @@ func (h *ViewHandler) UpdateView(ctx context.Context, wsID ksid.ID, user *identi
 			if req.Groups != nil {
 				node.Views[i].Groups = groupsToEntity(req.Groups)
 			}
-			node.Modified = storagev1.Now()
+			node.Modified = apitime.Now()
 			return nil
 		}
 		return dto.NotFound("view")
@@ -138,7 +137,7 @@ func (h *ViewHandler) DeleteView(ctx context.Context, wsID ksid.ID, user *identi
 		}
 
 		node.Views = newViews
-		node.Modified = storagev1.Now()
+		node.Modified = apitime.Now()
 
 		return nil
 	})
@@ -182,9 +181,10 @@ func viewToDTO(v *contentv1.View) dto.View {
 	}
 }
 
-// viewRevision hashes the JSON representation read from table metadata.
+// viewRevision hashes the JSON representation read from table metadata. Sorted
+// keys of filter values keep the revision stable.
 func viewRevision(v *contentv1.View) string {
-	data, err := json.Marshal(v)
+	data, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
 		panic(err)
 	} // Views read from JSON contain only JSON values.
