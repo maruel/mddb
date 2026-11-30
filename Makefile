@@ -103,9 +103,10 @@ coverage: $(FRONTEND_STAMP)
 		'$(FRONTEND_TEST) --experimental-test-coverage $(FRONTEND_TEST_FILES)'
 
 verify: custom-gcl $(FRONTEND_STAMP)
-	@./scripts/run-concurrently.sh contracts,workflows,go,js,ts,eslint,python,shell,misc \
+	@./scripts/run-concurrently.sh contracts,workflows,release-notes,go,js,ts,eslint,python,shell,misc \
 		'cd ./backend/internal/server && go run ../cmd/gen-contracts -check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
+		'go tool release check' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
 		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \
 		'pnpm exec node scripts/css_module_types.mjs --source-path frontend/src && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/root.tsbuildinfo && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/e2e.tsbuildinfo -p tsconfig.e2e.json' \
