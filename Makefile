@@ -1,9 +1,7 @@
 # Build, verify, test, and development commands.
 
 .DEFAULT_GOAL := help
-.PHONY: help build coverage fix git-hooks frontend-build screenshots-update test test-smoke test-e2e test-e2e-go types verify custom-gcl benchmark release
-
-GORELEASER ?= go run github.com/goreleaser/goreleaser/v2@v2.20.0
+.PHONY: help build coverage fix git-hooks frontend-build screenshots-update test test-smoke test-e2e test-e2e-go types verify custom-gcl benchmark
 
 FRONTEND_STAMP=node_modules/.modules.yaml
 
@@ -55,9 +53,6 @@ frontend-build: $(FRONTEND_STAMP) types
 build: $(FRONTEND_STAMP) types
 	@go generate ./...
 	@go install -trimpath -ldflags="-s -w -buildid=" ./backend/cmd/...
-
-release:
-	@$(GORELEASER) release --clean
 
 test: $(FRONTEND_STAMP)
 	@./scripts/run-concurrently.sh go,frontend \
