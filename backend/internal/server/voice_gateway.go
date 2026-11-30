@@ -28,6 +28,8 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
+const voiceRoutePrefix = "/api/voicegateway/v2/voice"
+
 // Embedded gateway admission: one active session per user and eight in total;
 // new offers at three a minute per user and twenty a minute in total, each
 // allowing its whole minute at once. A new offer from
@@ -117,20 +119,19 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	prefix := "/api/voicegateway/" + voiceProtocol(r).String() + "/voice"
-	if r.URL.Path == prefix+"/text/ticket" {
+	if r.URL.Path == voiceRoutePrefix+"/text/ticket" {
 		g.serveTextTicket(w, r, u)
 		return
 	}
-	if r.URL.Path == prefix+"/text" {
+	if r.URL.Path == voiceRoutePrefix+"/text" {
 		g.handler.ServeHTTP(w, r)
 		return
 	}
-	if r.URL.Path == prefix+"/choices" {
+	if r.URL.Path == voiceRoutePrefix+"/choices" {
 		g.handler.ServeHTTP(w, r)
 		return
 	}
-	if r.URL.Path == prefix+"/rtc/offer" {
+	if r.URL.Path == voiceRoutePrefix+"/rtc/offer" {
 		// Validate before replacing an existing session. A malformed retry must
 		// not evict a call that is still working.
 		body, err := io.ReadAll(io.LimitReader(r.Body, voiceMaxOffer+1))
@@ -222,7 +223,7 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	ticket := rand.Text()
-	g.tickets[ticket] = voiceTextTicket{session: reqctx.Session(r.Context()), owner: u.ID, origin: r.Header.Get("Origin"), choice: choice, protocol: voiceProtocol(r), expiry: now.Add(30 * time.Second)}
+	g.tickets[ticket] = voiceTextTicket{session: reqctx.Session(r.Context()), owner: u.ID, origin: r.Header.Get("Origin"), choice: choice, expiry: now.Add(30 * time.Second)}
 	g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -233,13 +234,13 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 
 // serveBrowserText redeems an owner-bound ticket without a login bearer in the URL.
 func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) {
-	version := voiceProtocol(r)
+	subprotocol := voiceapi.ProtocolV2.TextSubprotocol()
 	ticket := ""
 	valid := false
 	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
 		for protocol := range strings.SplitSeq(header, ",") {
 			protocol = strings.TrimSpace(protocol)
-			if protocol == version.TextSubprotocol() {
+			if protocol == subprotocol {
 				valid = true
 			}
 			if value, ok := strings.CutPrefix(protocol, "gomode.ticket."); ok {
@@ -255,7 +256,7 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	entry, ok := g.tickets[ticket]
 	delete(g.tickets, ticket)
 	g.mu.Unlock()
-	if !valid || !ok || entry.protocol != version || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") {
+	if !valid || !ok || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") {
 		writeVoiceError(w, r, http.StatusUnauthorized, "invalid or expired voice ticket")
 		return
 	}
@@ -263,29 +264,16 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	ctx = reqctx.WithSession(ctx, entry.session)
 	ctx = reqctx.WithSessionID(ctx, entry.session.ID)
 	r = r.Clone(ctx)
-	r.URL.Path = "/api/voicegateway/" + version.String() + "/voice/text"
+	r.URL.Path = voiceRoutePrefix + "/text"
 	q := r.URL.Query()
 	q.Set("choiceID", entry.choice)
 	r.URL.RawQuery = q.Encode()
 	r.Header.Del("Origin")
-	r.Header.Set("Sec-WebSocket-Protocol", version.TextSubprotocol())
+	r.Header.Set("Sec-WebSocket-Protocol", subprotocol)
 	g.handler.ServeHTTP(w, r)
 }
 
-// withVoiceProtocol binds the gateway contract that a route serves to its requests.
-func withVoiceProtocol(version voiceapi.ProtocolVersion, h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		h(w, r.WithContext(voiceapi.WithSessionProtocol(r.Context(), voiceapi.SessionProtocol{Version: version})))
-	}
-}
-
-// voiceProtocol returns the gateway contract bound by withVoiceProtocol.
-func voiceProtocol(r *http.Request) voiceapi.ProtocolVersion {
-	return voiceapi.SessionProtocolFromContext(r.Context()).Version
-}
-
-// writeVoiceError writes a gateway error body whose code names status. v1 answered BAD_REQUEST for
-// every status but 404.
+// writeVoiceError writes a gateway error body whose code names status.
 func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message string) {
 	var code voiceapi.ErrorCode
 	switch status {
@@ -300,16 +288,12 @@ func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message
 	default:
 		code = voiceapi.CodeBadRequest
 	}
-	// TODO(2026-12-04): delete v1 once this date has passed and two release tags contain v2.
-	if voiceProtocol(r) == voiceapi.ProtocolV1 && code != voiceapi.CodeNotFound {
-		code = voiceapi.CodeBadRequest
-	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(voiceapi.ErrorResponse{
 		Error: voiceapi.ErrorDetails{Code: code, Message: message},
 	}); err != nil {
-		slog.Error("encode voice error", "err", err)
+		slog.ErrorContext(r.Context(), "encode voice error", "err", err)
 	}
 }
 
@@ -467,14 +451,6 @@ func (g *voiceGateway) stop(id string, session voiceSession) {
 	}
 }
 
-// VoiceRTCError forwards retained session errors for the published v1 diagnostics.
-func (g *voiceGateway) VoiceRTCError(sessionID string) string {
-	if provider, ok := g.bridge.(voicegateway.VoiceRTCErrorProvider); ok {
-		return provider.VoiceRTCError(sessionID)
-	}
-	return ""
-}
-
 func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, client *voicev2.VoiceRTCClientDiagnostics) voicev2.VoiceRTCDiagnosticsResp {
 	if diagnostic, ok := g.bridge.(voicegateway.DiagnosticMediaBridge); ok {
 		return diagnostic.DiagnoseVoiceRTC(ctx, sessionID, client)
@@ -527,12 +503,11 @@ var _ voicegateway.MediaBridge = (*voiceGateway)(nil)
 var _ voicegateway.DiagnosticMediaBridge = (*voiceGateway)(nil)
 
 type voiceTextTicket struct {
-	session  *identityv1.Session
-	owner    ksid.ID
-	origin   string
-	choice   string
-	protocol voiceapi.ProtocolVersion
-	expiry   time.Time
+	session *identityv1.Session
+	owner   ksid.ID
+	origin  string
+	choice  string
+	expiry  time.Time
 }
 
 type voiceTextCancelKey struct{}
@@ -564,7 +539,7 @@ func (g *voiceTextGateway) ServeTextChoice(ctx context.Context, w http.ResponseW
 	protocol := false
 	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
 		for token := range strings.SplitSeq(header, ",") {
-			if strings.TrimSpace(token) == voiceapi.SessionProtocolFromContext(ctx).Version.TextSubprotocol() {
+			if strings.TrimSpace(token) == voiceapi.ProtocolV2.TextSubprotocol() {
 				protocol = true
 			}
 		}

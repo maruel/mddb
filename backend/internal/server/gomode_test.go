@@ -27,7 +27,6 @@ import (
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-	voicev1 "github.com/gomodedev/gomode/voicegateway/api/v1"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -38,10 +37,9 @@ import (
 )
 
 type testVoiceBridge struct {
-	mu        sync.Mutex
-	next      int
-	closed    []string
-	rtcErrors map[string]string
+	mu     sync.Mutex
+	next   int
+	closed []string
 }
 
 func (b *testVoiceBridge) HandleOffer(_ context.Context, sdp string) (answer, sessionID string, err error) {
@@ -58,12 +56,6 @@ func (b *testVoiceBridge) Close(id string) {
 	b.mu.Lock()
 	b.closed = append(b.closed, id)
 	b.mu.Unlock()
-}
-
-func (b *testVoiceBridge) VoiceRTCError(id string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.rtcErrors[id]
 }
 
 type testVoiceChoiceBridge struct {
@@ -110,7 +102,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("register status = %d", status)
 	}
 	serverCfg := &storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}
-	bridge := &testVoiceChoiceBridge{testVoiceBridge: testVoiceBridge{rtcErrors: map[string]string{"session-1": "provider disconnected"}}}
+	bridge := &testVoiceChoiceBridge{}
 	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(serverCfg), Version: "test", VoiceBridge: bridge})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
@@ -141,7 +133,6 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}{
-		{name: "published choices", method: http.MethodGet, path: "/api/voicegateway/v1/voice/choices", want: http.StatusOK},
 		{name: "choices", method: http.MethodGet, path: "/api/voicegateway/v2/voice/choices", want: http.StatusOK},
 		{name: "offer", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/offer", body: `{}`, want: http.StatusBadRequest},
 		{name: "diagnostics", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
@@ -166,14 +157,6 @@ func TestGoModeVoiceGateway(t *testing.T) {
 					resp, err := http.DefaultClient.Do(req)
 					if err != nil {
 						t.Fatalf("voice request: %v", err)
-					}
-					if tc.name == "published choices" && authCase.token != "" {
-						var choices voicev1.VoiceChoicesResp
-						if err := json.NewDecoder(resp.Body).Decode(&choices); err != nil {
-							t.Errorf("decode published choices: %v", err)
-						} else if choices.DefaultChoiceID != "live" || len(choices.Choices) != 1 || choices.Choices[0].ID != "live" {
-							t.Errorf("published choices = %+v", choices)
-						}
 					}
 					if tc.name == "choices" && authCase.token != "" {
 						var choices voicev2.VoiceChoicesResp
@@ -233,24 +216,6 @@ func TestGoModeVoiceGateway(t *testing.T) {
 	}
 	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("original session after rejected reconnect status = %d", status)
-	}
-	legacyReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/voicegateway/v1/voice/rtc/session-1/diagnostics", strings.NewReader(`{}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacyReq.Header.Set("Authorization", "Bearer "+auth.Token)
-	legacyResp, err := http.DefaultClient.Do(legacyReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var legacyReport voicev1.VoiceRTCDiagnosticsResp
-	decodeErr := json.NewDecoder(legacyResp.Body).Decode(&legacyReport)
-	closeErr := legacyResp.Body.Close()
-	if decodeErr != nil || closeErr != nil {
-		t.Fatalf("read v1 diagnostics: %v, %v", decodeErr, closeErr)
-	}
-	if legacyResp.StatusCode != http.StatusOK || legacyReport.Server.LastError != "provider disconnected" {
-		t.Fatalf("v1 diagnostics status=%d report=%+v", legacyResp.StatusCode, legacyReport)
 	}
 	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("replacement offer status = %d", status)

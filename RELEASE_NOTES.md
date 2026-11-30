@@ -12,6 +12,8 @@
 
 ## Upgrading
 
+- Update clients that still use `/api/voicegateway/v1` to voice gateway v2 before upgrading mddb. The embedded gateway now serves v2 only.
+- The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from mddb, upgrade the standalone Go Mode gateway before upgrading mddb. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
 - Before upgrading, check that the mddb service account can read every workspace and that the data directory contains no symbolic links. An unreadable workspace prevents startup. A storage measurement failure during operation shuts the server down.
 
@@ -21,4 +23,5 @@
 - In `guide/github-sync.md`, document that a pull containing symbolic links or submodules is refused. In `guide/go-mode.md`, distinguish quota refusals from rate-limit refusals with a retry delay.
 - In `docs.mddb.app/guide/voice.md`, state that signing out or revoking a login ends its embedded voice session.
 - In `docs.mddb.app/guide/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
+- In `docs.mddb.app/guide/voice.md`, document the v2 upgrade and the I-JSON requirement for voice messages.
 - In `guide/running.md`, add the data-directory permissions and symbolic-link checks to the upgrade instructions, including the startup and runtime behavior when storage cannot be measured.

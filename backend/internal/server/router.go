@@ -17,8 +17,6 @@ import (
 	"strings"
 	"time"
 
-	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-
 	"github.com/maruel/mddb/backend/internal/storage"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -123,19 +121,16 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 		}
 	} else if cfg.VoiceBridge != nil {
 		voice := newVoiceGateway(log, svc.Session, cfg.VoiceBridge)
-		for _, version := range voiceapi.ProtocolVersions() {
-			prefix := "/api/voicegateway/" + version.String() + "/voice"
-			mux.HandleFunc("GET "+prefix+"/text/browser", withVoiceProtocol(version, voice.serveBrowserText))
-			for _, path := range []string{
-				"GET " + prefix + "/choices",
-				"GET " + prefix + "/text",
-				"POST " + prefix + "/text/ticket",
-				"POST " + prefix + "/rtc/offer",
-				"POST " + prefix + "/rtc/{sessionID}/diagnostics",
-				"POST " + prefix + "/rtc/{sessionID}",
-			} {
-				mux.Handle(path, WrapAuthReadRaw(withVoiceProtocol(version, voice.ServeHTTP), svc, hcfg, identityv1.WSRoleViewer, limiters))
-			}
+		mux.HandleFunc("GET "+voiceRoutePrefix+"/text/browser", voice.serveBrowserText)
+		for _, path := range []string{
+			"GET " + voiceRoutePrefix + "/choices",
+			"GET " + voiceRoutePrefix + "/text",
+			"POST " + voiceRoutePrefix + "/text/ticket",
+			"POST " + voiceRoutePrefix + "/rtc/offer",
+			"POST " + voiceRoutePrefix + "/rtc/{sessionID}/diagnostics",
+			"POST " + voiceRoutePrefix + "/rtc/{sessionID}",
+		} {
+			mux.Handle(path, WrapAuthReadRaw(voice.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters))
 		}
 	}
 

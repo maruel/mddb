@@ -450,21 +450,16 @@ func TestVoiceGateway(t *testing.T) {
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("wrong origin accepted: %d", w.Code)
 		}
-		for _, mismatch := range []string{"route", "subprotocol"} {
-			t.Run("ticket rejects mismatched "+mismatch, func(t *testing.T) {
-				token := ticket()
-				r := browser(token, "https://mddb.example.com")
-				if mismatch == "route" {
-					r.URL.Path = "/api/voicegateway/v1/voice/text/browser"
-				}
-				r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v1, gomode.ticket."+token)
-				w := httptest.NewRecorder()
-				g.serveBrowserText(w, r)
-				if w.Code != http.StatusUnauthorized {
-					t.Fatalf("mismatched %s accepted: %d", mismatch, w.Code)
-				}
-			})
-		}
+		t.Run("ticket rejects mismatched subprotocol", func(t *testing.T) {
+			token := ticket()
+			r := browser(token, "https://mddb.example.com")
+			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v1, gomode.ticket."+token)
+			w := httptest.NewRecorder()
+			g.serveBrowserText(w, r)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("mismatched subprotocol accepted: %d", w.Code)
+			}
+		})
 		first := ticket()
 		done := make(chan struct{})
 		var wg sync.WaitGroup
@@ -660,26 +655,24 @@ func TestWriteVoiceError(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		status int
-		v1, v2 voiceapi.ErrorCode
+		code   voiceapi.ErrorCode
 	}{
-		{http.StatusBadRequest, voiceapi.CodeBadRequest, voiceapi.CodeBadRequest},
-		{http.StatusUnauthorized, voiceapi.CodeBadRequest, voiceapi.CodeUnauthorized},
-		{http.StatusNotFound, voiceapi.CodeNotFound, voiceapi.CodeNotFound},
-		{http.StatusRequestEntityTooLarge, voiceapi.CodeBadRequest, voiceapi.CodeBadRequest},
-		{http.StatusTooManyRequests, voiceapi.CodeBadRequest, voiceapi.CodeRateLimited},
-		{http.StatusServiceUnavailable, voiceapi.CodeBadRequest, voiceapi.CodeVoiceBridgeUnavailable},
+		{http.StatusBadRequest, voiceapi.CodeBadRequest},
+		{http.StatusUnauthorized, voiceapi.CodeUnauthorized},
+		{http.StatusNotFound, voiceapi.CodeNotFound},
+		{http.StatusRequestEntityTooLarge, voiceapi.CodeBadRequest},
+		{http.StatusTooManyRequests, voiceapi.CodeRateLimited},
+		{http.StatusServiceUnavailable, voiceapi.CodeVoiceBridgeUnavailable},
 	} {
-		for version, want := range map[voiceapi.ProtocolVersion]voiceapi.ErrorCode{voiceapi.ProtocolV1: tc.v1, voiceapi.ProtocolV2: tc.v2} {
-			r := httptest.NewRequestWithContext(voiceapi.WithSessionProtocol(t.Context(), voiceapi.SessionProtocol{Version: version}), http.MethodPost, "/", http.NoBody)
-			w := httptest.NewRecorder()
-			writeVoiceError(w, r, tc.status, "message")
-			var body voiceapi.ErrorResponse
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if w.Code != tc.status || body.Error.Code != want {
-				t.Errorf("%s %d: got %d %s, want %s", version, tc.status, w.Code, body.Error.Code, want)
-			}
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
+		w := httptest.NewRecorder()
+		writeVoiceError(w, r, tc.status, "message")
+		var body voiceapi.ErrorResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != tc.status || body.Error.Code != tc.code {
+			t.Errorf("%d: got %d %s, want %s", tc.status, w.Code, body.Error.Code, tc.code)
 		}
 	}
 }

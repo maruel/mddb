@@ -12,7 +12,6 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -152,14 +151,14 @@ func TestExternalVoiceGateway(t *testing.T) {
 						t.Fatal("voice token accepted for other scope")
 					}
 				}
-				embedded := request("GET", "/api/voicegateway/v1/voice/choices", auth.Token)
+				embedded := request("GET", "/api/voicegateway/v2/voice/choices", auth.Token)
 				defer func() {
 					if err := embedded.Body.Close(); err != nil {
 						t.Error(err)
 					}
 				}()
-				if strings.HasPrefix(embedded.Header.Get("Content-Type"), "application/json") {
-					t.Fatal("external gateway did not override embedded gateway")
+				if embedded.StatusCode != http.StatusNotFound {
+					t.Fatalf("embedded choices in external mode: got %d, want 404", embedded.StatusCode)
 				}
 			})
 		}

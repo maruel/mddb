@@ -311,7 +311,7 @@ func TestDeviceLogin(t *testing.T) {
 				t.Fatal("device push", status)
 			}
 			for _, action := range []struct{ path, body string }{
-				{"/api/voicegateway/v1/voice/rtc/offer", `{"sdp":"m=audio 9"}`},
+				{"/api/voicegateway/v2/voice/rtc/offer", `{"sdp":"m=audio 9"}`},
 				{"/api/v1/auth/oauth/link", `{"provider":"google"}`},
 			} {
 				r := httptest.NewRequest(http.MethodPost, action.path, strings.NewReader(action.body))

@@ -137,7 +137,7 @@ func (l *Limiters) MatchAuth(method, path string) *Tier {
 	// offers also pass voiceGateway.admit, a per-user and global offer and session limit. An MCP POST
 	// carries reads and writes alike, so its transport is a read; each MCP write tool call also
 	// charges the Write tier, the same bucket as the equivalent HTTP mutation.
-	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search") || strings.HasPrefix(path, "/api/voicegateway/v1/voice/rtc/") || strings.HasPrefix(path, "/api/voicegateway/v2/voice/rtc/")) {
+	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search") || strings.HasPrefix(path, "/api/voicegateway/v2/voice/rtc/")) {
 		return &l.ReadAuth
 	}
 

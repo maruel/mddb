@@ -80,16 +80,15 @@ func TestLimiters(t *testing.T) {
 			path     string
 			wantTier string
 		}{
-			{"GET", "/api/v1/health", ""},                            // No rate limit for health check
-			{"GET", "/api/v1/pages", "read"},                         // Read tier
-			{"GET", "/api/v1/users", "read"},                         // Read tier
-			{"POST", "/api/v1/pages", "write"},                       // Write tier
-			{"POST", "/api/v1/tables", "write"},                      // Write tier
-			{"DELETE", "/api/v1/pages/123", "write"},                 // Write tier (DELETE)
-			{"POST", "/api/v1/search", "read"},                       // Search is a read operation
-			{"POST", "/api/v1/gomode/mcp", "read"},                   // MCP read transport
-			{"POST", "/api/v1/workspaces/123/gomode/focus", "read"},  // Ephemeral conversation selection
-			{"POST", "/api/voicegateway/v1/voice/rtc/offer", "read"}, // Voice offer has a dedicated limiter
+			{"GET", "/api/v1/health", ""},                           // No rate limit for health check
+			{"GET", "/api/v1/pages", "read"},                        // Read tier
+			{"GET", "/api/v1/users", "read"},                        // Read tier
+			{"POST", "/api/v1/pages", "write"},                      // Write tier
+			{"POST", "/api/v1/tables", "write"},                     // Write tier
+			{"DELETE", "/api/v1/pages/123", "write"},                // Write tier (DELETE)
+			{"POST", "/api/v1/search", "read"},                      // Search is a read operation
+			{"POST", "/api/v1/gomode/mcp", "read"},                  // MCP read transport
+			{"POST", "/api/v1/workspaces/123/gomode/focus", "read"}, // Ephemeral conversation selection
 			{"POST", "/api/voicegateway/v2/voice/rtc/offer", "read"},
 		}
 
