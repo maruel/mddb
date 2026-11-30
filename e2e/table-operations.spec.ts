@@ -122,7 +122,10 @@ test.describe("Table Creation and Basic Operations", () => {
       await requested.promise;
       const title = page.getByRole("textbox", { name: "Title", exact: true });
       if (outcome === "departure") {
-        await page.getByRole("treeitem", { name: "Other document", exact: true }).click();
+        await page
+          .getByTestId(`sidebar-node-${other.id}`)
+          .getByRole("treeitem", { name: "Other document", exact: true })
+          .click();
         await expect(title).toHaveValue("Other document");
       } else {
         await page.clock.install();
