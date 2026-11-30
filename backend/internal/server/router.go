@@ -311,6 +311,9 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}/delete", WrapWSAuth(vh.DeleteView, svc, hcfg, identityv1.WSRoleEditor, limiters))
 
 	// Records (under nodes/table)
+	// TODO: no route updates or deletes several records at once, so a
+	// multi-row operation costs one request and one commit per record. Add
+	// batch update and delete routes that commit once.
 	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/table/records", WrapWSAuth(nh.ListRecords, svc, hcfg, identityv1.WSRoleViewer, limiters))
 	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}", WrapWSAuth(nh.GetRecord, svc, hcfg, identityv1.WSRoleViewer, limiters))
 	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/records/create", WrapWSAuth(nh.CreateRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))

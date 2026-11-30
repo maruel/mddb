@@ -66,6 +66,16 @@ func (w *Writer) EnsureWorkspace() error {
 // for tables and hybrids; and the node's staged assets. A hosted unit fits
 // workspace admission whole or publishes nothing. The caller keeps ownership of
 // the staged assets and discards any this call did not publish.
+//
+// TODO: a re-import loses table titles. Extractor.Extract calls
+// ClearNodesManifest before discovery, so a failed discovery leaves imported
+// tables without the title that WorkspaceFileStore.importedTitle reads from
+// nodes.jsonl. A table with views gets a views-only metadata.json here, which
+// drops a title renamed in the app and reverts it to the Notion title. A table
+// without views keeps the app's metadata.json, whose properties then shadow
+// the new data.jsonl header (readTable). Confirmed by reading the code. Clear
+// the manifest only after discovery succeeds, and merge the app's title and
+// properties into the unit instead of replacing or keeping metadata.json whole.
 func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownContent string, records []*contentv1.DataRecord, assets []*content.ImportedAsset) error {
 	if err := ctx.Err(); err != nil {
 		return err

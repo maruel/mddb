@@ -34,6 +34,13 @@ interface DropPos {
   minWidth: number;
 }
 
+// TODO: MultiSelectEditor, SingleSelectEditor and UserEditor each repeat the
+// dropdown state (open, dropPos, and for the select editors query and
+// focusedIndex), the open and close functions, a capture-phase click-outside
+// effect over the trigger and portal, and an Escape effect. Extract one hook
+// beside getDropPos and use it in all three. useClickOutside does not fit as
+// is: it watches one element, in the bubble phase, for the component's whole
+// lifetime rather than while the dropdown is open.
 /** Compute viewport-relative position for a portal dropdown below a trigger element. */
 function getDropPos(trigger: HTMLElement): DropPos {
   const rect = trigger.getBoundingClientRect();

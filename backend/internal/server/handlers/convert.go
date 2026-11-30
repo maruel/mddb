@@ -41,6 +41,10 @@ func userToResponse(u *identityv1.User) *dto.UserResponse {
 	}
 }
 
+// TODO: orgMembershipToResponse has no caller; orgMembershipWithNameToResponse
+// builds every OrgMembershipResponse. Delete it with its nolint suppression, or
+// use it once a route returns a membership without its organization name.
+//
 //nolint:unused // Reserved for future use
 func orgMembershipToResponse(m *identityv1.OrganizationMembership) *dto.OrgMembershipResponse {
 	return &dto.OrgMembershipResponse{
@@ -103,6 +107,10 @@ func organizationToResponse(o *identityv1.Organization, memberCount, workspaceCo
 	}
 }
 
+// TODO: the response carries the workspace's quotas and parent limits but not
+// its usage; only global administrators see page counts and storage, in
+// AdminWorkspaceDetail. Clients learn how close a workspace is to a limit only
+// from a QUOTA_EXCEEDED refusal. Add the current usage as an optional field.
 func workspaceToResponse(w *identityv1.Workspace, memberCount int, parentLimits storagev1.ResourceQuotas) *dto.WorkspaceResponse {
 	resp := &dto.WorkspaceResponse{
 		ID:                   w.ID,

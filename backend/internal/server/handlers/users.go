@@ -111,6 +111,12 @@ func (h *UserHandler) RemoveOrgMember(ctx context.Context, orgID ksid.ID, user *
 }
 
 // UpdateWSMemberRole updates a user's workspace role.
+//
+// TODO: it creates a membership for any user ID, including a user outside the
+// workspace's organization. EffectiveWorkspaceRole refuses such a user, so the
+// membership grants no access, but WorkspaceMembershipService.Create still
+// counts it against MaxMembersPerWorkspace. Refuse a user without an
+// organization membership, here or in Create.
 func (h *UserHandler) UpdateWSMemberRole(ctx context.Context, wsID ksid.ID, _ *identityv1.User, req *dto.UpdateWSMemberRoleRequest) (*dto.UserResponse, error) {
 	if req.UserID.IsZero() || req.Role == "" {
 		return nil, dto.MissingField("user_id or role")

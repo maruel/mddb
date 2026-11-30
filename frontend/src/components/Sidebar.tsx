@@ -55,6 +55,12 @@ export default function Sidebar(props: SidebarProps) {
   const [focusedNodeId, setFocusedNodeId] = createSignal<string | null>(null);
   const [movingNodeId, setMovingNodeId] = createSignal<string | null>(null);
 
+  // TODO: the fallback runs only when focusedNodeId is null. WorkspaceLayout
+  // renders Sidebar without a keyed boundary, so a stale ID from the previous
+  // workspace's tree can survive a switch without a selected node; SidebarNode
+  // then gives tabIndex 0 to no item, and Tab cannot reach the tree. Inferred
+  // from the code, not reproduced. Fall back to props.nodes[0] when
+  // focusedNodeId names no current tree item.
   createEffect(() => {
     const selectedId = props.selectedNodeId;
     if (selectedId) {
@@ -130,6 +136,9 @@ export default function Sidebar(props: SidebarProps) {
       if (!isCurrent()) return;
       setIsEditingName(false);
     } catch (err) {
+      // TODO: a failed rename only logs to the console; the field stays open
+      // with no message. Report it through setLoadError, as switching
+      // workspaces does below, with a translated errors.* key.
       console.error("Failed to update workspace name:", err);
       // Keep edit mode open on error so user can retry or cancel
     } finally {

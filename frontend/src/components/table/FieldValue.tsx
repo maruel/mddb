@@ -39,11 +39,18 @@ interface FieldValueProps {
 
 /**
  * Renders a record field value in read mode with type-appropriate formatting.
- * Used by table, gallery, and grid views.
+ * Used by the table and list views.
  */
 export function FieldValue(props: FieldValueProps): JSXElement {
   const { t } = useI18n();
   // resolvedUsers may be undefined if used outside RecordsProvider (e.g. tests).
+  // TODO: production always renders FieldValue inside RecordsProvider
+  // (WorkspaceSection), and no test renders it outside one. useRecords throws
+  // only the missing-provider error, so this catch tolerates a state nothing
+  // reaches: call useRecords directly. UserEditor in FieldEditor.tsx repeats
+  // the catch because the TableBoard and TableGallery tests render FieldEditor
+  // without a provider; give those tests a RecordsContext value, as
+  // TableTable.test.tsx does, and remove both catches.
   let records: ReturnType<typeof useRecords> | undefined;
   try {
     records = useRecords();

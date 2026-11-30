@@ -113,6 +113,11 @@ export function TableCell(props: TableCellProps) {
     handleKeyDown(e);
   };
 
+  // TODO: deferred focus through setTimeout(..., 0) is repeated in ref
+  // callbacks: here, ViewTabs.tsx and TableTable.tsx (select), FieldEditor.tsx
+  // twice and Sidebar.tsx (focus), and SelectOptionsEditor.tsx's handleAddOption.
+  // Extract one focus-and-select utility. The entry that raised this suggested
+  // requestAnimationFrame; whether it beats a timeout here is untested.
   const focusRef = (el: HTMLInputElement | HTMLSelectElement) => {
     inputRef = el;
     setTimeout(() => {

@@ -147,6 +147,10 @@ func (m *Mapper) MapDatabase(db *Database) (*content.Node, error) {
 	}
 
 	// Convert properties to mddb schema
+	// TODO: this ranges over a Go map, so the column order is random and a
+	// re-import rewrites the data.jsonl header even when the schema is
+	// unchanged. Sort the names, or keep the Notion API order if the client
+	// can expose it.
 	for name := range db.Properties {
 		prop := db.Properties[name]
 		mddbProp := m.mapDBProperty(name, &prop)

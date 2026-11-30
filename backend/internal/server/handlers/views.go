@@ -341,6 +341,14 @@ func validateFiltersWithSchema(filters []dto.Filter, props []contentv1.Property)
 	return validateFiltersRecursive(filters, propSet, 0, nil)
 }
 
+// TODO: ListRecords caps ad-hoc filter nesting at depth 10, but nothing caps
+// the number of filters per level. Grouping filters without a property skip
+// the duplicate check, so the filters query parameter can repeat them up to
+// net/http's default 1 MiB header limit, and ListRecords evaluates all of them
+// for every record. Saved views skip this function: UpdateViewRequest.Validate
+// calls validateFilters in dto/v1/request.go, which caps neither depth nor
+// count within MaxRequestBodyBytes. Cap the total filter count and depth in one
+// validator for both; refusing input v1 accepts needs a v2 route.
 func validateFiltersRecursive(filters []dto.Filter, propSet map[string]struct{}, depth int, seen map[string]struct{}) error {
 	if depth > 10 {
 		return dto.InvalidField("filters", "nested filters exceed maximum depth")

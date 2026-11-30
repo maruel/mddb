@@ -197,6 +197,10 @@ test.describe("Page CRUD Operations", () => {
   });
 });
 
+// TODO: this file is 1051 lines, and "Page Navigation" and "Editor Features"
+// below are not page CRUD, the file's stated purpose. Move them into their own
+// specs. table-operations.spec.ts (1952 lines) splits the same way along its
+// describe blocks.
 test.describe("Page Navigation", () => {
   test.screenshot("browser back button navigates between pages", async ({ page, request, takeScreenshot }) => {
     const { token } = await registerUser(request, "browser-nav");

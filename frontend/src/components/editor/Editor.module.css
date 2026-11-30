@@ -1,5 +1,11 @@
 /* WYSIWYG editor styling using ProseMirror */
 
+/* TODO: this module is 759 lines because it also styles other components:
+   EditorToolbar.tsx imports the floating toolbar rules and SlashCommandMenu.tsx
+   the slash command menu rules. Move each into its component's own
+   .module.css, as other components have, and split the block row rules if
+   they stay large. */
+
 .editorContainer {
   position: relative;
   display: flex;

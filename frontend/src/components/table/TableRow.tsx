@@ -1,5 +1,5 @@
 // Shared table row wrapper with drag handle and context menu.
-// Used across TableTable, TableGrid, TableGallery, and TableBoard views.
+// Used across TableTable, TableGallery, and TableBoard views.
 
 import { createSignal, Show, type ParentProps } from "solid-js";
 import { Dynamic } from "solid-js/web";

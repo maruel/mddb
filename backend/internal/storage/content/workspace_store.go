@@ -884,6 +884,16 @@ type manifestEntry struct {
 // always have, because no writer bounds it. The schema header is always read
 // whole: the importer bounds its columns, not its size, so one select with
 // many options can exceed any metadata bound.
+//
+// TODO: an imported table whose data.jsonl header exceeds
+// MaxSnapshotMetadataBytes breaks summaries once the app edits it: the edit
+// writes the header's properties into metadata.json (marshalTableMetadata), and
+// the bounded read here then fails with "table metadata exceeds snapshot limit".
+// readSummary returns that error, so ReadPageSnapshot and the node listings,
+// including the Go Mode node listing, fail for the table and for every page
+// that holds it. Confirmed by reading the code; no test reproduces it. Either
+// bound metadata.json at its writers, which rejects input v1 accepts and so
+// needs a v2 route, or let summaries degrade past the bound.
 func (ws *WorkspaceFileStore) readTable(dir string, id ksid.ID, page bool, limit int64) (*tableContent, error) {
 	t := &tableContent{hybrid: page}
 	f, err := os.Open(filepath.Join(dir, "metadata.json")) //nolint:gosec // G304: dir is constructed from validated ids
@@ -947,6 +957,11 @@ func (ws *WorkspaceFileStore) readTable(dir string, id ksid.ID, page bool, limit
 // partial line yields no title for the affected entries and never fails a read.
 // Each manifest change is parsed and its failures logged once; the result stays
 // cached until the file's identity, size or modification time changes.
+//
+// TODO: imported table icons and covers are hidden. Mapper.MapDatabaseIconCover
+// downloads them, so they are stored and charged, but only nodes.jsonl records
+// them; this reads only titles, and metadata.json (contentv1.Table) has no icon
+// or cover field. Persist them where readTable reads them, or read them here.
 func (ws *WorkspaceFileStore) importedTitle(id ksid.ID) string {
 	manifest := filepath.Join(ws.wsDir, "nodes.jsonl")
 	st, err := os.Stat(manifest)
@@ -2579,6 +2594,15 @@ func isAssetName(name string) bool {
 // that way, and admission charges it the table allocation that metadata.json
 // later shares. Beside index.md, data.jsonl without metadata.json leaves a
 // document. It returns "" for a directory that holds no node.
+//
+// TODO: the table predicate is not shared. index.md plus data.jsonl without
+// metadata.json classifies as a document here, yet appendRecord charges it a
+// table slot and the usage scan (nodeFile in workspace_quota.go) counts its
+// bytes: a hidden, charged table. appendRecord appends to a plain page
+// directory; only NodeHandler.CreateRecord's prior ReadTable keeps the HTTP
+// route from reaching it. Reject that append in the store, and make
+// classifyNode the one predicate that imports, usage scans and table-shape
+// checks call.
 func classifyNode(page, metadata, records bool) NodeType {
 	switch {
 	case page && metadata:

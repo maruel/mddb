@@ -1,5 +1,13 @@
 // Verifies live page updates and draft protection for writes from the same account.
 
+// TODO: every live-update and conflict spec (this file,
+// conditional-page-writes.spec.ts, the concurrent record drafts in
+// table-operations.spec.ts) writes from one account. No spec has two members
+// of a shared workspace edit the same page or record, so delivery of another
+// member's changes, their attribution and conflict recovery between accounts
+// are untested. Add one after inviting a second member, as invitations.spec.ts
+// does.
+
 import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
 import { gate } from "./gomode-fixtures";
 

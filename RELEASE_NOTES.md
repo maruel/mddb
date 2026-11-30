@@ -3,7 +3,7 @@
 ## Fixes
 
 - Hosted Notion imports enforce storage limits per node, including its assets. If a limit stops an import, previously imported nodes remain available. Tables imported without views now appear in the workspace.
-- Git sync refuses incoming symbolic links and submodules. History reads validate commit identifiers, and asset operations keep filenames inside the selected node.
+- Git sync refuses incoming symbolic links and submodules. History reads no longer let a commit identifier act as a git option, and asset operations keep filenames inside the selected node.
 - Workspace access changes take effect on open event streams, and switching workspaces while settings load or save keeps the response with its original workspace.
 - A proxy error after a successful write could previously cause the browser to create a duplicate page, workspace, or asset. The browser now retries writes only on an explicit rate-limit refusal with a retry delay.
 - MCP write tools share the HTTP write rate limit and return structured quota and rate-limit errors. OAuth signup observes the server account limit, and storage writes check workspace, organization, and server capacity.

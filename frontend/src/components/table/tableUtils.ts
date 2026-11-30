@@ -39,6 +39,11 @@ export function getFieldValue(record: DataRecordResponse, fieldName: string | un
 /**
  * Gets the title (first column) value for a record.
  */
+// TODO: the multi-select value split, .split(",").map(trim).filter(Boolean),
+// is repeated in FieldValue.tsx, FieldEditor.tsx (MultiSelectEditor),
+// FilterPanel.tsx and TableBoard.tsx, and SelectOptionsEditor.tsx's usage
+// count splits without dropping empty items. Add parseMultiSelectValue here
+// and call it from each.
 export function getRecordTitle(record: DataRecordResponse, columns: { name: string }[]): string {
   const firstCol = columns[0];
   return firstCol ? getFieldValue(record, firstCol.name) : "";

@@ -15,6 +15,18 @@ import (
 )
 
 // PushSubscriptionService manages push subscription persistence.
+//
+// TODO: delivery outlives logout. A subscription records only its user, not
+// the login that registered it, so Services.Emit (handlers/services.go) keeps
+// pushing to a browser after that login is revoked. DeleteByEndpoint takes no
+// user, so NotificationHandler.UnsubscribePush (handlers/notifications.go) lets
+// any user delete another user's subscription by endpoint. Confirmed by
+// reading the code. Bind each subscription to its session and delete it on
+// revocation, and match the caller's user on unsubscribe. The same gap: a
+// scoped external voice token (ExternalVoiceGateway.serveToken in
+// server/voice_external.go) stays valid for 5 min after logout, and a voice
+// text ticket (server/voice_gateway.go) for 30 s; check the login on
+// redemption or shorten them.
 type PushSubscriptionService struct {
 	table      *jsonldb.Table[*identityv1.PushSubscription]
 	byUserID   *jsonldb.Index[ksid.ID, *identityv1.PushSubscription]

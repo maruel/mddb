@@ -10,7 +10,6 @@ import (
 )
 
 // SearchService handles full-text search across nodes.
-// TODO: This needs refactoring to work with workspace stores (iterate workspaces in org).
 type SearchService struct {
 	fileStore *FileStoreService
 }
@@ -23,8 +22,14 @@ func NewSearchService(fileStore *FileStoreService) *SearchService {
 }
 
 // Search performs a full-text search across all nodes.
+//
+// TODO: Search is unimplemented and always fails, so POST
+// /api/v1/workspaces/{wsID}/search answers 500 (handlers/search.go). The
+// parameter is named orgID, but SearchHandler passes the path's workspace ID.
+// Rename it to wsID, open that workspace through
+// FileStoreService.GetWorkspaceStore, and match titles, page bodies and record
+// fields as SearchOptions selects, bounded by opts.Limit.
 func (s *SearchService) Search(ctx context.Context, orgID ksid.ID, opts SearchOptions) ([]SearchResult, error) {
-	// TODO: Implement full-text search working with workspace stores
 	_ = ctx
 	_ = orgID
 	_ = opts

@@ -20,6 +20,13 @@ import (
 )
 
 // SessionService handles session management.
+//
+// TODO: the "active session" predicate (not revoked, not expired, same owner)
+// is written out at each caller: Context and the active-session counters in
+// this file, deviceLoginHost.Eligible in server/device_login_host.go,
+// validateJWTAndSession in server/handler_wrapper.go, and
+// AssetHandler.ServeAssetFile in handlers/assets.go. Give SessionService one
+// predicate and call it from each, so a new condition cannot miss a site.
 type SessionService struct {
 	// creationMu serializes quota checking and insertion for concurrent logins.
 	creationMu sync.Mutex

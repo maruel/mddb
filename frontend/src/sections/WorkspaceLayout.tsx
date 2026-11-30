@@ -209,6 +209,10 @@ const WorkspaceLayout: ParentComponent = (props) => {
     return !currentUser?.workspace_id && (currentUser?.workspaces ?? []).length === 0;
   };
 
+  // TODO: target.matches(...) is redundant: closest() tests the element itself
+  // with a selector that includes every matches() selector. Remove it; keep
+  // isContentEditable, which also covers inherited contenteditable. The Ctrl-Z
+  // handler above has its own, narrower editable check; make it use this one.
   const isEditingText = (target: EventTarget | null) => {
     if (!(target instanceof HTMLElement)) return false;
     return (

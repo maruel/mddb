@@ -498,6 +498,10 @@ func (h *NodeHandler) ListRecords(ctx context.Context, wsID ksid.ID, _ *identity
 	}
 
 	// Apply ad-hoc overrides (DTO types -> Content types)
+	// TODO: ListRecordsRequest.Filters and .Sorts are JSON strings in the query,
+	// so the generated SDK types them as string and clients encode them by hand
+	// without a typed contract. This decodes and validates them against the
+	// schema. Give them a typed encoding in a v2 request.
 	if req.Filters != "" {
 		var dtoFilters []dto.Filter
 		if err := json.Unmarshal([]byte(req.Filters), &dtoFilters); err != nil {

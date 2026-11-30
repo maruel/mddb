@@ -73,6 +73,12 @@ export default function TableTable(props: TableTableProps) {
   const { t } = useI18n();
   const { setSorts, setFilters, updateView, activeViewId, activeSorts, activeFilters, views } = useRecords();
 
+  // TODO: editingCell, menuState, columnMenu, filterPanel, optionsEditor,
+  // renamingColumn, resizing, the column drag pair and hiddenDropdownOpen are
+  // independent signals, and opening one does not close the others. Whether
+  // the UI reaches a conflicting pair, such as a row context menu over an open
+  // filter panel, is a hypothesis. Reproduce one in a test first, then model
+  // the exclusive overlays as one discriminated union.
   const [editingCell, setEditingCell] = createSignal<{
     recordId: string;
     columnId: string;

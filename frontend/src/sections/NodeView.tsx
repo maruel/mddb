@@ -90,6 +90,10 @@ export default function NodeView() {
       return selectedNodeId() ?? "";
     },
   });
+  // TODO: the record CRUD callbacks come from useRecords and are passed down
+  // unchanged as props to TableTable, TableList, TableGallery and TableBoard.
+  // Have the views call useRecords themselves and keep only view-specific
+  // props.
   const {
     records,
     saveError,

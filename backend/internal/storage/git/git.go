@@ -413,6 +413,9 @@ func (f *memFile) Stat() (fs.FileInfo, error) {
 	return &fileInfo{name: f.name, size: int64(len(f.data))}, nil
 }
 
+// TODO: Read returns fs.ErrClosed at the end of valid content instead of
+// io.EOF, so io.ReadAll and fs.ReadFile report an error for a complete read.
+// Return io.EOF.
 func (f *memFile) Read(b []byte) (int, error) {
 	if f.offset >= len(f.data) {
 		return 0, &fs.PathError{Op: "read", Path: f.name, Err: fs.ErrClosed}

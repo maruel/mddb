@@ -319,6 +319,13 @@ const baseTest = base.extend<CustomFixtures>({
 
 export const test: TestWithScreenshot = baseTest as TestWithScreenshot;
 
+// TODO: specs repeat two setup patterns that belong here. About 40 locate
+// '[data-testid="wysiwyg-editor"] .ProseMirror' and then wait for it to be
+// visible, across 17 specs; add a waitForEditor(page) that returns the
+// locator. table-operations.spec.ts and select-options.spec.ts locate column
+// headers with page.locator("th").filter({ hasText }) 18 times; add a column
+// header helper. waitForWorkspace already covers the sidebar wait.
+
 // Helper to switch editor to markdown mode and get the textarea
 export async function switchToMarkdownMode(page: Page) {
   const markdownEditor = page.locator('[data-testid="markdown-editor"]');

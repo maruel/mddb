@@ -129,6 +129,10 @@ func NewAPIError(statusCode int, code ErrorCode, message string) *APIError {
 
 // NotFound creates a 404 Not Found error.
 func NotFound(resource string) *APIError {
+	// TODO: some callers pass a full message, which yields "... not found not
+	// found": handlers/notifications.go (notification, subscription) and
+	// handlers/users.go (membership). Pass the resource name only, as DeleteNode
+	// and GetNodeVersion pass "node".
 	return NewAPIError(http.StatusNotFound, ErrorCodeNotFound, resource+" not found")
 }
 

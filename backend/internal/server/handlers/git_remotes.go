@@ -26,6 +26,12 @@ type GitRemoteHandler struct {
 }
 
 // GetGitRemote returns the git remote for a workspace, or null if none exists.
+//
+// TODO: "no remote configured" is a nil response with a nil error, which
+// needs a nilnil suppression and answers a null body, while the generated SDK
+// declares getGitRemote as Promise<GitRemoteResponse>. Return a response that
+// states the absence explicitly; changing the body breaks v1 clients, so it
+// needs a v2 route.
 func (h *GitRemoteHandler) GetGitRemote(ctx context.Context, wsID ksid.ID, _ *identityv1.User, _ *dto.GetGitRemoteRequest) (*dto.GitRemoteResponse, error) {
 	ws, err := h.Svc.Workspace.Get(wsID)
 	if err != nil {
