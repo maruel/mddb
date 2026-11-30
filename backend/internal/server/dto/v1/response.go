@@ -179,6 +179,7 @@ type WorkspaceMemberResponse struct {
 	Name      string        `json:"name" jsonschema:"description=Display name"`
 	Email     string        `json:"email" jsonschema:"description=Email address"`
 	AvatarURL string        `json:"avatar_url,omitempty" jsonschema:"description=Profile picture URL from OAuth provider"`
+	Guest     bool          `json:"guest,omitempty" jsonschema:"description=Joined from outside the organization; cannot be a workspace administrator"`
 }
 
 // ListWorkspaceMembersResponse is a response containing current workspace members.
@@ -274,7 +275,7 @@ type UserResponse struct {
 
 	// Current context
 	OrganizationID ksid.ID          `json:"organization_id,omitempty" jsonschema:"description=Active organization ID"`
-	OrgRole        OrganizationRole `json:"org_role,omitempty" jsonschema:"description=Role in active organization"`
+	OrgRole        OrganizationRole `json:"org_role,omitempty" jsonschema:"description=Role in the active organization; in an organization member list, role in that organization"`
 	WorkspaceID    ksid.ID          `json:"workspace_id,omitempty" jsonschema:"description=Active workspace ID"`
 	WorkspaceName  string           `json:"workspace_name,omitempty" jsonschema:"description=Active workspace name"`
 	WorkspaceRole  WorkspaceRole    `json:"workspace_role,omitempty" jsonschema:"description=Role in active workspace"`
@@ -337,7 +338,8 @@ type OrganizationResponse struct {
 	BillingEmail   string               `json:"billing_email,omitempty" jsonschema:"description=Primary billing contact (owner only)"`
 	Quotas         OrganizationQuotas   `json:"quotas" jsonschema:"description=Resource limits for the organization"`
 	Settings       OrganizationSettings `json:"settings" jsonschema:"description=Organization-wide configuration"`
-	MemberCount    int                  `json:"member_count" jsonschema:"description=Number of members"`
+	MemberCount    int                  `json:"member_count" jsonschema:"description=Number of members, excluding guests"`
+	GuestCount     int                  `json:"guest_count" jsonschema:"description=Number of guests"`
 	WorkspaceCount int                  `json:"workspace_count" jsonschema:"description=Number of workspaces"`
 	Created        storagev1.Time       `json:"created" jsonschema:"description=Organization creation Unix timestamp"`
 
@@ -526,7 +528,8 @@ type AdminServerDetail struct {
 type AdminOrgDetail struct {
 	ID             ksid.ID                `json:"id" jsonschema:"description=Organization identifier"`
 	Name           string                 `json:"name" jsonschema:"description=Organization name"`
-	MemberCount    int                    `json:"member_count" jsonschema:"description=Number of members"`
+	MemberCount    int                    `json:"member_count" jsonschema:"description=Number of members, excluding guests"`
+	GuestCount     int                    `json:"guest_count" jsonschema:"description=Number of guests"`
 	WorkspaceCount int                    `json:"workspace_count" jsonschema:"description=Number of workspaces"`
 	Created        storagev1.Time         `json:"created" jsonschema:"description=Creation timestamp"`
 	Workspaces     []AdminWorkspaceDetail `json:"workspaces" jsonschema:"description=Workspace details"`

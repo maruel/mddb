@@ -736,12 +736,13 @@ func validateJWTAndSession(r *http.Request, userService *identity.UserService, s
 }
 
 // hasOrgPermission checks if the user's org role meets the required level.
-// Role hierarchy: owner > admin > member.
+// Role hierarchy: owner > admin > member > guest.
 func hasOrgPermission(userRole, requiredRole identityv1.OrganizationRole) bool {
 	roleLevel := map[identityv1.OrganizationRole]int{
-		identityv1.OrgRoleMember: 0,
-		identityv1.OrgRoleAdmin:  1,
-		identityv1.OrgRoleOwner:  2,
+		identityv1.OrgRoleGuest:  1,
+		identityv1.OrgRoleMember: 2,
+		identityv1.OrgRoleAdmin:  3,
+		identityv1.OrgRoleOwner:  4,
 	}
 	return roleLevel[userRole] >= roleLevel[requiredRole]
 }

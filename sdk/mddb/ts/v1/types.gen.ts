@@ -138,13 +138,15 @@ export const OAuthProviderGitHub = "github";
 export type OrganizationRole =
   | "org:owner"
   | "org:admin"
-  | "org:member";
+  | "org:member"
+  | "org:guest";
 /**
  * Supported values.
  */
 export const OrgRoleOwner = "org:owner";
 export const OrgRoleAdmin = "org:admin";
 export const OrgRoleMember = "org:member";
+export const OrgRoleGuest = "org:guest";
 
 export type PropertyType =
   | "text"
@@ -232,6 +234,7 @@ export interface AdminOrgDetail {
   id: string;
   name: string;
   member_count: number /* int */;
+  guest_count: number /* int */;
   workspace_count: number /* int */;
   created: number;
   workspaces: AdminWorkspaceDetail[] | null;
@@ -587,6 +590,7 @@ export interface OrganizationQuotas {
   max_columns_per_table: number /* int */;
   max_workspaces_per_org: number /* int */;
   max_members_per_org: number /* int */;
+  max_guests_per_org?: number /* int */;
   max_members_per_workspace: number /* int */;
   max_total_storage_bytes: number /* int64 */;
 }
@@ -608,6 +612,7 @@ export interface ResourceQuotas {
 /** OrganizationSettings represents organization-wide settings. */
 export interface OrganizationSettings {
   default_workspace_quotas: ResourceQuotas;
+  guest_invites_by_org_admins_only?: boolean;
 }
 
 /** OrganizationResponse is the API representation of an organization. */
@@ -618,6 +623,7 @@ export interface OrganizationResponse {
   quotas: OrganizationQuotas;
   settings: OrganizationSettings;
   member_count: number /* int */;
+  guest_count: number /* int */;
   workspace_count: number /* int */;
   created: number;
   /**
@@ -834,6 +840,7 @@ export interface WorkspaceMemberResponse {
   name: string;
   email: string;
   avatar_url?: string;
+  guest?: boolean;
 }
 
 /** ListWorkspaceMembersResponse is a response containing current workspace members. */

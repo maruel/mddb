@@ -24,16 +24,6 @@ func (r WorkspaceRole) CanEdit() bool {
 	return r == WSRoleAdmin || r == WSRoleEditor
 }
 
-// CanManageMembers returns true if the role can invite/remove workspace members.
-func (r WorkspaceRole) CanManageMembers() bool {
-	return r == WSRoleAdmin
-}
-
-// CanManageSettings returns true if the role can configure workspace settings.
-func (r WorkspaceRole) CanManageSettings() bool {
-	return r == WSRoleAdmin
-}
-
 const (
 	// WSRoleAdmin has full workspace control.
 	WSRoleAdmin WorkspaceRole = "ws:admin"

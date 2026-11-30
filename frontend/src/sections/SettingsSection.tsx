@@ -4,6 +4,7 @@ import { lazy, Show, Suspense, type JSX } from "solid-js";
 import { Navigate, useParams, useLocation, useNavigate } from "@solidjs/router";
 import { useAuth } from "../contexts";
 import { useI18n } from "../i18n";
+import { OrgRoleGuest } from "@sdk/types.gen";
 import { settingsUrl, stripSlug } from "../utils/urls";
 import SettingsLayout from "./SettingsLayout";
 import styles from "./SettingsSection.module.css";
@@ -80,10 +81,10 @@ export function OrgSettingsRoute() {
   // Extract orgId - handle "@id+slug" format
   const orgId = () => stripSlug(params.orgId || "");
 
-  // Verify user has access to this organization
+  // Verify user has access to this organization; a guest sees only its workspaces.
   const hasAccess = () => {
     const u = user();
-    return u?.organizations?.some((org) => org.organization_id === orgId());
+    return u?.organizations?.some((org) => org.organization_id === orgId() && org.role !== OrgRoleGuest);
   };
 
   return (

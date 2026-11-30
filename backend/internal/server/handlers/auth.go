@@ -154,9 +154,9 @@ func (h *AuthHandler) CreateOrganization(ctx context.Context, user *identityv1.U
 			if err != nil {
 				return nil, dto.InternalWithError("Failed to get existing organization", err)
 			}
-			memberCount := h.svc.OrgMembership.CountOrgMemberships(org.ID)
+			memberCount, guestCount := h.svc.OrgMembership.CountOrgMembers(org.ID)
 			workspaceCount := h.svc.Workspace.CountByOrg(org.ID)
-			return organizationToResponse(org, memberCount, workspaceCount, h.cfg.Snapshot().Quotas.ResourceQuotas), nil
+			return organizationToResponse(org, memberCount, guestCount, workspaceCount, h.cfg.Snapshot().Quotas.ResourceQuotas), nil
 		}
 	}
 
@@ -174,9 +174,9 @@ func (h *AuthHandler) CreateOrganization(ctx context.Context, user *identityv1.U
 		return nil, dto.InternalWithError("Failed to create membership", err)
 	}
 
-	memberCount := h.svc.OrgMembership.CountOrgMemberships(org.ID)
+	memberCount, guestCount := h.svc.OrgMembership.CountOrgMembers(org.ID)
 	workspaceCount := h.svc.Workspace.CountByOrg(org.ID)
-	return organizationToResponse(org, memberCount, workspaceCount, h.cfg.Snapshot().Quotas.ResourceQuotas), nil
+	return organizationToResponse(org, memberCount, guestCount, workspaceCount, h.cfg.Snapshot().Quotas.ResourceQuotas), nil
 }
 
 // Logout revokes the current session.

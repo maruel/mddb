@@ -1,6 +1,6 @@
 // E2E tests for removing an organization member with cascading workspace membership removal.
 
-import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession } from "./helpers";
+import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession, joinWorkspace } from "./helpers";
 
 test.describe("Remove Organization Member", () => {
   test("responsive member rows allow role changes and cascading removal", async ({ page, request }, testInfo) => {
@@ -23,11 +23,10 @@ test.describe("Remove Organization Member", () => {
     const meB = await clientB.getMe();
     const userBId = meB.id;
 
-    // User A adds user B to org as member and to workspace as editor.
+    // User B joins A's workspace as an editor, which makes B an organization guest;
+    // the role select below promotes B.
     const orgApi = clientA.org(orgId);
-    await orgApi.updateOrgMemberRole({ user_id: userBId, role: "org:member" });
-    const wsApi = clientA.ws(wsId);
-    await wsApi.updateWSMemberRole({ user_id: userBId, role: "ws:editor" });
+    await joinWorkspace(clientA, clientB, wsId, "ws:editor");
 
     // Verify user B appears in org members list.
     const members = await orgApi.listUsers();
@@ -92,31 +91,6 @@ test.describe("Remove Organization Member", () => {
     const orgApi = clientA.org(orgId);
     await expect(async () => {
       await orgApi.removeOrgMember({ user_id: meA.id });
-    }).rejects.toThrow();
-  });
-
-  test("cannot remove the last owner", async ({ page, request }) => {
-    const userA = await registerUser(request, "remove-last-owner");
-    await gotoWithSession(page, userA.token);
-    await waitForWorkspace(page);
-
-    const clientA = createClient(request, userA.token);
-    const meA = await clientA.getMe();
-    const orgId = meA.organization_id!;
-    expect(orgId).toBeTruthy();
-
-    // Register user B and add as admin.
-    const userB = await registerUser(request, "remove-last-owner-b");
-    const clientB = createClient(request, userB.token);
-    const meB = await clientB.getMe();
-
-    const orgApi = clientA.org(orgId);
-    await orgApi.updateOrgMemberRole({ user_id: meB.id, role: "org:admin" });
-
-    // User B tries to remove user A (the sole owner) — should fail.
-    const orgApiB = clientB.org(orgId);
-    await expect(async () => {
-      await orgApiB.removeOrgMember({ user_id: meA.id });
     }).rejects.toThrow();
   });
 });

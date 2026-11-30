@@ -210,6 +210,11 @@ test("workspace settings bind invite management to the selected workspace and wo
 
   const admin = await registerUser(request, "workspace-only-admin");
   const adminApi = createClient(request, admin.token);
+  // Only an organization member can administer a workspace; a guest cannot.
+  const memberInvitation = await ownerApi
+    .org(original.organization_id!)
+    .createOrgInvitation({ email: "", role: "org:member" });
+  await adminApi.acceptOrgInvitation({ token: new URL(memberInvitation.invite_url).searchParams.get("token")! });
   const adminInvitation = await ownerApi.ws(selected.id).createWSInvitation({ email: "", role: "ws:admin" });
   await adminApi.acceptWSInvitation({ token: new URL(adminInvitation.invite_url).searchParams.get("token")! });
   const account = await adminApi.getMe();

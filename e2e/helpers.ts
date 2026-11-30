@@ -19,6 +19,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import type { DeviceLoginCode, DeviceLoginRequest } from "@gomodedev/gomode/web/DeviceLogin";
 import { APIError, createApiClient, type APIClient, type FetchFn } from "../sdk/mddb/ts/v1/api.gen";
+import type { WorkspaceRole } from "../sdk/mddb/ts/v1/types.gen";
 
 // Install the asynchronous native auth bridge used by host journeys.
 export interface AuthBridgeOptions {
@@ -162,6 +163,19 @@ export async function registerUser(request: APIRequestContext, prefix: string) {
   }
 
   throw new Error(`Registration failed after ${maxAttempts} attempts`);
+}
+
+// A role change never adds a member, so fixtures join through a bearer
+// invitation that the recipient accepts.
+function inviteToken(link: string): string {
+  const token = new URL(link).searchParams.get("token");
+  if (!token) throw new Error("Invitation link has no token");
+  return token;
+}
+
+export async function joinWorkspace(admin: APIClient, recipient: APIClient, wsId: string, role: WorkspaceRole) {
+  const invitation = await admin.ws(wsId).createWSInvitation({ email: "", role });
+  await recipient.acceptWSInvitation({ token: inviteToken(invitation.invite_url) });
 }
 
 // Native device-login routes are owned by Go Mode and have no mddb SDK entry.

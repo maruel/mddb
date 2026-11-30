@@ -224,7 +224,7 @@ func TestGoModeMCPSessions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := env.orgMemService.Modify(membership.ID, func(m *identityv1.OrganizationMembership) error { m.Role = identityv1.OrgRoleMember; return nil }); err != nil {
+			if _, err := env.orgMemService.SetRole(membership.ID, identityv1.OrgRoleMember); err != nil {
 				t.Fatal(err)
 			}
 			wm, err := env.wsMemService.Get(u.ID, ws)
@@ -346,7 +346,7 @@ func TestGoModeMCPStreamLifetime(t *testing.T) {
 						t.Fatal(err)
 					}
 				} else {
-					if _, err := env.orgMemService.Modify(membership.ID, func(m *identityv1.OrganizationMembership) error { m.Role = identityv1.OrgRoleMember; return nil }); err != nil {
+					if _, err := env.orgMemService.SetRole(membership.ID, identityv1.OrgRoleMember); err != nil {
 						t.Fatal(err)
 					}
 					wm, err := env.wsMemService.Get(u.ID, wsID)
@@ -508,7 +508,7 @@ func TestGoModeMCPStreamSetupAuthority(t *testing.T) {
 					if e != nil {
 						t.Fatal(e)
 					}
-					if _, e = env.orgMemService.Modify(membership.ID, func(m *identityv1.OrganizationMembership) error { m.Role = identityv1.OrgRoleMember; return nil }); e != nil {
+					if _, e = env.orgMemService.SetRole(membership.ID, identityv1.OrgRoleMember); e != nil {
 						t.Fatal(e)
 					}
 					wm, e := env.wsMemService.Get(u.ID, wsID)

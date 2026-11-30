@@ -93,7 +93,7 @@ func wsInvitationToResponse(i *identityv1.WorkspaceInvitation, baseURL string) *
 	}
 }
 
-func organizationToResponse(o *identityv1.Organization, memberCount, workspaceCount int, serverLimits storagev1.ResourceQuotas) *dto.OrganizationResponse {
+func organizationToResponse(o *identityv1.Organization, memberCount, guestCount, workspaceCount int, serverLimits storagev1.ResourceQuotas) *dto.OrganizationResponse {
 	return &dto.OrganizationResponse{
 		ID:                   o.ID,
 		Name:                 o.Name,
@@ -101,6 +101,7 @@ func organizationToResponse(o *identityv1.Organization, memberCount, workspaceCo
 		Quotas:               organizationQuotasToDTO(&o.Quotas),
 		Settings:             organizationSettingsToDTO(o.Settings),
 		MemberCount:          memberCount,
+		GuestCount:           guestCount,
 		WorkspaceCount:       workspaceCount,
 		Created:              o.Created,
 		ServerResourceLimits: resourceQuotasToDTO(serverLimits),
@@ -310,6 +311,7 @@ func organizationQuotasToDTO(q *identityv1.OrganizationQuotas) dto.OrganizationQ
 		ResourceQuotas:         resourceQuotasToDTO(q.ResourceQuotas),
 		MaxWorkspacesPerOrg:    q.MaxWorkspacesPerOrg,
 		MaxMembersPerOrg:       q.MaxMembersPerOrg,
+		MaxGuestsPerOrg:        q.MaxGuestsPerOrg,
 		MaxMembersPerWorkspace: q.MaxMembersPerWorkspace,
 		MaxTotalStorageBytes:   q.MaxTotalStorageBytes,
 	}
@@ -321,7 +323,8 @@ func workspaceQuotasToDTO(q storagev1.ResourceQuotas) dto.ResourceQuotas {
 
 func organizationSettingsToDTO(s identityv1.OrganizationSettings) dto.OrganizationSettings {
 	return dto.OrganizationSettings{
-		DefaultWorkspaceQuotas: workspaceQuotasToDTO(s.DefaultWorkspaceQuotas),
+		DefaultWorkspaceQuotas:      workspaceQuotasToDTO(s.DefaultWorkspaceQuotas),
+		GuestInvitesByOrgAdminsOnly: s.GuestInvitesByOrgAdminsOnly,
 	}
 }
 
@@ -396,7 +399,8 @@ func userSettingsToEntity(s dto.UserSettings, prev identityv1.UserSettings) iden
 
 func organizationSettingsToEntity(s dto.OrganizationSettings) identityv1.OrganizationSettings {
 	return identityv1.OrganizationSettings{
-		DefaultWorkspaceQuotas: workspaceQuotasToEntity(s.DefaultWorkspaceQuotas),
+		DefaultWorkspaceQuotas:      workspaceQuotasToEntity(s.DefaultWorkspaceQuotas),
+		GuestInvitesByOrgAdminsOnly: s.GuestInvitesByOrgAdminsOnly,
 	}
 }
 
@@ -416,6 +420,7 @@ func organizationQuotasToEntity(q *dto.OrganizationQuotas) identityv1.Organizati
 		ResourceQuotas:         resourceQuotasToEntity(q.ResourceQuotas),
 		MaxWorkspacesPerOrg:    q.MaxWorkspacesPerOrg,
 		MaxMembersPerOrg:       q.MaxMembersPerOrg,
+		MaxGuestsPerOrg:        q.MaxGuestsPerOrg,
 		MaxMembersPerWorkspace: q.MaxMembersPerWorkspace,
 		MaxTotalStorageBytes:   q.MaxTotalStorageBytes,
 	}

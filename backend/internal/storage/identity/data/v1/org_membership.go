@@ -13,30 +13,10 @@ type OrganizationRole string
 // IsValid returns true if the role is a valid organization role.
 func (r OrganizationRole) IsValid() bool {
 	switch r {
-	case OrgRoleOwner, OrgRoleAdmin, OrgRoleMember:
+	case OrgRoleOwner, OrgRoleAdmin, OrgRoleMember, OrgRoleGuest:
 		return true
 	}
 	return false
-}
-
-// CanManageMembers returns true if the role can invite/remove members.
-func (r OrganizationRole) CanManageMembers() bool {
-	return r == OrgRoleOwner || r == OrgRoleAdmin
-}
-
-// CanManageWorkspaces returns true if the role can create/delete workspaces.
-func (r OrganizationRole) CanManageWorkspaces() bool {
-	return r == OrgRoleOwner || r == OrgRoleAdmin
-}
-
-// CanManageBilling returns true if the role can manage billing.
-func (r OrganizationRole) CanManageBilling() bool {
-	return r == OrgRoleOwner
-}
-
-// CanDeleteOrg returns true if the role can delete the organization.
-func (r OrganizationRole) CanDeleteOrg() bool {
-	return r == OrgRoleOwner
 }
 
 const (
@@ -46,6 +26,10 @@ const (
 	OrgRoleAdmin OrganizationRole = "org:admin"
 	// OrgRoleMember can only access granted workspaces.
 	OrgRoleMember OrganizationRole = "org:member"
+	// OrgRoleGuest joined through a workspace invitation from outside the
+	// organization. It accesses only granted workspaces, at most as an editor,
+	// and counts against MaxGuestsPerOrg instead of MaxMembersPerOrg.
+	OrgRoleGuest OrganizationRole = "org:guest"
 )
 
 // OrganizationMembership represents a user's relationship with an organization.
@@ -53,7 +37,7 @@ type OrganizationMembership struct {
 	ID             ksid.ID          `json:"id" jsonschema:"description=Unique membership identifier"`
 	UserID         ksid.ID          `json:"user_id" jsonschema:"description=User ID this membership belongs to"`
 	OrganizationID ksid.ID          `json:"organization_id" jsonschema:"description=Organization ID the user is a member of"`
-	Role           OrganizationRole `json:"role" jsonschema:"description=User role within the organization (owner/admin/member)"`
+	Role           OrganizationRole `json:"role" jsonschema:"description=User role within the organization (owner/admin/member/guest)"`
 	Created        storagev1.Time   `json:"created" jsonschema:"description=Membership creation timestamp"`
 }
 

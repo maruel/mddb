@@ -133,18 +133,8 @@ func newEventsFixture(t *testing.T) *eventsFixture {
 	}
 	f.b1 = signedIn(t, env, member.Token)
 	f.member = member.User.ID
-	for _, grant := range []struct {
-		path string
-		body any
-	}{
-		{"/api/v1/organizations/" + f.org.String() + "/users/role", dto.UpdateOrgMemberRoleRequest{UserID: f.member, Role: dto.OrgRoleMember}},
-		{"/api/v1/workspaces/" + f.ws1.String() + "/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleEditor}},
-		{"/api/v1/workspaces/" + f.ws2.String() + "/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleViewer}},
-	} {
-		if code := env.doJSON(t, http.MethodPost, grant.path, grant.body, nil, token); code != http.StatusOK {
-			t.Fatalf("grant %s: %d", grant.path, code)
-		}
-	}
+	env.joinWorkspace(t, f.ws1, dto.WSRoleEditor, token, member.Token)
+	env.joinWorkspace(t, f.ws2, dto.WSRoleViewer, token, member.Token)
 	var again dto.AuthResponse
 	if code := env.doJSON(t, http.MethodPost, "/api/v1/auth/login", dto.LoginRequest{Email: "events-member@example.com", Password: "Pass1234"}, &again, ""); code != http.StatusOK {
 		t.Fatalf("second login: %d", code)

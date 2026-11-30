@@ -22,6 +22,7 @@ const detail: AdminServerDetail = {
       id: "org",
       name: "Acme",
       member_count: 1,
+      guest_count: 0,
       workspace_count: 2,
       created: 1,
       workspaces: [],
@@ -78,4 +79,12 @@ it("shows pooled usage beside the raw data directory size", async () => {
   const raw = screen.getByTestId("admin-data-directory");
   expect(within(raw).getByText("5.0 MB")).toBeVisible();
   expect(within(raw).getByText("Includes Git history and staging")).toBeVisible();
+});
+
+it("counts an organization's guests beside its members", async () => {
+  renderDashboard({
+    ...detail,
+    organizations: (detail.organizations ?? []).map((org) => ({ ...org, member_count: 3, guest_count: 2 })),
+  });
+  expect(await screen.findByText("3 + 2 guests")).toBeVisible();
 });

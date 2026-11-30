@@ -6,7 +6,7 @@ import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
 import { IconButton } from "../shared";
 import { useI18n } from "../../i18n";
 import type { UserResponse, OrgInvitationResponse, OrganizationRole, ResourceQuotas } from "@sdk/types.gen";
-import { OrgRoleOwner, OrgRoleAdmin, OrgRoleMember } from "@sdk/types.gen";
+import { OrgRoleOwner, OrgRoleAdmin, OrgRoleMember, OrgRoleGuest, type OrganizationSettings } from "@sdk/types.gen";
 import MembersTable from "./MembersTable";
 import InviteForm from "./InviteForm";
 import ResourceQuotaForm from "./ResourceQuotaForm";
@@ -42,6 +42,8 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
   // Organization-specific quotas (not part of ResourceQuotas)
   const [maxWorkspacesPerOrg, setMaxWorkspacesPerOrg] = createSignal(0);
   const [maxMembersPerOrg, setMaxMembersPerOrg] = createSignal(0);
+  const [maxGuestsPerOrg, setMaxGuestsPerOrg] = createSignal(0);
+  const [orgSettings, setOrgSettings] = createSignal<OrganizationSettings | null>(null);
   const [maxMembersPerWorkspace, setMaxMembersPerWorkspace] = createSignal(0);
   const [maxTotalStorageBytes, setMaxTotalStorageBytes] = createSignal(0);
 
@@ -69,6 +71,8 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
     return membership?.role;
   });
 
+  const isOwner = () => userOrgRole() === OrgRoleOwner;
+
   const isAdmin = createMemo(() => {
     const role = userOrgRole();
     return role === OrgRoleOwner || role === OrgRoleAdmin;
@@ -87,6 +91,8 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
     setOriginalOrgName(orgData.name);
     setMaxWorkspacesPerOrg(orgData.quotas.max_workspaces_per_org);
     setMaxMembersPerOrg(orgData.quotas.max_members_per_org);
+    setMaxGuestsPerOrg(orgData.quotas.max_guests_per_org ?? 0);
+    setOrgSettings(orgData.settings);
     setMaxMembersPerWorkspace(orgData.quotas.max_members_per_workspace);
     setMaxTotalStorageBytes(orgData.quotas.max_total_storage_bytes);
     setResourceQuotas({
@@ -213,6 +219,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
   const buildQuotasPayload = () => ({
     max_workspaces_per_org: maxWorkspacesPerOrg(),
     max_members_per_org: maxMembersPerOrg(),
+    max_guests_per_org: maxGuestsPerOrg(),
     max_members_per_workspace: maxMembersPerWorkspace(),
     max_total_storage_bytes: maxTotalStorageBytes(),
     ...resourceQuotas(),
@@ -232,7 +239,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
         setOriginalOrgName(orgName().trim());
       }
 
-      await org.updateOrgPreferences({ quotas: buildQuotasPayload() });
+      await org.updateOrgPreferences({ quotas: buildQuotasPayload(), settings: orgSettings() ?? undefined });
       setSuccess(t("success.orgSettingsSaved") || "Organization settings saved");
     } catch (err) {
       setError(`${t("errors.failedToSave")}: ${String(err)}`);
@@ -263,6 +270,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
     { value: OrgRoleOwner, label: t("settings.roleOwner") },
     { value: OrgRoleAdmin, label: t("settings.roleAdmin") },
     { value: OrgRoleMember, label: t("settings.roleMember") },
+    { value: OrgRoleGuest, label: t("settings.roleGuest") },
   ];
 
   const inviteRoleOptions: { value: OrganizationRole; label: string }[] = [
@@ -299,6 +307,8 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
               members={members()}
               currentUserId={user()?.id || ""}
               roleOptions={orgRoleOptions}
+              canManage={(member) => isOwner() || member.org_role !== OrgRoleOwner}
+              canAssign={(role) => isOwner() || role !== OrgRoleOwner}
               roleField="org_role"
               onUpdateRole={handleUpdateRole}
               onRemove={handleRemoveMember}
@@ -347,6 +357,15 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
                   />
                 </div>
                 <div class={styles.formItem}>
+                  <label>{t("settings.maxGuestsPerOrg")}</label>
+                  <input
+                    type="number"
+                    value={maxGuestsPerOrg()}
+                    onInput={(e) => setMaxGuestsPerOrg(Math.max(0, parseInt(e.target.value) || 0))}
+                    min="0"
+                  />
+                </div>
+                <div class={styles.formItem}>
                   <label>{t("settings.maxMembersPerWorkspace")}</label>
                   <input
                     type="number"
@@ -365,6 +384,21 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
                   />
                 </div>
               </div>
+
+              <Show when={orgSettings()}>
+                {(settings) => (
+                  <label class={styles.checkboxLabel}>
+                    <input
+                      type="checkbox"
+                      checked={settings().guest_invites_by_org_admins_only ?? false}
+                      onChange={(e) =>
+                        setOrgSettings({ ...settings(), guest_invites_by_org_admins_only: e.currentTarget.checked })
+                      }
+                    />
+                    {t("settings.guestInvitesByOrgAdminsOnly")}
+                  </label>
+                )}
+              </Show>
 
               <IconButton
                 variant="unstyled"

@@ -117,7 +117,11 @@ export default function AdminDashboard() {
                       <>
                         <tr class={styles.orgHeader}>
                           <td>{org.name}</td>
-                          <td class={styles.numCell}>{org.member_count}</td>
+                          <td class={styles.numCell}>
+                            {org.guest_count
+                              ? t("server.membersAndGuests", { members: org.member_count, guests: org.guest_count })
+                              : org.member_count}
+                          </td>
                           <td class={styles.numCell}>{org.workspace_count} ws</td>
                           <td />
                           <td />

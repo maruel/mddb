@@ -51,9 +51,11 @@ func (s *OrganizationMembershipService) findByUserAndOrg(userID, orgID ksid.ID) 
 }
 
 // Create adds a user to an organization while the user belongs to fewer than
-// their MaxOrganizations organizations and the organization has fewer than its
-// MaxMembersPerOrg members. The checks and the append are not atomic:
-// concurrent creates for one user and organization can write duplicate rows.
+// their MaxOrganizations organizations and the organization has room for the
+// role: fewer than MaxGuestsPerOrg guests for a guest, fewer than
+// MaxMembersPerOrg other members otherwise. The checks and the append are not
+// atomic: concurrent creates for one user and organization can write
+// duplicate rows.
 func (s *OrganizationMembershipService) Create(userID, orgID ksid.ID, role identityv1.OrganizationRole) (*identityv1.OrganizationMembership, error) {
 	if userID.IsZero() {
 		return nil, identityv1.ErrUserIDEmpty
@@ -74,12 +76,8 @@ func (s *OrganizationMembershipService) Create(userID, orgID ksid.ID, role ident
 	if s.CountUserMemberships(userID) >= user.Quotas.MaxOrganizations {
 		return nil, &QuotaError{Resource: QuotaResourceOrganizationsPerUser, Limit: user.Quotas.MaxOrganizations}
 	}
-	org, err := s.orgService.Get(orgID)
-	if err != nil {
+	if err := s.checkRoom(orgID, role); err != nil {
 		return nil, err
-	}
-	if s.CountOrgMemberships(orgID) >= org.Quotas.MaxMembersPerOrg {
-		return nil, &QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: org.Quotas.MaxMembersPerOrg}
 	}
 
 	membership := &identityv1.OrganizationMembership{
@@ -132,21 +130,53 @@ func (s *OrganizationMembershipService) CountUserMemberships(userID ksid.ID) int
 	return count
 }
 
-// CountOrgMemberships returns the number of members in an organization.
-func (s *OrganizationMembershipService) CountOrgMemberships(orgID ksid.ID) int {
-	count := 0
-	for range s.byOrgID.Iter(orgID) {
-		count++
+// CountOrgMembers returns the number of guests and of other members in an
+// organization.
+func (s *OrganizationMembershipService) CountOrgMembers(orgID ksid.ID) (members, guests int) {
+	for m := range s.byOrgID.Iter(orgID) {
+		if m.Role == identityv1.OrgRoleGuest {
+			guests++
+		} else {
+			members++
+		}
 	}
-	return count
+	return members, guests
 }
 
-// Modify atomically modifies a membership.
-func (s *OrganizationMembershipService) Modify(id ksid.ID, fn func(m *identityv1.OrganizationMembership) error) (*identityv1.OrganizationMembership, error) {
-	if id.IsZero() {
-		return nil, errOrgMembershipNotFound
+// checkRoom refuses a membership with the role once the organization reaches
+// the limit of the role's kind: guests or other members.
+func (s *OrganizationMembershipService) checkRoom(orgID ksid.ID, role identityv1.OrganizationRole) error {
+	org, err := s.orgService.Get(orgID)
+	if err != nil {
+		return err
 	}
-	return s.table.Modify(id, fn)
+	members, guests := s.CountOrgMembers(orgID)
+	if role == identityv1.OrgRoleGuest {
+		if guests >= org.Quotas.MaxGuestsPerOrg {
+			return &QuotaError{Resource: QuotaResourceGuestsPerOrg, Limit: org.Quotas.MaxGuestsPerOrg}
+		}
+	} else if members >= org.Quotas.MaxMembersPerOrg {
+		return &QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: org.Quotas.MaxMembersPerOrg}
+	}
+	return nil
+}
+
+// SetRole changes a membership's role. Turning a guest into a member, or a
+// member into a guest, needs room under the new kind's limit, as Create does.
+func (s *OrganizationMembershipService) SetRole(id ksid.ID, role identityv1.OrganizationRole) (*identityv1.OrganizationMembership, error) {
+	m, err := s.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if (m.Role == identityv1.OrgRoleGuest) != (role == identityv1.OrgRoleGuest) {
+		if err := s.checkRoom(m.OrganizationID, role); err != nil {
+			return nil, err
+		}
+	}
+	return s.table.Modify(id, func(m *identityv1.OrganizationMembership) error {
+		m.Role = role
+		return nil
+	})
 }
 
 // Delete removes a membership.
@@ -163,14 +193,16 @@ func (s *OrganizationMembershipService) Delete(id ksid.ID) error {
 	return nil
 }
 
-// HasOwner checks if an organization has at least one owner.
-func (s *OrganizationMembershipService) HasOwner(orgID ksid.ID) bool {
+// CountOwners returns the number of owners of an organization, which must
+// keep one.
+func (s *OrganizationMembershipService) CountOwners(orgID ksid.ID) int {
+	count := 0
 	for m := range s.byOrgID.Iter(orgID) {
 		if m.Role == identityv1.OrgRoleOwner {
-			return true
+			count++
 		}
 	}
-	return false
+	return count
 }
 
 //

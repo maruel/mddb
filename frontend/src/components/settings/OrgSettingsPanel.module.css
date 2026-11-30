@@ -93,6 +93,15 @@
   margin-bottom: 0;
 }
 
+.checkboxLabel {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  margin-bottom: var(--s-4);
+  font-weight: 500;
+  cursor: pointer;
+}
+
 .settingsForm h4 {
   margin: var(--s-4) 0 var(--s-3) 0;
   font-size: 1rem;

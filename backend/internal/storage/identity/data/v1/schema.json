@@ -465,7 +465,7 @@
     },
     "OrganizationQuotas": {
       "type": "object",
-      "description": "OrganizationQuotas defines limits for an organization.\nResourceQuotas fields apply per workspace: -1 inherits, 0 blocks the resource,\nand positive values tighten the server ceiling. Organization count and pooled\nstorage fields must be positive and do not inherit.",
+      "description": "OrganizationQuotas defines limits for an organization.\nResourceQuotas fields apply per workspace: -1 inherits, 0 blocks the resource,\nand positive values tighten the server ceiling. Organization count and pooled\nstorage fields must be positive and do not inherit, except MaxGuestsPerOrg:\n0 admits no guests, which organizations created before the field hold.",
       "properties": {
         "max_asset_size_bytes": {
           "type": [
@@ -475,6 +475,13 @@
           "format": "int64"
         },
         "max_columns_per_table": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_guests_per_org": {
           "type": [
             "integer",
             "null"
@@ -544,9 +551,10 @@
       "enum": [
         "org:owner",
         "org:admin",
-        "org:member"
+        "org:member",
+        "org:guest"
       ],
-      "description": "OrganizationRole defines the role of a user within an organization.\n\n- `org:owner`: OrgRoleOwner has full control including billing.\n- `org:admin`: OrgRoleAdmin can manage workspaces and members.\n- `org:member`: OrgRoleMember can only access granted workspaces."
+      "description": "OrganizationRole defines the role of a user within an organization.\n\n- `org:owner`: OrgRoleOwner has full control including billing.\n- `org:admin`: OrgRoleAdmin can manage workspaces and members.\n- `org:member`: OrgRoleMember can only access granted workspaces.\n- `org:guest`: OrgRoleGuest joined through a workspace invitation from outside the organization. It accesses only granted workspaces, at most as an editor, and counts against MaxGuestsPerOrg instead of MaxMembersPerOrg."
     },
     "OrganizationSettings": {
       "type": "object",
@@ -562,6 +570,13 @@
               "type": "null"
             }
           ]
+        },
+        "guest_invites_by_org_admins_only": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "GuestInvitesByOrgAdminsOnly limits who invites guests: a workspace\ninvitation admits an outside recipient, or adds an existing guest to\nanother workspace, only while its inviter is an organization owner or\nadministrator. Otherwise any workspace administrator can."
         }
       }
     },

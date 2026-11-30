@@ -266,6 +266,7 @@ OrganizationRole defines the role of a user within an organization.
 | `org:owner` | OrgRoleOwner has full control including billing. |
 | `org:admin` | OrgRoleAdmin can manage workspaces and members. |
 | `org:member` | OrgRoleMember can only access granted workspaces. |
+| `org:guest` | OrgRoleGuest joined through a workspace invitation from outside the organization. It accesses only granted workspaces, at most as an editor. |
 
 ### PropertyType
 
@@ -351,6 +352,7 @@ AdminOrgDetail contains organization details for the admin dashboard.
 | `id` | `string` |  | yes |
 | `name` | `string` |  | yes |
 | `member_count` | `int` |  | yes |
+| `guest_count` | `int` |  | yes |
 | `workspace_count` | `int` |  | yes |
 | `created` | `number` |  | yes |
 | `workspaces` | `AdminWorkspaceDetail[] \| null` |  | yes |
@@ -825,6 +827,7 @@ OrganizationQuotas defines limits for an organization.
 | `max_columns_per_table` | `int` |  | yes |
 | `max_workspaces_per_org` | `int` |  | yes |
 | `max_members_per_org` | `int` |  | yes |
+| `max_guests_per_org` | `int` |  |  |
 | `max_members_per_workspace` | `int` |  | yes |
 | `max_total_storage_bytes` | `int64` |  | yes |
 
@@ -850,6 +853,7 @@ OrganizationSettings represents organization-wide settings.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `default_workspace_quotas` | `ResourceQuotas` |  | yes |
+| `guest_invites_by_org_admins_only` | `boolean` |  |  |
 
 ### OrganizationResponse
 
@@ -863,6 +867,7 @@ OrganizationResponse is the API representation of an organization.
 | `quotas` | `OrganizationQuotas` |  | yes |
 | `settings` | `OrganizationSettings` |  | yes |
 | `member_count` | `int` |  | yes |
+| `guest_count` | `int` |  | yes |
 | `workspace_count` | `int` |  | yes |
 | `created` | `number` |  | yes |
 | `server_resource_limits` | `ResourceQuotas` | ServerResourceLimits shows the server-imposed upper bound for each resource quota. The organization's resource quotas cannot exceed these server-level limits. | yes |
@@ -1146,6 +1151,7 @@ Used by the user column type to populate the picker and display names.
 | `name` | `string` |  | yes |
 | `email` | `string` |  | yes |
 | `avatar_url` | `string` |  |  |
+| `guest` | `boolean` |  |  |
 
 ### ListWorkspaceMembersResponse
 

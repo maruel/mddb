@@ -3468,6 +3468,10 @@
           "created": {
             "description": "number"
           },
+          "guest_count": {
+            "type": "integer",
+            "format": "int64"
+          },
           "id": {
             "description": "string"
           },
@@ -3496,6 +3500,7 @@
           "id",
           "name",
           "member_count",
+          "guest_count",
           "workspace_count",
           "created",
           "workspaces"
@@ -5315,6 +5320,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "max_guests_per_org": {
+            "type": "integer",
+            "format": "int64"
+          },
           "max_members_per_org": {
             "type": "integer",
             "format": "int64"
@@ -5371,6 +5380,10 @@
           "created": {
             "description": "number"
           },
+          "guest_count": {
+            "type": "integer",
+            "format": "int64"
+          },
           "id": {
             "description": "string"
           },
@@ -5402,6 +5415,7 @@
           "quotas",
           "settings",
           "member_count",
+          "guest_count",
           "workspace_count",
           "created",
           "server_resource_limits"
@@ -5412,9 +5426,10 @@
         "enum": [
           "org:owner",
           "org:admin",
-          "org:member"
+          "org:member",
+          "org:guest"
         ],
-        "description": "OrganizationRole defines the role of a user within an organization.\n\n- `org:owner`: OrgRoleOwner has full control including billing.\n- `org:admin`: OrgRoleAdmin can manage workspaces and members.\n- `org:member`: OrgRoleMember can only access granted workspaces."
+        "description": "OrganizationRole defines the role of a user within an organization.\n\n- `org:owner`: OrgRoleOwner has full control including billing.\n- `org:admin`: OrgRoleAdmin can manage workspaces and members.\n- `org:member`: OrgRoleMember can only access granted workspaces.\n- `org:guest`: OrgRoleGuest joined through a workspace invitation from outside the organization. It accesses only granted workspaces, at most as an editor."
       },
       "OrganizationSettings": {
         "type": "object",
@@ -5422,6 +5437,9 @@
         "properties": {
           "default_workspace_quotas": {
             "$ref": "#/components/schemas/ResourceQuotas"
+          },
+          "guest_invites_by_org_admins_only": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7112,6 +7130,9 @@
           },
           "email": {
             "type": "string"
+          },
+          "guest": {
+            "type": "boolean"
           },
           "id": {
             "description": "string"

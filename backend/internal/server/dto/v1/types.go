@@ -75,6 +75,9 @@ const (
 	OrgRoleAdmin OrganizationRole = "org:admin"
 	// OrgRoleMember can only access granted workspaces.
 	OrgRoleMember OrganizationRole = "org:member"
+	// OrgRoleGuest joined through a workspace invitation from outside the
+	// organization. It accesses only granted workspaces, at most as an editor.
+	OrgRoleGuest OrganizationRole = "org:guest"
 )
 
 // WorkspaceRole defines the permissions for a user within a workspace.
@@ -167,14 +170,16 @@ type OrganizationQuotas struct {
 	ResourceQuotas
 
 	MaxWorkspacesPerOrg    int   `json:"max_workspaces_per_org" jsonschema:"description=Maximum number of workspaces in this org"`
-	MaxMembersPerOrg       int   `json:"max_members_per_org" jsonschema:"description=Maximum members at org level"`
+	MaxMembersPerOrg       int   `json:"max_members_per_org" jsonschema:"description=Maximum members at org level, excluding guests"`
+	MaxGuestsPerOrg        int   `json:"max_guests_per_org,omitzero" jsonschema:"description=Maximum guests at org level; 0 or omitted admits none"`
 	MaxMembersPerWorkspace int   `json:"max_members_per_workspace" jsonschema:"description=Maximum members per workspace"`
 	MaxTotalStorageBytes   int64 `json:"max_total_storage_bytes" jsonschema:"description=Total storage across all workspaces in bytes"`
 }
 
 // OrganizationSettings represents organization-wide settings.
 type OrganizationSettings struct {
-	DefaultWorkspaceQuotas ResourceQuotas `json:"default_workspace_quotas" jsonschema:"description=Default quotas for new workspaces"`
+	DefaultWorkspaceQuotas      ResourceQuotas `json:"default_workspace_quotas" jsonschema:"description=Default quotas for new workspaces"`
+	GuestInvitesByOrgAdminsOnly bool           `json:"guest_invites_by_org_admins_only,omitempty" jsonschema:"description=Only organization administrators invite guests; otherwise workspace administrators can"`
 }
 
 // WorkspaceSettings represents workspace-wide settings.

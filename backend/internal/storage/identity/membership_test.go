@@ -3,6 +3,7 @@
 package identity
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -117,44 +118,11 @@ func TestOrganizationRole(t *testing.T) {
 		if !identityv1.OrgRoleMember.IsValid() {
 			t.Error("OrgRoleMember should be valid")
 		}
+		if !identityv1.OrgRoleGuest.IsValid() {
+			t.Error("OrgRoleGuest should be valid")
+		}
 		if identityv1.OrganizationRole("invalid").IsValid() {
 			t.Error("invalid role should not be valid")
-		}
-	})
-
-	t.Run("CanManageMembers", func(t *testing.T) {
-		if !identityv1.OrgRoleOwner.CanManageMembers() {
-			t.Error("Owner should be able to manage members")
-		}
-		if !identityv1.OrgRoleAdmin.CanManageMembers() {
-			t.Error("Admin should be able to manage members")
-		}
-		if identityv1.OrgRoleMember.CanManageMembers() {
-			t.Error("Member should not be able to manage members")
-		}
-	})
-
-	t.Run("CanManageWorkspaces", func(t *testing.T) {
-		if !identityv1.OrgRoleOwner.CanManageWorkspaces() {
-			t.Error("Owner should be able to manage workspaces")
-		}
-		if !identityv1.OrgRoleAdmin.CanManageWorkspaces() {
-			t.Error("Admin should be able to manage workspaces")
-		}
-		if identityv1.OrgRoleMember.CanManageWorkspaces() {
-			t.Error("Member should not be able to manage workspaces")
-		}
-	})
-
-	t.Run("CanManageBilling", func(t *testing.T) {
-		if !identityv1.OrgRoleOwner.CanManageBilling() {
-			t.Error("Owner should be able to manage billing")
-		}
-		if identityv1.OrgRoleAdmin.CanManageBilling() {
-			t.Error("Admin should not be able to manage billing")
-		}
-		if identityv1.OrgRoleMember.CanManageBilling() {
-			t.Error("Member should not be able to manage billing")
 		}
 	})
 }
@@ -280,18 +248,6 @@ func TestWorkspaceRole(t *testing.T) {
 			t.Error("Viewer should not be able to edit")
 		}
 	})
-
-	t.Run("CanManageMembers", func(t *testing.T) {
-		if !identityv1.WSRoleAdmin.CanManageMembers() {
-			t.Error("Admin should be able to manage members")
-		}
-		if identityv1.WSRoleEditor.CanManageMembers() {
-			t.Error("Editor should not be able to manage members")
-		}
-		if identityv1.WSRoleViewer.CanManageMembers() {
-			t.Error("Viewer should not be able to manage members")
-		}
-	})
 }
 
 func TestOrganizationMembershipService(t *testing.T) {
@@ -410,29 +366,28 @@ func TestOrganizationMembershipService(t *testing.T) {
 		}
 	})
 
-	t.Run("CountOrgMemberships", func(t *testing.T) {
-		count := service.CountOrgMemberships(org.ID)
-		if count != 1 {
-			t.Errorf("Expected count 1, got %d", count)
+	t.Run("CountOrgMembers", func(t *testing.T) {
+		if members, guests := service.CountOrgMembers(org.ID); members != 1 || guests != 0 {
+			t.Errorf("CountOrgMembers() = %d, %d; want 1, 0", members, guests)
 		}
 	})
 
-	t.Run("HasOwner", func(t *testing.T) {
-		if !service.HasOwner(org.ID) {
-			t.Error("Expected org to have an owner")
+	t.Run("CountOwners", func(t *testing.T) {
+		if n := service.CountOwners(org.ID); n != 1 {
+			t.Errorf("CountOwners() = %d, want 1", n)
 		}
 	})
 
-	t.Run("Modify", func(t *testing.T) {
-		modified, modErr := service.Modify(mem.ID, func(m *identityv1.OrganizationMembership) error {
-			m.Role = identityv1.OrgRoleAdmin
-			return nil
-		})
+	t.Run("SetRole", func(t *testing.T) {
+		modified, modErr := service.SetRole(mem.ID, identityv1.OrgRoleAdmin)
 		if modErr != nil {
 			t.Fatalf("Failed to modify membership: %v", modErr)
 		}
 		if modified.Role != identityv1.OrgRoleAdmin {
 			t.Errorf("Expected role %s, got %s", identityv1.OrgRoleAdmin, modified.Role)
+		}
+		if _, err := service.SetRole(mem.ID, "org:invalid"); !errors.Is(err, identityv1.ErrInvalidOrgRole) {
+			t.Errorf("invalid role: %v", err)
 		}
 	})
 
@@ -480,6 +435,45 @@ func TestOrganizationMembershipService(t *testing.T) {
 			}
 			if _, err := it.orgMembers.Create(a.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
 				t.Fatalf("raised limit: %v", err)
+			}
+		})
+		t.Run("guests and members count against separate limits", func(t *testing.T) {
+			it := openIdentityTables(t, t.TempDir())
+			org := it.org(t, func(q *identityv1.OrganizationQuotas) { q.MaxMembersPerOrg = 1; q.MaxGuestsPerOrg = 0 })
+			owner, guest := it.user(t, "owner@example.com"), it.user(t, "guest@example.com")
+			if _, err := it.orgMembers.Create(owner.ID, org.ID, identityv1.OrgRoleOwner); err != nil {
+				t.Fatal(err)
+			}
+			noGuests := QuotaError{Resource: QuotaResourceGuestsPerOrg, Limit: 0}
+			if _, err := it.orgMembers.Create(guest.ID, org.ID, identityv1.OrgRoleGuest); !isQuota(err, noGuests) {
+				t.Fatalf("guest of an organization without guests: %v", err)
+			}
+			if _, err := it.orgs.Modify(org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxGuestsPerOrg = 1; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			// The member limit is full; a guest takes a guest seat instead.
+			m, err := it.orgMembers.Create(guest.ID, org.ID, identityv1.OrgRoleGuest)
+			if err != nil {
+				t.Fatalf("guest beside a full member limit: %v", err)
+			}
+			if _, err := it.orgMembers.SetRole(m.ID, identityv1.OrgRoleMember); !isQuota(err, QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: 1}) {
+				t.Fatalf("promotion over the member limit: %v", err)
+			}
+			if _, err := it.orgs.Modify(org.ID, func(o *identityv1.Organization) error {
+				o.Quotas.MaxMembersPerOrg = 2
+				o.Quotas.MaxGuestsPerOrg = 0
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if m, err = it.orgMembers.SetRole(m.ID, identityv1.OrgRoleMember); err != nil || m.Role != identityv1.OrgRoleMember {
+				t.Fatalf("promotion: %+v %v", m, err)
+			}
+			if _, err := it.orgMembers.SetRole(m.ID, identityv1.OrgRoleGuest); !isQuota(err, noGuests) {
+				t.Fatalf("demotion to guest without guest seats: %v", err)
+			}
+			if _, err := it.orgMembers.SetRole(m.ID, identityv1.OrgRoleAdmin); err != nil {
+				t.Fatalf("change between member roles needs no seat: %v", err)
 			}
 		})
 	})

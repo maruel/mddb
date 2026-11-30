@@ -241,6 +241,22 @@ func (e *testEnv) doJSON(t testing.TB, method, path string, body, response any, 
 	return resp.StatusCode
 }
 
+// wsInvite returns the acceptance of the admin's bearer invitation to ws.
+func (e *testEnv) wsInvite(t *testing.T, ws ksid.ID, role dto.WorkspaceRole, adminToken string) dto.AcceptInvitationRequest {
+	var inv dto.WSInvitationResponse
+	if status := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/invitations", dto.CreateWSInvitationRequest{Role: role}, &inv, adminToken); status != http.StatusOK {
+		t.Fatalf("invite to %s: %d", ws, status)
+	}
+	return dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}
+}
+
+// joinWorkspace has the recipient accept the admin's bearer invitation to ws.
+func (e *testEnv) joinWorkspace(t *testing.T, ws ksid.ID, role dto.WorkspaceRole, adminToken, recipientToken string) {
+	if status := e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", e.wsInvite(t, ws, role, adminToken), nil, recipientToken); status != http.StatusOK {
+		t.Fatalf("join %s: %d", ws, status)
+	}
+}
+
 func TestIntegration(t *testing.T) {
 	t.Parallel()
 	t.Run("Health reports failed history without rejecting persisted registration", func(t *testing.T) {

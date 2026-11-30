@@ -491,7 +491,7 @@ func TestGoModeSubscriptionSetupRoleChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			changeRole := func() {
-				if _, err := env.orgMemService.Modify(membership.ID, func(m *identityv1.OrganizationMembership) error { m.Role = identityv1.OrgRoleMember; return nil }); err != nil {
+				if _, err := env.orgMemService.SetRole(membership.ID, identityv1.OrgRoleMember); err != nil {
 					t.Fatal(err)
 				}
 				wm, err := env.wsMemService.Get(u.ID, wsID)

@@ -34,3 +34,4 @@ single-module work: [backend](../backend/docs/PLAN_BACKEND.md) and
   signed today.
 - Offline editing with client storage and reconciliation.
 - Streaming and resumable (tus) uploads with progress for large assets.
+- Page-level sharing with people outside the workspace, below workspace guests.

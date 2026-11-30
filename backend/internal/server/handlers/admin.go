@@ -29,7 +29,7 @@ func (h *AdminHandler) GetServerDetail(ctx context.Context, _ *identityv1.User, 
 	orgs := make([]dto.AdminOrgDetail, 0)
 	for org := range h.Svc.Organization.Iter(0) {
 		orgCount++
-		memberCount := h.Svc.OrgMembership.CountOrgMemberships(org.ID)
+		memberCount, guestCount := h.Svc.OrgMembership.CountOrgMembers(org.ID)
 
 		workspaces := make([]dto.AdminWorkspaceDetail, 0)
 		for ws := range h.Svc.Workspace.IterByOrg(org.ID) {
@@ -62,6 +62,7 @@ func (h *AdminHandler) GetServerDetail(ctx context.Context, _ *identityv1.User, 
 			ID:             org.ID,
 			Name:           org.Name,
 			MemberCount:    memberCount,
+			GuestCount:     guestCount,
 			WorkspaceCount: len(workspaces),
 			Created:        org.Created,
 			Workspaces:     workspaces,

@@ -380,6 +380,20 @@ func (s *Services) rollbackUnpublishedWorkspace(wsID ksid.ID) error {
 	return errors.Join(s.Workspace.Delete(wsID), s.FileStore.DiscardWorkspace(wsID))
 }
 
+// isOrgOwner reports whether the user owns the organization. Only an owner
+// grants, changes, or removes the owner role; an administrator cannot raise
+// itself to it.
+func (s *Services) isOrgOwner(userID, orgID ksid.ID) bool {
+	m, err := s.OrgMembership.Get(userID, orgID)
+	return err == nil && m.Role == identityv1.OrgRoleOwner
+}
+
+// isOrgGuest reports whether the user is a guest of the organization.
+func (s *Services) isOrgGuest(userID, orgID ksid.ID) bool {
+	m, err := s.OrgMembership.Get(userID, orgID)
+	return err == nil && m.Role == identityv1.OrgRoleGuest
+}
+
 // BandwidthUpdater allows updating bandwidth limits at runtime.
 type BandwidthUpdater interface {
 	Update(maxBytesPerSecond int64)

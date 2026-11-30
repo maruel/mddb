@@ -3,6 +3,7 @@
 ## Features
 
 - Go Mode glasses can jump between headings on a displayed page. A Yes gesture advances and a No gesture goes back when the connected glasses support it. Swipe to scroll the text one line at a time.
+- Guests: someone outside the organization who accepts a workspace invitation joins as a guest instead of an organization member. A guest uses only the workspaces it was invited to, as an editor or viewer, and does not see the organization's settings. Guests count against a separate organization limit, `Max Guests (Org)`, not the member limit. An organization can let only its administrators invite guests. An organization administrator can make a guest a member, and an organization invitation does the same.
 
 ## Fixes
 
@@ -14,6 +15,8 @@
 - A proxy error after a successful write could previously cause the browser to create a duplicate page, workspace, or asset. The browser now retries writes only on an explicit rate-limit refusal with a retry delay.
 - MCP write tools share the HTTP write rate limit and return structured quota and rate-limit errors. OAuth signup observes the server account limit, and storage writes check workspace, organization, and server capacity.
 - The page tree stays reachable with Tab after another client deletes the page that had keyboard focus. In a table, opening a row or column menu closes an open filter panel or options editor; only one table menu or panel is open at a time.
+- Changing a role no longer adds a member. Joining an organization or a workspace takes an invitation that the person accepts. Only an owner can grant the owner role, invite an owner, or change or remove an owner; an administrator could previously make itself owner. The last owner cannot step down.
+- The organization member list shows each member's role; it used to show an empty role selector.
 
 ## Upgrading
 
@@ -23,6 +26,8 @@
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from mddb, upgrade the standalone Go Mode gateway before upgrading mddb. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
 - Before upgrading, check that the mddb service account can read every workspace and that the data directory contains no symbolic links. An unreadable workspace prevents startup. A storage measurement failure during operation shuts the server down.
 - mddb reads the JSON files in workspaces, the data directory, and the config directory more strictly. A member name must match the case mddb writes and appear once per object; mddb used to accept another case and keep the last duplicate. Before upgrading, check files that you edit by hand or receive through Git sync.
+- API clients that added a member with `POST /api/v1/organizations/{orgID}/users/role` or `POST /api/v1/workspaces/{wsID}/users/role` now receive 404. Create an invitation and have the person accept it instead.
+- Existing organizations admit no guests until an administrator raises `Max Guests (Org)` in the organization settings; new organizations admit 10. Until then, a workspace invitation accepted by someone outside the organization is refused, including invitations sent before the upgrade. A workspace administrator invitation is refused for anyone outside the organization: invite them as an editor or viewer, or invite them to the organization first.
 - The first rewrite of a table after the upgrade can change lines whose content did not change: `<`, `>`, `&`, U+2028, and U+2029 are no longer escaped, and an empty value written as `null` becomes `[]` or `{}`.
 
 ## Documentation updates
@@ -35,3 +40,5 @@
 - In `guide/running.md`, add the data-directory permissions and symbolic-link checks to the upgrade instructions, including the startup and runtime behavior when storage cannot be measured.
 - In `guide/github-sync.md`, state that pulled `metadata.json` and `data.jsonl` files need case-sensitive, unique member names and valid UTF-8, as the workspace `AGENTS.md` describes.
 - In `guide/go-mode.md`, explain heading jumps within the displayed document preview. A Yes gesture advances and a No gesture goes back when available. Describe nod and shake as examples on compatible Even G2 firmware, and explain that swipes scroll the text locally. At release time, name the first published Go Mode app release containing `8653f78` in the guide and release notes.
+- In the guide page on organization members and roles, state that people join only by accepting an invitation, and that only owners manage the owner role.
+- In the same page, document guests: how a workspace invitation makes one, the editor ceiling, the guest limit and its default of 0 for organizations created before this release, the setting that reserves guest invitations to organization administrators, and promotion to member.

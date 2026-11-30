@@ -17,46 +17,41 @@ type UserHandler struct {
 	Svc *Services
 }
 
-// ListUsers returns all users in the organization.
+// ListUsers returns the members of the organization, each with its role there.
 func (h *UserHandler) ListUsers(ctx context.Context, orgID ksid.ID, _ *identityv1.User, _ *dto.ListUsersRequest) (*dto.ListUsersResponse, error) {
-	// Filter by organization membership and convert to response
 	var users []dto.UserResponse
-	for user := range h.Svc.User.Iter(0) {
-		uwm, err := getUserWithMemberships(h.Svc.User, h.Svc.OrgMembership, h.Svc.WSMembership, h.Svc.Organization, h.Svc.Workspace, user.ID)
+	for m := range h.Svc.OrgMembership.IterByOrg(orgID) {
+		uwm, err := getUserWithMemberships(h.Svc.User, h.Svc.OrgMembership, h.Svc.WSMembership, h.Svc.Organization, h.Svc.Workspace, m.UserID)
 		if err != nil {
 			continue
 		}
-		for _, m := range uwm.OrgMemberships {
-			if m.OrganizationID == orgID {
-				users = append(users, *userWithMembershipsToResponse(uwm))
-				break
-			}
-		}
+		resp := userWithMembershipsToResponse(uwm)
+		resp.OrgRole = dto.OrganizationRole(m.Role)
+		users = append(users, *resp)
 	}
-
 	return &dto.ListUsersResponse{Users: users}, nil
 }
 
-// UpdateOrgMemberRole updates a user's organization role.
-func (h *UserHandler) UpdateOrgMemberRole(ctx context.Context, orgID ksid.ID, _ *identityv1.User, req *dto.UpdateOrgMemberRoleRequest) (*dto.UserResponse, error) {
-	if req.UserID.IsZero() || req.Role == "" {
-		return nil, dto.MissingField("user_id or role")
-	}
-
-	// Update or create org membership
+// UpdateOrgMemberRole changes the role of an existing organization member.
+func (h *UserHandler) UpdateOrgMemberRole(ctx context.Context, orgID ksid.ID, user *identityv1.User, req *dto.UpdateOrgMemberRoleRequest) (*dto.UserResponse, error) {
+	// A role change never adds a member: joining takes the recipient's consent
+	// through an invitation.
 	m, err := h.Svc.OrgMembership.Get(req.UserID, orgID)
 	if err != nil {
-		if _, err = h.Svc.OrgMembership.Create(req.UserID, orgID, orgRoleToEntity(req.Role)); err != nil {
-			return nil, dto.InternalWithError("Failed to create org membership", err)
-		}
-	} else {
-		newRole := orgRoleToEntity(req.Role)
-		if _, err = h.Svc.OrgMembership.Modify(m.ID, func(m *identityv1.OrganizationMembership) error {
-			m.Role = newRole
-			return nil
-		}); err != nil {
-			return nil, dto.InternalWithError("Failed to update org member role", err)
-		}
+		return nil, dto.NotFound("membership")
+	}
+	newRole := orgRoleToEntity(req.Role)
+	if (newRole == identityv1.OrgRoleOwner || m.Role == identityv1.OrgRoleOwner) && !h.Svc.isOrgOwner(user.ID, orgID) {
+		return nil, dto.Forbidden("only an owner can grant or change the owner role")
+	}
+	if newRole != identityv1.OrgRoleOwner && m.Role == identityv1.OrgRoleOwner && h.Svc.OrgMembership.CountOwners(orgID) == 1 {
+		return nil, dto.Forbidden("cannot demote the last owner")
+	}
+	if newRole == identityv1.OrgRoleGuest && h.administersWorkspace(req.UserID, orgID) {
+		return nil, dto.Forbidden("a guest cannot be a workspace administrator; change their workspace roles first")
+	}
+	if _, err = h.Svc.OrgMembership.SetRole(m.ID, newRole); err != nil {
+		return nil, dto.InternalWithError("Failed to update org member role", err)
 	}
 
 	uwm, err := getUserWithMemberships(h.Svc.User, h.Svc.OrgMembership, h.Svc.WSMembership, h.Svc.Organization, h.Svc.Workspace, req.UserID)
@@ -75,20 +70,12 @@ func (h *UserHandler) RemoveOrgMember(ctx context.Context, orgID ksid.ID, user *
 
 	m, err := h.Svc.OrgMembership.Get(req.UserID, orgID)
 	if err != nil {
-		return nil, dto.NotFound("membership not found")
+		return nil, dto.NotFound("membership")
 	}
 
-	// Prevent removing the last owner.
-	if m.Role == identityv1.OrgRoleOwner {
-		ownerCount := 0
-		for om := range h.Svc.OrgMembership.IterByOrg(orgID) {
-			if om.Role == identityv1.OrgRoleOwner {
-				ownerCount++
-			}
-		}
-		if ownerCount <= 1 {
-			return nil, dto.Forbidden("cannot remove the last owner")
-		}
+	// The caller is never the member, so an owner removing an owner leaves one.
+	if m.Role == identityv1.OrgRoleOwner && !h.Svc.isOrgOwner(user.ID, orgID) {
+		return nil, dto.Forbidden("only an owner can remove an owner")
 	}
 
 	if err := h.Svc.OrgMembership.Delete(m.ID); err != nil {
@@ -110,32 +97,41 @@ func (h *UserHandler) RemoveOrgMember(ctx context.Context, orgID ksid.ID, user *
 	return &dto.OkResponse{Ok: true}, nil
 }
 
-// UpdateWSMemberRole updates a user's workspace role.
-//
-// TODO: it creates a membership for any user ID, including a user outside the
-// workspace's organization. EffectiveWorkspaceRole refuses such a user, so the
-// membership grants no access, but WorkspaceMembershipService.Create still
-// counts it against MaxMembersPerWorkspace. Refuse a user without an
-// organization membership, here or in Create.
-func (h *UserHandler) UpdateWSMemberRole(ctx context.Context, wsID ksid.ID, _ *identityv1.User, req *dto.UpdateWSMemberRoleRequest) (*dto.UserResponse, error) {
-	if req.UserID.IsZero() || req.Role == "" {
-		return nil, dto.MissingField("user_id or role")
+// administersWorkspace reports whether the user is an administrator of a
+// workspace of the organization through its workspace membership.
+func (h *UserHandler) administersWorkspace(userID, orgID ksid.ID) bool {
+	for m := range h.Svc.WSMembership.IterByUser(userID) {
+		if m.Role != identityv1.WSRoleAdmin {
+			continue
+		}
+		if ws, err := h.Svc.Workspace.Get(m.WorkspaceID); err == nil && ws.OrganizationID == orgID {
+			return true
+		}
 	}
+	return false
+}
 
-	// Update or create workspace membership
+// UpdateWSMemberRole changes the role of an existing workspace member.
+func (h *UserHandler) UpdateWSMemberRole(ctx context.Context, wsID ksid.ID, _ *identityv1.User, req *dto.UpdateWSMemberRoleRequest) (*dto.UserResponse, error) {
+	// A role change never adds a member: joining takes the recipient's consent
+	// through an invitation.
 	m, err := h.Svc.WSMembership.Get(req.UserID, wsID)
 	if err != nil {
-		if _, err = h.Svc.WSMembership.Create(req.UserID, wsID, wsRoleToEntity(req.Role)); err != nil {
-			return nil, dto.InternalWithError("Failed to create workspace membership", err)
-		}
-	} else {
-		newRole := wsRoleToEntity(req.Role)
-		if _, err = h.Svc.WSMembership.Modify(m.ID, func(m *identityv1.WorkspaceMembership) error {
-			m.Role = newRole
-			return nil
-		}); err != nil {
-			return nil, dto.InternalWithError("Failed to update workspace member role", err)
-		}
+		return nil, dto.NotFound("membership")
+	}
+	ws, err := h.Svc.Workspace.Get(wsID)
+	if err != nil {
+		return nil, dto.NotFound("workspace")
+	}
+	newRole := wsRoleToEntity(req.Role)
+	if newRole == identityv1.WSRoleAdmin && h.Svc.isOrgGuest(req.UserID, ws.OrganizationID) {
+		return nil, dto.Forbidden("a guest cannot be a workspace administrator")
+	}
+	if _, err = h.Svc.WSMembership.Modify(m.ID, func(m *identityv1.WorkspaceMembership) error {
+		m.Role = newRole
+		return nil
+	}); err != nil {
+		return nil, dto.InternalWithError("Failed to update workspace member role", err)
 	}
 
 	uwm, err := getUserWithMemberships(h.Svc.User, h.Svc.OrgMembership, h.Svc.WSMembership, h.Svc.Organization, h.Svc.Workspace, req.UserID)
@@ -148,6 +144,10 @@ func (h *UserHandler) UpdateWSMemberRole(ctx context.Context, wsID ksid.ID, _ *i
 // ListWorkspaceMembers returns the current members of a workspace.
 // Used by user-type table columns to populate the member picker.
 func (h *UserHandler) ListWorkspaceMembers(_ context.Context, wsID ksid.ID, _ *identityv1.User, _ *dto.ListWorkspaceMembersRequest) (*dto.ListWorkspaceMembersResponse, error) {
+	ws, err := h.Svc.Workspace.Get(wsID)
+	if err != nil {
+		return nil, dto.NotFound("workspace")
+	}
 	var members []dto.WorkspaceMemberResponse
 	for m := range h.Svc.WSMembership.IterByWorkspace(wsID) {
 		u, err := h.Svc.User.Get(m.UserID)
@@ -160,6 +160,7 @@ func (h *UserHandler) ListWorkspaceMembers(_ context.Context, wsID ksid.ID, _ *i
 			Name:      u.Name,
 			Email:     u.Email,
 			AvatarURL: bestAvatarURL(u),
+			Guest:     h.Svc.isOrgGuest(u.ID, ws.OrganizationID),
 		})
 	}
 	return &dto.ListWorkspaceMembersResponse{Members: members}, nil

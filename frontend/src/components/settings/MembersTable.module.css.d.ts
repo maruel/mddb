@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "container": string;
   readonly "email": string;
+  readonly "guest": string;
   readonly "label": string;
   readonly "name": string;
   readonly "removeButton": string;

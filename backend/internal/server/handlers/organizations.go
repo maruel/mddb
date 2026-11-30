@@ -27,9 +27,9 @@ func (h *OrganizationHandler) GetOrganization(ctx context.Context, orgID ksid.ID
 	if err != nil {
 		return nil, err
 	}
-	memberCount := h.Svc.OrgMembership.CountOrgMemberships(orgID)
+	memberCount, guestCount := h.Svc.OrgMembership.CountOrgMembers(orgID)
 	workspaceCount := h.Svc.Workspace.CountByOrg(orgID)
-	return organizationToResponse(org, memberCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
+	return organizationToResponse(org, memberCount, guestCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
 }
 
 // UpdateOrgPreferences updates organization-wide preferences/settings and quotas.
@@ -54,9 +54,9 @@ func (h *OrganizationHandler) UpdateOrgPreferences(ctx context.Context, orgID ks
 		}
 	}
 
-	memberCount := h.Svc.OrgMembership.CountOrgMemberships(orgID)
+	memberCount, guestCount := h.Svc.OrgMembership.CountOrgMembers(orgID)
 	workspaceCount := h.Svc.Workspace.CountByOrg(orgID)
-	return organizationToResponse(org, memberCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
+	return organizationToResponse(org, memberCount, guestCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
 }
 
 // UpdateOrganization updates organization details (name).
@@ -68,9 +68,9 @@ func (h *OrganizationHandler) UpdateOrganization(ctx context.Context, orgID ksid
 	if err != nil {
 		return nil, dto.InternalWithError("Failed to update organization", err)
 	}
-	memberCount := h.Svc.OrgMembership.CountOrgMemberships(orgID)
+	memberCount, guestCount := h.Svc.OrgMembership.CountOrgMembers(orgID)
 	workspaceCount := h.Svc.Workspace.CountByOrg(orgID)
-	return organizationToResponse(org, memberCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
+	return organizationToResponse(org, memberCount, guestCount, workspaceCount, h.Cfg.Snapshot().Quotas.ResourceQuotas), nil
 }
 
 // CreateWorkspace creates a new workspace within an organization.

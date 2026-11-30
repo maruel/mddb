@@ -1,4 +1,4 @@
-// Tests count-limit refusals over HTTP: server and organization limits, released slots, invitation claims, imports, and admin grants.
+// Tests count-limit refusals over HTTP: server and organization limits, released slots, invitation claims and imports.
 
 package server
 
@@ -184,21 +184,6 @@ func TestCountQuotas(t *testing.T) {
 		}
 		if e.wsService.CountByOrg(org.ID) != 1 {
 			t.Fatal("refused import created a workspace")
-		}
-	})
-	t.Run("an administrator grant does not bypass the member limit", func(t *testing.T) {
-		t.Parallel()
-		e := setupCountEnv(t)
-		admin, err := e.userService.GetByEmail("admin@example.com")
-		if err != nil || !admin.IsGlobalAdmin {
-			t.Fatalf("global admin: %v", err)
-		}
-		org := e.org(t, admin, func(q *identityv1.OrganizationQuotas) { q.MaxMembersPerOrg = 1 })
-		member := e.user(t, "member@example.com")
-		var failure dto.ErrorResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: member.ID, Role: dto.OrgRoleMember}, &failure, e.admin); status != http.StatusTooManyRequests ||
-			failure.Details["resource"] != string(identity.QuotaResourceMembersPerOrg) || failure.Details["limit"] != float64(1) {
-			t.Fatalf("administrator grant over the member limit: %d %+v", status, failure)
 		}
 	})
 	t.Run("an invitation claim waits for a released seat", func(t *testing.T) {

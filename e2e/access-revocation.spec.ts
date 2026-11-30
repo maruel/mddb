@@ -1,7 +1,7 @@
 // Verifies that organization removal, role downgrades and revoked logins reach an open page without a reload.
 
 import type { Page } from "@playwright/test";
-import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
+import { test, expect, registerUser, createClient, gotoWithSession, joinWorkspace, waitForWorkspace } from "./helpers";
 
 // An owner's workspace page, open in the browser of a member who edits it.
 async function openSharedPage(page: Page, request: Parameters<typeof createClient>[0]) {
@@ -12,8 +12,7 @@ async function openSharedPage(page: Page, request: Parameters<typeof createClien
   const member = await registerUser(request, "revocation-member");
   const memberClient = createClient(request, member.token);
   const me = await memberClient.getMe();
-  await ownerClient.org(org.id).updateOrgMemberRole({ user_id: me.id, role: "org:member" });
-  await ownerClient.ws(ws.id).updateWSMemberRole({ user_id: me.id, role: "ws:editor" });
+  await joinWorkspace(ownerClient, memberClient, ws.id, "ws:editor");
   const ownerWs = ownerClient.ws(ws.id);
   const node = await ownerWs.createPage("0", { title: "Shared page", content: "Before" });
 

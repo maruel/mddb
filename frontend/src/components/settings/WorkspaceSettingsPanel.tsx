@@ -159,6 +159,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
               name: member.name,
               email: member.email,
               workspace_role: member.role,
+              guest: member.guest,
             })),
           );
         } else {
@@ -565,6 +566,8 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
               members={members()}
               currentUserId={user()?.id || ""}
               roleOptions={wsRoleOptions}
+              canManage={() => true}
+              canAssign={(role, member) => !(member.guest && role === WSRoleAdmin)}
               roleField="workspace_role"
               onUpdateRole={handleUpdateRole}
               loading={loading()}

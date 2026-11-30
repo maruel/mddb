@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import PersonRemoveIcon from "@material-symbols/svg-400/outlined/person_remove.svg?solid";
 import { IconButton } from "../shared";
 import { useI18n } from "../../i18n";
-import type { UserResponse } from "@sdk/types.gen";
+import type { UserResponse, WorkspaceMemberResponse } from "@sdk/types.gen";
 import styles from "./MembersTable.module.css";
 
 interface RoleOption<T extends string> {
@@ -12,12 +12,18 @@ interface RoleOption<T extends string> {
   label: string;
 }
 
-type Member = Pick<UserResponse, "id" | "name" | "email" | "workspace_role" | "org_role">;
+type Member = Pick<UserResponse, "id" | "name" | "email" | "workspace_role" | "org_role"> &
+  Partial<Pick<WorkspaceMemberResponse, "guest">>;
 
 interface MembersTableProps<T extends string> {
   members: Member[];
   currentUserId: string;
   roleOptions: readonly RoleOption<T>[];
+  // canManage reports whether the viewer may change or remove the member; the
+  // row otherwise shows the role as text. The viewer's own row is never managed.
+  canManage: (member: Member) => boolean;
+  // canAssign reports whether the viewer may give the member the role.
+  canAssign: (role: T, member: Member) => boolean;
   roleField: "workspace_role" | "org_role";
   onUpdateRole: (userId: string, role: T) => void;
   onRemove?: (userId: string) => void;
@@ -30,6 +36,15 @@ export default function MembersTable<T extends string>(props: MembersTableProps<
   const getMemberRole = (member: Member): string => {
     return (props.roleField === "workspace_role" ? member.workspace_role : member.org_role) || "";
   };
+
+  const roleLabel = (member: Member): string => {
+    const role = getMemberRole(member);
+    return props.roleOptions.find((option) => option.value === role)?.label ?? role;
+  };
+
+  const manages = (member: Member): boolean => member.id !== props.currentUserId && props.canManage(member);
+
+  const assignable = (member: Member) => props.roleOptions.filter((option) => props.canAssign(option.value, member));
 
   const updateRole = (userId: string, value: string) => {
     const option = props.roleOptions.find((item) => item.value === value);
@@ -66,6 +81,9 @@ export default function MembersTable<T extends string>(props: MembersTableProps<
                     {t("settings.nameColumn")}
                   </span>
                   <span>{member.name}</span>
+                  <Show when={member.guest}>
+                    <span class={styles.guest}>{t("settings.roleGuest")}</span>
+                  </Show>
                 </td>
                 <td class={styles.email} role="cell">
                   <span class={styles.label} aria-hidden="true">
@@ -77,7 +95,7 @@ export default function MembersTable<T extends string>(props: MembersTableProps<
                   <span class={styles.label} aria-hidden="true">
                     {t("settings.roleColumn")}
                   </span>
-                  <Show when={member.id !== props.currentUserId} fallback={getMemberRole(member)}>
+                  <Show when={manages(member)} fallback={roleLabel(member)}>
                     <select
                       aria-label={`${t("settings.roleColumn")}: ${member.name}`}
                       value={getMemberRole(member)}
@@ -85,7 +103,7 @@ export default function MembersTable<T extends string>(props: MembersTableProps<
                       class={styles.roleSelect}
                       disabled={props.loading}
                     >
-                      <For each={props.roleOptions}>
+                      <For each={assignable(member)}>
                         {(option) => <option value={option.value}>{option.label}</option>}
                       </For>
                     </select>
@@ -93,7 +111,7 @@ export default function MembersTable<T extends string>(props: MembersTableProps<
                 </td>
                 <Show when={props.onRemove}>
                   <td role="cell">
-                    <Show when={member.id !== props.currentUserId}>
+                    <Show when={manages(member)}>
                       <span class={styles.label} aria-hidden="true">
                         {t("settings.actionsColumn")}
                       </span>

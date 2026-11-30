@@ -160,12 +160,15 @@ func TestBearerInvitationLinks(t *testing.T) {
 			if _, err := e.wsMemService.Create(owner.User.ID, ws.ID, identityv1.WSRoleAdmin); err != nil {
 				t.Fatal(err)
 			}
-			create := func(admin bool) (string, ksid.ID) {
+			// create returns a link granting the lowest role, or a higher one. The
+			// workspace recipient joins from outside as a guest, so editor is the
+			// highest role it can accept.
+			create := func(higher bool) (string, ksid.ID) {
 				var link string
 				var id ksid.ID
 				if kind == "org" {
 					role := dto.OrgRoleMember
-					if admin {
+					if higher {
 						role = dto.OrgRoleAdmin
 					}
 					var out dto.OrgInvitationResponse
@@ -175,8 +178,8 @@ func TestBearerInvitationLinks(t *testing.T) {
 					link, id = out.InviteURL, out.ID
 				} else {
 					role := dto.WSRoleViewer
-					if admin {
-						role = dto.WSRoleAdmin
+					if higher {
+						role = dto.WSRoleEditor
 					}
 					var out dto.WSInvitationResponse
 					if status := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Role: role}, &out, owner.Token); status != http.StatusOK {

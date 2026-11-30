@@ -105,3 +105,10 @@
     color: var(--c-text-muted);
   }
 }
+
+.guest {
+  margin-inline-start: var(--s-2);
+  font-size: 0.875em;
+  color: var(--c-text-muted);
+  white-space: nowrap;
+}

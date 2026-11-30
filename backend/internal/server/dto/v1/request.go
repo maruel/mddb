@@ -1025,6 +1025,9 @@ func (r *UpdateOrgPreferencesRequest) Validate() error {
 		if r.Quotas.MaxMembersPerOrg <= 0 {
 			return InvalidField("quotas.max_members_per_org", "must be positive")
 		}
+		if r.Quotas.MaxGuestsPerOrg < 0 {
+			return InvalidField("quotas.max_guests_per_org", "must not be negative")
+		}
 		if r.Quotas.MaxMembersPerWorkspace <= 0 {
 			return InvalidField("quotas.max_members_per_workspace", "must be positive")
 		}
@@ -1458,8 +1461,12 @@ func (r *UpdateOrgMemberRoleRequest) Validate() error {
 	if r.UserID.IsZero() {
 		return MissingField("user_id")
 	}
-	if r.Role == "" {
+	switch r.Role {
+	case OrgRoleOwner, OrgRoleAdmin, OrgRoleMember, OrgRoleGuest:
+	case "":
 		return MissingField("role")
+	default:
+		return InvalidField("role", "invalid organization role")
 	}
 	return nil
 }
@@ -1496,8 +1503,12 @@ func (r *UpdateWSMemberRoleRequest) Validate() error {
 	if r.UserID.IsZero() {
 		return MissingField("user_id")
 	}
-	if r.Role == "" {
+	switch r.Role {
+	case WSRoleAdmin, WSRoleEditor, WSRoleViewer:
+	case "":
 		return MissingField("role")
+	default:
+		return InvalidField("role", "invalid workspace role")
 	}
 	return nil
 }

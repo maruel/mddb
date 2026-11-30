@@ -28,6 +28,9 @@ func (h *InvitationHandler) CreateOrgInvitation(ctx context.Context, orgID ksid.
 	if req.Role == "" {
 		return nil, dto.MissingField("role")
 	}
+	if req.Role == dto.OrgRoleOwner && !h.Svc.isOrgOwner(user.ID, orgID) {
+		return nil, dto.Forbidden("only an owner can invite an owner")
+	}
 	invitation, err := h.Svc.OrgInvitation.Create(req.Email, orgID, orgRoleToEntity(req.Role), user.ID)
 	if err != nil {
 		return nil, dto.InternalWithError("Failed to create invitation", err)
@@ -149,10 +152,16 @@ func (h *InvitationHandler) AcceptOrgInvitation(ctx context.Context, user *ident
 		return nil, dto.Unauthorized()
 	}
 	inv, err := h.Svc.OrgInvitation.Accept(req.Token, user, func(inv *identityv1.OrganizationInvitation) error {
-		if _, err := h.Svc.OrgMembership.Get(user.ID, inv.OrganizationID); err == nil {
-			return nil
+		m, err := h.Svc.OrgMembership.Get(user.ID, inv.OrganizationID)
+		if err != nil {
+			_, err = h.Svc.OrgMembership.Create(user.ID, inv.OrganizationID, inv.Role)
+			return err
 		}
-		_, err := h.Svc.OrgMembership.Create(user.ID, inv.OrganizationID, inv.Role)
+		// An organization invitation makes a guest a member; it never lowers a
+		// member's role.
+		if m.Role == identityv1.OrgRoleGuest {
+			_, err = h.Svc.OrgMembership.SetRole(m.ID, inv.Role)
+		}
 		return err
 	})
 	if err != nil {
@@ -208,8 +217,15 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 			return err
 		}
 		orgID, wsID = ws.OrganizationID, ws.ID
-		if _, err := h.Svc.OrgMembership.Get(user.ID, ws.OrganizationID); err != nil {
-			if _, err := h.Svc.OrgMembership.Create(user.ID, ws.OrganizationID, identityv1.OrgRoleMember); err != nil {
+		// A recipient outside the organization, or already its guest, joins as a guest.
+		m, err := h.Svc.OrgMembership.Get(user.ID, ws.OrganizationID)
+		if err != nil || m.Role == identityv1.OrgRoleGuest {
+			if err := h.admitGuest(inv, ws.OrganizationID); err != nil {
+				return err
+			}
+		}
+		if err != nil {
+			if _, err := h.Svc.OrgMembership.Create(user.ID, ws.OrganizationID, identityv1.OrgRoleGuest); err != nil {
 				_, refused := errors.AsType[*identity.QuotaError](err)
 				membershipWriteFailed = !refused
 				return err
@@ -224,6 +240,9 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, errGuestAdmin) || errors.Is(err, errGuestInviter) {
+			return nil, dto.Forbidden(err.Error())
+		}
 		if !wsID.IsZero() {
 			_, orgErr := h.Svc.OrgMembership.Get(user.ID, orgID)
 			_, wsErr := h.Svc.WSMembership.Get(user.ID, wsID)
@@ -262,6 +281,17 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 	uwm.populateActiveContext(userResp)
 
 	// Notify workspace admins that a new member joined.
+	//
+	// TODO: when this acceptance creates an org:guest membership, no
+	// organization owner or administrator learns that a guest joined and took
+	// a MaxGuestsPerOrg seat. This loop reaches only explicit ws:admin
+	// memberships, and owners and administrators hold ws:admin implicitly
+	// through EffectiveWorkspaceRole, so they are usually absent from it.
+	// AcceptOrgInvitation notifies them by iterating IterByOrg for
+	// OrgRoleOwner and OrgRoleAdmin. Record in the Accept callback whether it
+	// created the guest membership, then notify the organization owners and
+	// administrators the same way, with a title naming the workspace and
+	// marking the person as a guest. Skip anyone this loop already notified.
 	for m := range h.Svc.WSMembership.IterByWorkspace(inv.WorkspaceID) {
 		if m.UserID != user.ID && m.Role == identityv1.WSRoleAdmin {
 			h.Svc.Emit(ctx, h.Cfg.VAPIDKeys(), m.UserID, identityv1.NotifMemberJoined,
@@ -325,6 +355,35 @@ func (h *InvitationHandler) DeleteWSInvitation(_ context.Context, wsID ksid.ID, 
 	}
 	return &dto.OkResponse{Ok: true}, nil
 }
+
+// Workspace invitations that cannot make their recipient a guest.
+var (
+	errGuestAdmin   = errors.New("a guest cannot be a workspace administrator; ask for an editor or viewer invitation")
+	errGuestInviter = errors.New("only an organization administrator can invite someone from outside the organization")
+)
+
+// admitGuest refuses a workspace invitation that would give a guest, new or
+// existing, more than editor access, or that comes from an inviter the
+// organization does not let invite guests. The inviter's current role decides,
+// not its role when it created the invitation.
+func (h *InvitationHandler) admitGuest(inv *identityv1.WorkspaceInvitation, orgID ksid.ID) error {
+	if inv.Role == identityv1.WSRoleAdmin {
+		return errGuestAdmin
+	}
+	org, err := h.Svc.Organization.Get(orgID)
+	if err != nil {
+		return err
+	}
+	if !org.Settings.GuestInvitesByOrgAdminsOnly {
+		return nil
+	}
+	m, err := h.Svc.OrgMembership.Get(inv.InvitedBy, orgID)
+	if err != nil || (m.Role != identityv1.OrgRoleOwner && m.Role != identityv1.OrgRoleAdmin) {
+		return errGuestInviter
+	}
+	return nil
+}
+
 func invitationAcceptanceError(err error) error {
 	switch {
 	case errors.Is(err, identity.ErrInvitationRecipient):

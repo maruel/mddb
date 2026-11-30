@@ -49,6 +49,9 @@ func (o *Organization) Validate() error {
 	if o.Quotas.MaxMembersPerOrg <= 0 {
 		return errors.New("invalid organization quota: max_members_per_org must be positive")
 	}
+	if o.Quotas.MaxGuestsPerOrg < 0 {
+		return errors.New("invalid organization quota: max_guests_per_org must not be negative")
+	}
 	if o.Quotas.MaxMembersPerWorkspace <= 0 {
 		return errors.New("invalid organization quota: max_members_per_workspace must be positive")
 	}
@@ -62,17 +65,24 @@ func (o *Organization) Validate() error {
 type OrganizationSettings struct {
 	// Defaults for new workspaces
 	DefaultWorkspaceQuotas storagev1.ResourceQuotas `json:"default_workspace_quotas" jsonschema:"description=Default quotas for new workspaces"`
+	// GuestInvitesByOrgAdminsOnly limits who invites guests: a workspace
+	// invitation admits an outside recipient, or adds an existing guest to
+	// another workspace, only while its inviter is an organization owner or
+	// administrator. Otherwise any workspace administrator can.
+	GuestInvitesByOrgAdminsOnly bool `json:"guest_invites_by_org_admins_only,omitzero" jsonschema:"description=Only organization administrators invite guests"`
 }
 
 // OrganizationQuotas defines limits for an organization.
 // ResourceQuotas fields apply per workspace: -1 inherits, 0 blocks the resource,
 // and positive values tighten the server ceiling. Organization count and pooled
-// storage fields must be positive and do not inherit.
+// storage fields must be positive and do not inherit, except MaxGuestsPerOrg:
+// 0 admits no guests, which organizations created before the field hold.
 type OrganizationQuotas struct {
 	storagev1.ResourceQuotas
 
 	MaxWorkspacesPerOrg    int   `json:"max_workspaces_per_org" jsonschema:"description=Maximum number of workspaces in this org"`
-	MaxMembersPerOrg       int   `json:"max_members_per_org" jsonschema:"description=Maximum members at org level"`
+	MaxMembersPerOrg       int   `json:"max_members_per_org" jsonschema:"description=Maximum members at org level, excluding guests"`
+	MaxGuestsPerOrg        int   `json:"max_guests_per_org,omitzero" jsonschema:"description=Maximum guests at org level; 0 admits none"`
 	MaxMembersPerWorkspace int   `json:"max_members_per_workspace" jsonschema:"description=Maximum members per workspace"`
 	MaxTotalStorageBytes   int64 `json:"max_total_storage_bytes" jsonschema:"description=Total storage across all workspaces in bytes"`
 }

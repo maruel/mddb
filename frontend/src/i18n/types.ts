@@ -413,12 +413,15 @@ export interface Dictionary {
     roleViewer: string;
     roleOwner: string;
     roleMember: string;
+    roleGuest: string;
     // Organization settings
     organizationMembers: string;
     organizationPreferences: string;
     organizationQuotas: string;
     maxWorkspacesPerOrg: string;
     maxMembersPerOrg: string;
+    maxGuestsPerOrg: string;
+    guestInvitesByOrgAdminsOnly: string;
     maxMembersPerWorkspace: string;
     maxTotalStorageBytes: string;
     maxTablesPerWorkspace: string;
@@ -728,6 +731,7 @@ export interface Dictionary {
     organizationName: string;
     workspaceName: string;
     members: string;
+    membersAndGuests: string;
     pages: string;
     storage: string;
     created: string;

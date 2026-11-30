@@ -20,6 +20,7 @@ type QuotaResource string
 
 // Count resources that QuotaError names.
 const (
+	QuotaResourceGuestsPerOrg         QuotaResource = "guests per org"
 	QuotaResourceMembersPerOrg        QuotaResource = "members per org"
 	QuotaResourceMembersPerWorkspace  QuotaResource = "members per workspace"
 	QuotaResourceOrganizations        QuotaResource = "organizations"

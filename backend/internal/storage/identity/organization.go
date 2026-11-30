@@ -28,6 +28,7 @@ func DefaultOrganizationQuotas() identityv1.OrganizationQuotas {
 		},
 		MaxWorkspacesPerOrg:    3,
 		MaxMembersPerOrg:       10,
+		MaxGuestsPerOrg:        10,
 		MaxMembersPerWorkspace: 10,
 		MaxTotalStorageBytes:   5 * 1024 * 1024 * 1024, // 5 GiB
 	}
