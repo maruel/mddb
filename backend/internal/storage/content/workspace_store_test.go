@@ -1616,6 +1616,41 @@ func TestWorkspaceFileStore(t *testing.T) {
 		}
 	})
 
+	t.Run("UsageSkipsVanishedEntries", func(t *testing.T) {
+		_, ws, _ := initWS(t)
+		n, err := ws.CreatePageUnderParent(t.Context(), 0, "Churn", "content", author)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := scanUsage(ws.wsDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An outside writer creates and removes files and directories while
+		// scans list them, so some scans see entries that are gone.
+		dir := ws.pageDir(n.ID, 0)
+		var stop atomic.Bool
+		var wg sync.WaitGroup
+		t.Cleanup(wg.Wait)
+		t.Cleanup(func() { stop.Store(true) })
+		wg.Go(func() {
+			for i := 0; !stop.Load(); i++ {
+				f := filepath.Join(dir, "churn"+strconv.Itoa(i%64))
+				_ = os.WriteFile(f, nil, 0o600)
+				_ = os.Remove(f)
+				sub := filepath.Join(dir, "churn-dir"+strconv.Itoa(i%8))
+				_ = os.MkdirAll(filepath.Join(sub, "child"), 0o750)
+				_ = os.RemoveAll(sub)
+			}
+		})
+		for i := range 2000 {
+			u, err := scanUsage(ws.wsDir)
+			if err != nil || u.pages != before.pages {
+				t.Fatalf("scan %d = %+v, %v; want %d pages", i, u, err, before.pages)
+			}
+		}
+	})
+
 	t.Run("UpdatePageFrontmatter", func(t *testing.T) {
 		_, ws, _ := initWS(t)
 		ctx := t.Context()

@@ -2477,10 +2477,18 @@ func (ws *WorkspaceFileStore) indexedNodePath(ctx context.Context, id ksid.ID) (
 	return p, filepath.Join(ws.wsDir, filepath.Join(parts...)), nil
 }
 
-// scanUsage measures the content of the workspace directory dir.
+// scanUsage measures the content of the workspace directory dir. A missing
+// dir holds nothing, and an entry removed during the scan is not counted;
+// any other error fails the scan.
 func scanUsage(dir string) (out workspaceUsage, err error) {
 	tables := make(map[string]struct{})
 	err = filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			if p == dir {
+				return filepath.SkipAll
+			}
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -2503,6 +2511,9 @@ func scanUsage(dir string) (out workspaceUsage, err error) {
 			return nil
 		}
 		info, err := entry.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

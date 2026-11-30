@@ -3,9 +3,7 @@
 package content
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"sync"
 
 	"github.com/maruel/ksid"
@@ -51,9 +49,6 @@ func newStoragePool(orgs *identity.OrganizationService, settings *storage.Server
 // holds the workspace's mutation gate, or no store can reach it yet.
 func (p *storagePool) measure(ws, org ksid.ID, dir string) (workspaceUsage, error) {
 	u, err := scanUsage(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		u, err = workspaceUsage{}, nil
-	}
 	if err != nil {
 		return workspaceUsage{}, fmt.Errorf("measure workspace %s at %s: %w", ws, dir, err)
 	}
