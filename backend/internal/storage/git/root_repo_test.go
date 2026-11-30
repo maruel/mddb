@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -150,9 +149,7 @@ func TestRootRepo(t *testing.T) {
 						t.Fatal(err)
 					}
 					fifoPath := filepath.Join(dir, ".git", "recovery-started")
-					if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
-						t.Fatal(err)
-					}
+					mkfifo(t, fifoPath)
 					fifo, err := os.OpenFile(fifoPath, os.O_RDWR, 0) //nolint:gosec // G304: test-owned FIFO in its temporary repository.
 					if err != nil {
 						t.Fatal(err)

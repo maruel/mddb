@@ -892,6 +892,9 @@ test.describe("Table Creation and Basic Operations", () => {
         });
       } else {
         await page.locator(`[data-testid="sidebar-node-${other.id}"]`).click();
+        // The table stays selected until the destination loads; an undo
+        // acknowledged before then admits the queued edit instead of a draft.
+        await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Queued destination");
       }
       release();
       await completed;

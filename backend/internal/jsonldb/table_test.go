@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -876,20 +875,7 @@ not valid json
 				}
 				return
 			}
-			var original syscall.Rlimit
-			if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &original); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &original); err != nil {
-					t.Error(err)
-				}
-			})
-			limited := original
-			limited.Cur = 512
-			if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limited); err != nil {
-				t.Fatal(err)
-			}
+			limitFileSize(t, 512)
 			table, path := setupTable(t)
 			if err := table.Append(&testRow{ID: 10, Name: "before"}); err != nil {
 				t.Fatal(err)
