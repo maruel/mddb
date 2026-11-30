@@ -20,13 +20,6 @@ import (
 )
 
 // SessionService handles session management.
-//
-// TODO: the "active session" predicate (not revoked, not expired, same owner)
-// is written out at each caller: Context and the active-session counters in
-// this file, deviceLoginHost.Eligible in server/device_login_host.go,
-// validateJWTAndSession in server/handler_wrapper.go, and
-// AssetHandler.ServeAssetFile in handlers/assets.go. Give SessionService one
-// predicate and call it from each, so a new condition cannot miss a site.
 type SessionService struct {
 	// creationMu serializes quota checking and insertion for concurrent logins.
 	creationMu sync.Mutex
@@ -177,10 +170,10 @@ func (s *SessionService) GetByUserID(userID ksid.ID) iter.Seq[*identityv1.Sessio
 
 // GetActiveByUserID returns an iterator over active (non-revoked, non-expired) sessions for a user.
 func (s *SessionService) GetActiveByUserID(userID ksid.ID) iter.Seq[*identityv1.Session] {
-	now := storagev1.Now()
+	now := time.Now()
 	return func(yield func(*identityv1.Session) bool) {
 		for session := range s.byUserID.Iter(userID) {
-			if session.RevokedAt.IsZero() && session.ExpiresAt.After(now) {
+			if session.Active(now) {
 				if !yield(session.Clone()) {
 					return
 				}

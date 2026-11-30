@@ -3,6 +3,8 @@
 package v1
 
 import (
+	"time"
+
 	"github.com/maruel/ksid"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
@@ -19,6 +21,12 @@ type Session struct {
 	LastUsed    storagev1.Time `json:"last_used" jsonschema:"description=Last activity timestamp"`
 	ExpiresAt   storagev1.Time `json:"expires_at" jsonschema:"description=Session expiration timestamp"`
 	RevokedAt   storagev1.Time `json:"revoked_at,omitzero" jsonschema:"description=Revocation timestamp if revoked"`
+}
+
+// Active reports whether the session is neither revoked nor expired at now.
+// Callers still check that it belongs to the expected user.
+func (s *Session) Active(now time.Time) bool {
+	return s.RevokedAt.IsZero() && s.ExpiresAt.AsTime().After(now)
 }
 
 // Clone returns a deep copy of the session.

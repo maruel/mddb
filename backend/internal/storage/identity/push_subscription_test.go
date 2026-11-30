@@ -21,9 +21,10 @@ func TestPushSubscriptionService(t *testing.T) {
 	}
 
 	userID := ksid.NewID()
+	login := ksid.NewID()
 
 	t.Run("Create", func(t *testing.T) {
-		sub, err := svc.Create(userID, "https://push.example.com/1", "p256dh-key", "auth-secret")
+		sub, err := svc.Create(userID, login, "https://push.example.com/1", "p256dh-key", "auth-secret")
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
@@ -43,13 +44,13 @@ func TestPushSubscriptionService(t *testing.T) {
 
 	t.Run("UpsertByEndpoint", func(t *testing.T) {
 		endpoint := "https://push.example.com/upsert"
-		sub1, err := svc.Create(userID, endpoint, "key1", "auth1")
+		sub1, err := svc.Create(userID, login, endpoint, "key1", "auth1")
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
 
 		// Create with same endpoint should replace.
-		sub2, err := svc.Create(userID, endpoint, "key2", "auth2")
+		sub2, err := svc.Create(userID, login, endpoint, "key2", "auth2")
 		if err != nil {
 			t.Fatalf("Create (upsert) failed: %v", err)
 		}
@@ -69,13 +70,13 @@ func TestPushSubscriptionService(t *testing.T) {
 		uid := ksid.NewID()
 		otherUID := ksid.NewID()
 
-		if _, err := svc2.Create(uid, "https://a.com", "k1", "a1"); err != nil {
+		if _, err := svc2.Create(uid, login, "https://a.com", "k1", "a1"); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
-		if _, err := svc2.Create(uid, "https://b.com", "k2", "a2"); err != nil {
+		if _, err := svc2.Create(uid, login, "https://b.com", "k2", "a2"); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
-		if _, err := svc2.Create(otherUID, "https://c.com", "k3", "a3"); err != nil {
+		if _, err := svc2.Create(otherUID, login, "https://c.com", "k3", "a3"); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
 
@@ -95,11 +96,14 @@ func TestPushSubscriptionService(t *testing.T) {
 		}
 		uid := ksid.NewID()
 		endpoint := "https://push.example.com/delete-ep"
-		if _, err := svc2.Create(uid, endpoint, "k", "a"); err != nil {
+		if _, err := svc2.Create(uid, login, endpoint, "k", "a"); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
 
-		if err := svc2.DeleteByEndpoint(endpoint); err != nil {
+		if err := svc2.DeleteByEndpoint(ksid.NewID(), endpoint); err == nil {
+			t.Fatal("another user deleted the subscription")
+		}
+		if err := svc2.DeleteByEndpoint(uid, endpoint); err != nil {
 			t.Fatalf("DeleteByEndpoint failed: %v", err)
 		}
 
@@ -114,13 +118,19 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("DeleteByEndpointNotFound", func(t *testing.T) {
-		if err := svc.DeleteByEndpoint("https://nonexistent.com"); err == nil {
+		if err := svc.DeleteByEndpoint(userID, "https://nonexistent.com"); err == nil {
 			t.Fatal("expected error for missing endpoint")
 		}
 	})
 
+	t.Run("CreateWithoutLogin", func(t *testing.T) {
+		if _, err := svc.Create(userID, 0, "https://push.example.com/no-login", "k", "a"); err == nil {
+			t.Fatal("created a subscription without a login")
+		}
+	})
+
 	t.Run("Delete", func(t *testing.T) {
-		sub, err := svc.Create(userID, "https://push.example.com/del-id", "k", "a")
+		sub, err := svc.Create(userID, login, "https://push.example.com/del-id", "k", "a")
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}

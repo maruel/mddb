@@ -4,12 +4,20 @@ package handlers
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -89,6 +97,89 @@ func TestServices(t *testing.T) {
 			_, err = svc.createWorkspace(t.Context(), cfg, org.ID, owner, "Over")
 			if q, ok := errors.AsType[*identity.QuotaError](err); !ok || *q != (identity.QuotaError{Resource: identity.QuotaResourceWorkspacesPerOrg, Limit: 1}) {
 				t.Fatalf("full organization: %v", err)
+			}
+		})
+	})
+	t.Run("Emit", func(t *testing.T) {
+		t.Run("pushes only to subscriptions of active logins", func(t *testing.T) {
+			dir := t.TempDir()
+			users, err := identity.NewUserService(filepath.Join(dir, "users.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sessions, err := identity.NewSessionService(filepath.Join(dir, "sessions.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			notifications, err := identity.NewNotificationService(filepath.Join(dir, "notifications.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			push, err := identity.NewPushSubscriptionService(filepath.Join(dir, "push.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := &Services{User: users, Session: sessions, Notification: notifications, PushSubscription: push}
+			user, err := users.Create("member@example.com", "member-password", "Member", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			login := func(t *testing.T) ksid.ID {
+				session, err := sessions.Create(user.ID, ksid.NewID().String(), "", "", "", storagev1.ToTime(time.Now().Add(time.Hour)), 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return session.ID
+			}
+			delivered := make(chan string, 2)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				delivered <- r.URL.Path
+				w.WriteHeader(http.StatusCreated)
+			}))
+			t.Cleanup(server.Close)
+			key, err := ecdh.P256().GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p256dh := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+			auth := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef"))
+			if _, err := push.Create(user.ID, login(t), server.URL+"/active", p256dh, auth); err != nil {
+				t.Fatal(err)
+			}
+			revoked := login(t)
+			if _, err := push.Create(user.ID, revoked, server.URL+"/revoked", p256dh, auth); err != nil {
+				t.Fatal(err)
+			}
+			if err := sessions.Revoke(revoked); err != nil {
+				t.Fatal(err)
+			}
+			private, public, err := webpush.GenerateVAPIDKeys()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			svc.Emit(t.Context(), &vapidKeys{Public: public, Private: private}, user.ID, identityv1.NotifMemberRemoved, "Removed", "", "", 0)
+			select {
+			case path := <-delivered:
+				if path != "/active" {
+					t.Fatalf("delivered to %s, want the active login's browser", path)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("no delivery")
+			}
+			// StopBackground cancels, then waits for the delivery loop to finish.
+			if err := svc.StopBackground(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(delivered) != 0 {
+				t.Fatalf("also delivered to %s", <-delivered)
+			}
+			var kept []string
+			for sub := range push.ListByUser(user.ID) {
+				kept = append(kept, strings.TrimPrefix(sub.Endpoint, server.URL))
+			}
+			if !slices.Equal(kept, []string{"/active"}) {
+				t.Fatalf("kept %v, want the revoked login's subscription deleted", kept)
 			}
 		})
 	})

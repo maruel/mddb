@@ -26,16 +26,22 @@ export async function subscribeToPush(
     userVisibleOnly: true,
     applicationServerKey: keyBytes.buffer as ArrayBuffer,
   });
+  return (await registerSubscription(subscription, api)) ? subscription : null;
+}
 
+/**
+ * Records this browser's subscription for the login behind api; the server
+ * delivers only while that login stays active. Returns false when the
+ * subscription lacks its endpoint or keys.
+ */
+export async function registerSubscription(subscription: PushSubscription, api: APIClient): Promise<boolean> {
   const json = subscription.toJSON();
   const endpoint = json.endpoint ?? "";
   const p256dh = json.keys?.p256dh ?? "";
   const auth = json.keys?.auth ?? "";
-  if (!endpoint || !p256dh || !auth) return null;
-
+  if (!endpoint || !p256dh || !auth) return false;
   await api.subscribePush({ endpoint, p256dh, auth });
-
-  return subscription;
+  return true;
 }
 
 export async function unsubscribeFromPush(subscription: PushSubscription, api: APIClient): Promise<void> {

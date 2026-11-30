@@ -16,16 +16,8 @@ import (
 
 // PushSubscriptionService manages push subscription persistence.
 //
-// TODO: delivery outlives logout. A subscription records only its user, not
-// the login that registered it, so Services.Emit (handlers/services.go) keeps
-// pushing to a browser after that login is revoked. DeleteByEndpoint takes no
-// user, so NotificationHandler.UnsubscribePush (handlers/notifications.go) lets
-// any user delete another user's subscription by endpoint. Confirmed by
-// reading the code. Bind each subscription to its session and delete it on
-// revocation, and match the caller's user on unsubscribe. The same gap: a
-// scoped external voice token (ExternalVoiceGateway.serveToken in
-// server/voice_external.go) stays valid for 5 min after logout; check the
-// login on redemption or shorten it.
+// An endpoint belongs to one browser, which may switch accounts: registering
+// an endpoint again moves it to the registering user and login.
 type PushSubscriptionService struct {
 	table      *jsonldb.Table[*identityv1.PushSubscription]
 	byUserID   *jsonldb.Index[ksid.ID, *identityv1.PushSubscription]
@@ -43,9 +35,12 @@ func NewPushSubscriptionService(tablePath string) (*PushSubscriptionService, err
 	return &PushSubscriptionService{table: table, byUserID: byUserID, byEndpoint: byEndpoint}, nil
 }
 
-// Create creates or replaces a push subscription. If a subscription with the
-// same endpoint already exists, it is replaced (upsert).
-func (s *PushSubscriptionService) Create(userID ksid.ID, endpoint, p256dh, auth string) (*identityv1.PushSubscription, error) {
+// Create creates or replaces the subscription of endpoint for the login
+// sessionID of userID.
+func (s *PushSubscriptionService) Create(userID, sessionID ksid.ID, endpoint, p256dh, auth string) (*identityv1.PushSubscription, error) {
+	if sessionID.IsZero() {
+		return nil, errPushSubSessionRequired
+	}
 	// Upsert: delete existing subscription for the same endpoint.
 	if existing := s.byEndpoint.Get(endpoint); existing != nil {
 		if _, err := s.table.Delete(existing.ID); err != nil {
@@ -53,12 +48,13 @@ func (s *PushSubscriptionService) Create(userID ksid.ID, endpoint, p256dh, auth 
 		}
 	}
 	sub := &identityv1.PushSubscription{
-		ID:       ksid.NewID(),
-		UserID:   userID,
-		Endpoint: endpoint,
-		P256dh:   p256dh,
-		Auth:     auth,
-		Created:  storagev1.Now(),
+		ID:        ksid.NewID(),
+		UserID:    userID,
+		SessionID: sessionID,
+		Endpoint:  endpoint,
+		P256dh:    p256dh,
+		Auth:      auth,
+		Created:   storagev1.Now(),
 	}
 	if err := s.table.Append(sub); err != nil {
 		return nil, err
@@ -77,10 +73,11 @@ func (s *PushSubscriptionService) ListByUser(userID ksid.ID) iter.Seq[*identityv
 	}
 }
 
-// DeleteByEndpoint deletes a push subscription by endpoint URL.
-func (s *PushSubscriptionService) DeleteByEndpoint(endpoint string) error {
+// DeleteByEndpoint deletes userID's subscription of endpoint. Another user's
+// subscription is reported as not found.
+func (s *PushSubscriptionService) DeleteByEndpoint(userID ksid.ID, endpoint string) error {
 	existing := s.byEndpoint.Get(endpoint)
-	if existing == nil {
+	if existing == nil || existing.UserID != userID {
 		return errPushSubNotFound
 	}
 	_, err := s.table.Delete(existing.ID)
@@ -94,5 +91,6 @@ func (s *PushSubscriptionService) Delete(id ksid.ID) error {
 }
 
 var (
-	errPushSubNotFound = errors.New("push subscription not found")
+	errPushSubNotFound        = errors.New("push subscription not found")
+	errPushSubSessionRequired = errors.New("push subscription requires a login session")
 )

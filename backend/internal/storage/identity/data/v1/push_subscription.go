@@ -15,6 +15,9 @@ type PushSubscription struct {
 	P256dh   string         `json:"p256dh"`
 	Auth     string         `json:"auth"`
 	Created  storagev1.Time `json:"created"`
+	// SessionID is the login that registered the subscription; delivery stops
+	// once it is no longer active.
+	SessionID ksid.ID `json:"session_id,omitempty"`
 }
 
 // Clone returns a deep copy.

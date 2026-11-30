@@ -73,7 +73,7 @@ func (h *deviceLoginHost) Eligible(_ context.Context, subject string) error {
 	if err != nil {
 		return err
 	}
-	if session.UserID != id || !session.RevokedAt.IsZero() || !session.ExpiresAt.AsTime().After(time.Now()) {
+	if session.UserID != id || !session.Active(time.Now()) {
 		return errSessionRevoked
 	}
 	return nil

@@ -600,6 +600,18 @@
             "null"
           ]
         },
+        "session_id": {
+          "description": "SessionID is the login that registered the subscription; delivery stops\nonce it is no longer active.",
+          "allOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9A-Va-v]{0,13}$"
+            }
+          ]
+        },
         "user_id": {
           "type": [
             "string",

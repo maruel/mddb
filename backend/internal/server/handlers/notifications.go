@@ -8,6 +8,7 @@ import (
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
+	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
@@ -91,8 +92,8 @@ func (h *NotificationHandler) GetVAPIDPublicKey(_ context.Context, user *identit
 }
 
 // SubscribePush saves a push subscription for the authenticated user.
-func (h *NotificationHandler) SubscribePush(_ context.Context, user *identityv1.User, req *dto.PushSubscribeRequest) (*dto.OkResponse, error) {
-	if _, err := h.Svc.PushSubscription.Create(user.ID, req.Endpoint, req.P256dh, req.Auth); err != nil {
+func (h *NotificationHandler) SubscribePush(ctx context.Context, user *identityv1.User, req *dto.PushSubscribeRequest) (*dto.OkResponse, error) {
+	if _, err := h.Svc.PushSubscription.Create(user.ID, reqctx.SessionID(ctx), req.Endpoint, req.P256dh, req.Auth); err != nil {
 		return nil, dto.InternalWithError("Failed to save push subscription", err)
 	}
 	return &dto.OkResponse{Ok: true}, nil
@@ -100,7 +101,7 @@ func (h *NotificationHandler) SubscribePush(_ context.Context, user *identityv1.
 
 // UnsubscribePush removes a push subscription.
 func (h *NotificationHandler) UnsubscribePush(_ context.Context, user *identityv1.User, req *dto.PushUnsubscribeRequest) (*dto.OkResponse, error) {
-	if err := h.Svc.PushSubscription.DeleteByEndpoint(req.Endpoint); err != nil {
+	if err := h.Svc.PushSubscription.DeleteByEndpoint(user.ID, req.Endpoint); err != nil {
 		return nil, dto.NotFound("subscription not found")
 	}
 	return &dto.OkResponse{Ok: true}, nil

@@ -6,6 +6,7 @@
 - Git sync refuses incoming symbolic links and submodules. History reads no longer let a commit identifier act as a git option, and asset operations keep filenames inside the selected node.
 - Workspace access changes take effect on open event streams, and switching workspaces while settings load or save keeps the response with its original workspace.
 - An embedded voice session ends when the login that started it signs out, is revoked, or expires, instead of running for up to two hours.
+- Browser push notifications stop when the login that enabled them signs out, is revoked, or expires. After a different account signs in on the same browser, that browser receives the new account's notifications instead of the previous account's. A user can turn off only their own browser subscription.
 - A proxy error after a successful write could previously cause the browser to create a duplicate page, workspace, or asset. The browser now retries writes only on an explicit rate-limit refusal with a retry delay.
 - MCP write tools share the HTTP write rate limit and return structured quota and rate-limit errors. OAuth signup observes the server account limit, and storage writes check workspace, organization, and server capacity.
 - The page tree stays reachable with Tab after another client deletes the page that had keyboard focus. In a table, opening a row or column menu closes an open filter panel or options editor; only one table menu or panel is open at a time.

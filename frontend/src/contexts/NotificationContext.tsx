@@ -4,6 +4,8 @@ import {
   createContext,
   useContext,
   createSignal,
+  createEffect,
+  on,
   onMount,
   onCleanup,
   type ParentComponent,
@@ -12,7 +14,7 @@ import {
 import type { NotificationDTO } from "@sdk/types.gen";
 import type { APIClient } from "@sdk/api.gen";
 import { registerServiceWorker } from "../notifications/sw-register";
-import { subscribeToPush, unsubscribeFromPush } from "../notifications/push-manager";
+import { registerSubscription, subscribeToPush, unsubscribeFromPush } from "../notifications/push-manager";
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 
 const POLL_INTERVAL_MS = 60_000;
@@ -176,20 +178,6 @@ export const NotificationProvider: ParentComponent<{ api: Accessor<APIClient> }>
     await fetchUnreadCount();
     if (!current(client)) return;
 
-    // Check existing push subscription
-    if (host.browserNotificationsEnabled()) {
-      swRegistration = await registerServiceWorker();
-      if (!current(client)) return;
-      if (swRegistration) {
-        const existing = await swRegistration.pushManager.getSubscription();
-        if (!current(client)) return;
-        if (existing) {
-          pushSubscription = existing;
-          setPushEnabled(true);
-        }
-      }
-    }
-
     // Start polling
     pollTimer = window.setInterval(() => {
       void fetchUnreadCount().catch((error: unknown) => console.error("Notification polling failed:", error));
@@ -198,6 +186,31 @@ export const NotificationProvider: ParentComponent<{ api: Accessor<APIClient> }>
   onMount(() => {
     void startNotifications().catch((error: unknown) => console.error("Notification startup failed:", error));
   });
+
+  // The browser keeps its push subscription across sign-ins, and the server
+  // delivers to the login that registered it. Register it again for each login,
+  // so after an account switch it belongs to the account shown here.
+  const adoptSubscription = async (client: APIClient) => {
+    pushSubscription = null;
+    setPushEnabled(false);
+    if (!host.browserNotificationsEnabled()) return;
+    swRegistration ??= await registerServiceWorker();
+    if (!current(client) || !swRegistration) return;
+    const existing = await swRegistration.pushManager.getSubscription();
+    if (!current(client) || !existing) return;
+    const registered = await registerSubscription(existing, client);
+    if (!current(client)) return;
+    pushSubscription = registered ? existing : null;
+    setPushEnabled(registered);
+  };
+  createEffect(
+    on(
+      () => props.api(),
+      (client) => {
+        void adoptSubscription(client).catch((error: unknown) => console.error("Push registration failed:", error));
+      },
+    ),
+  );
 
   onCleanup(() => {
     disposed = true;

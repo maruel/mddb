@@ -281,6 +281,13 @@ func (svc *Services) Emit(ctx context.Context, vapid *vapidKeys, userID ksid.ID,
 				"type":  string(n.Type),
 			})
 			for sub := range svc.PushSubscription.ListByUser(userID) {
+				// The login that registered this browser ended: stop delivering to it.
+				if login, err := svc.Session.Get(sub.SessionID); err != nil || login.UserID != userID || !login.Active(time.Now()) {
+					if err := svc.PushSubscription.Delete(sub.ID); err != nil {
+						slog.ErrorContext(ctx, "Failed to delete push subscription of an ended login", "err", err, "sub_id", sub.ID)
+					}
+					continue
+				}
 				resp, err := webpush.SendNotificationWithContext(ctx, payload, &webpush.Subscription{
 					Endpoint: sub.Endpoint,
 					Keys:     webpush.Keys{P256dh: sub.P256dh, Auth: sub.Auth},

@@ -724,7 +724,7 @@ func validateJWTAndSession(r *http.Request, userService *identity.UserService, s
 		subtle.ConstantTimeCompare([]byte(session.TokenHash), []byte(utils.HashToken(tokenString))) != 1 {
 		return nil, 0, "", errInvalidToken
 	}
-	if !session.RevokedAt.IsZero() || !session.ExpiresAt.AsTime().After(time.Now()) {
+	if !session.Active(time.Now()) {
 		return nil, 0, "", errSessionRevoked
 	}
 	user, err := userService.Get(userID)

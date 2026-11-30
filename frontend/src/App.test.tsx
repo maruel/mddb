@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { sessionFromMe } from "@tests/session";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import type { JSX } from "solid-js";
+import { createSignal, type JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import App from "./App";
 import { I18nProvider, useI18n } from "./i18n";
@@ -253,6 +253,53 @@ describe("App", () => {
       expect(await pending).toBe(false);
       expect(subscribe).not.toHaveBeenCalled();
       expect(fetchCalls.filter(({ url }) => url.endsWith("/notifications/subscribe"))).toHaveLength(0);
+    });
+    it("registers the browser's existing push subscription for each login", async () => {
+      // A browser keeps its subscription across sign-ins; the server must learn
+      // that it now belongs to the login shown, or it keeps pushing the previous
+      // account's notifications to this browser.
+      const endpoint = "https://push.example.test/sub";
+      const subscription = { toJSON: () => ({ endpoint, keys: { p256dh: "key", auth: "auth" } }) };
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => subscription } }) },
+      });
+      api("POST", "/api/v1/notifications/subscribe", () => ({ ok: true }));
+      let context!: ReturnType<typeof useNotifications>;
+      function Probe() {
+        context = useNotifications();
+        return null;
+      }
+      const [client, setClient] = createSignal(createApi(undefined, "session-A"));
+      render(() => (
+        <Router
+          root={() => (
+            <HostModeProvider>
+              <NotificationProvider api={client}>
+                <Probe />
+              </NotificationProvider>
+            </HostModeProvider>
+          )}
+        />
+      ));
+      const registrations = () =>
+        fetchCalls
+          .filter(({ url }) => url.endsWith("/notifications/subscribe"))
+          .map(({ init }) => [
+            new Headers(init?.headers).get("X-MDDB-Session"),
+            (JSON.parse(String(init?.body)) as { endpoint: string }).endpoint,
+          ]);
+      await waitFor(() => expect(registrations()).toEqual([["session-A", endpoint]]));
+      await waitFor(() => expect(context.pushEnabled()).toBe(true));
+
+      setClient(createApi(undefined, "session-B"));
+      await waitFor(() =>
+        expect(registrations()).toEqual([
+          ["session-A", endpoint],
+          ["session-B", endpoint],
+        ]),
+      );
+      await waitFor(() => expect(context.pushEnabled()).toBe(true));
     });
     it("settles failed logout and failed recovery with a persistent visible error", async () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});

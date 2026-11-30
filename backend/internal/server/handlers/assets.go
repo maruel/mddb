@@ -193,7 +193,7 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, err := h.Svc.Session.Get(sid)
-	if err != nil || !session.RevokedAt.IsZero() || !session.ExpiresAt.AsTime().After(time.Now()) || expiry > session.ExpiresAt.AsTime().Unix() {
+	if err != nil || !session.Active(time.Now()) || expiry > session.ExpiresAt.AsTime().Unix() {
 		writeErrorResponse(w, dto.Forbidden("session_expired"))
 		return
 	}
