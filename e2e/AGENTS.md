@@ -22,8 +22,8 @@ server user quota so every spec can register its own user. A binary built withou
 `screenshots/docs/<name>-light.webp` and `screenshots/docs/<name>-dark.webp` for each scene. It captures both
 schemes on the same page, then repeats on a fresh server. The pairs must have matching dimensions and
 each image must match its second capture pixel for pixel. Commit the generated lossless WebP files.
-Fonts and the Chrome build change pixels, so publish from this container. Failed captures stay in
-`test-results/docs-screenshots/`. Websites reference each image explicitly and import them with
+Fonts and the Chrome build change pixels, so use captures from this container. Failed captures stay in
+`test-results/docs-screenshots/`. At release preparation, stage the referenced images on the docs branch with
 `uv run --locked python scripts/publish_screenshots.py ../docs.mddb.app`.
 
 ## Helpers
