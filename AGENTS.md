@@ -20,20 +20,9 @@ data as Markdown, JSONL, and assets in git repositories. Read [backend/AGENTS.md
 
 ## Release notes and live documentation
 
-The default branch of the sibling `docs.mddb.app` repo deploys immediately.
-When changing user-visible behavior or a host contract, update [RELEASE_NOTES.md](RELEASE_NOTES.md)
-in the same change. Write the outcome for someone upgrading, including any action they need to take.
-Under `## Documentation updates`, name the guide page and record the edits and assets it needs.
-Corrections for released behavior can go straight to the site.
-
-Choose the version and run `go tool release preview vX.Y.Z` to review the upstream commit, public notes,
-downloads, and queued guide edits. Dispatch that commit with `go tool release start vX.Y.Z --commit <previewed-sha>`.
-The workflow waits for successful push CI on the reviewed commit and builds the six checksummed archives
-from a local child that clears the pending notes. The publisher pushes that child and publishes the release
-and tag on it. If the default branch moves before the cleanup push, preview its new tip and start again.
-If publication fails after the push, rerun the failed publish job in the same Actions run to reuse its
-downloads. Once the release is available, recover the queued guide edits from the tag's parent with
-`git show 'vX.Y.Z^:RELEASE_NOTES.md'` and merge them.
+When changing user-visible behavior or a host contract, record the outcome and any upgrade steps
+in [RELEASE_NOTES.md](RELEASE_NOTES.md) in the same change. Edits to `docs.mddb.app` go live
+immediately, so queue guide edits for unreleased behavior by page under `## Documentation updates`.
 
 ## Versioned Contracts
 
