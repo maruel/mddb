@@ -2,8 +2,6 @@
 import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 import { gate } from "./gomode-fixtures";
 
-test.use({ serviceWorkers: "block" });
-
 for (const width of [390, 1280]) {
   test(`first-workspace retry waits for canonical roots at ${width}px`, async ({ page, request }, info) => {
     await page.setViewportSize({ width, height: 900 });

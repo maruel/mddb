@@ -251,7 +251,6 @@ test("a delayed table update cannot replace another page's editor or subsequent 
 });
 
 test.describe("History preview ownership", () => {
-  test.use({ serviceWorkers: "block" });
   test("history previews retain their resource, request order and dismissal", async ({ page, request }) => {
     const { registerUser, gotoWithSession, createClient } = await import("./helpers");
     const { token } = await registerUser(request, "cookie-history-owner");

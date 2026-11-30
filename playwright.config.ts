@@ -17,6 +17,10 @@ export default defineConfig({
   ],
   use: {
     baseURL: "http://localhost:8080",
+    // Block the PWA service worker so page.route() never races against sw.js
+    // interception or background asset precaching; extension-based zoom/font
+    // tests launch their own persistent contexts with service workers allowed.
+    serviceWorkers: "block",
     trace: "retain-on-failure",
   },
   projects: [

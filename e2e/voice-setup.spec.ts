@@ -5,9 +5,6 @@ import { gate } from "./gomode-fixtures";
 import type { Settings } from "@gomodedev/gomode/sdk/gomode/v1/types.gen.ts";
 import { test, expect, registerUser, gotoWithSession, waitForWorkspace, createClient } from "./helpers";
 
-// A service worker cache would mask the network failures this journey owns.
-test.use({ serviceWorkers: "block" });
-
 async function advertiseVoice(page: Page, baseURL: string) {
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();

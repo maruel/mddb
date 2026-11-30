@@ -29,9 +29,6 @@ async function sourceCaret(source: Locator, offset: number) {
   }, offset);
 }
 
-// Isolate application imports from the service worker's background asset precache.
-test.use({ serviceWorkers: "block" });
-
 for (const width of [390, 1280]) {
   for (const kind of ["prose", "code", "mermaid"]) {
     test(`Native caret survives focus reconciliation in ${kind} at ${width}px`, async ({ page, request }) => {

@@ -61,9 +61,6 @@ test.describe("Floating Toolbar Visibility", () => {
   });
 
   test.describe("Delayed metadata", () => {
-    // Service-worker interception can bypass page.route's response barrier.
-    test.use({ serviceWorkers: "block" });
-
     for (const input of [
       { name: "typed text", text: " more text", newParagraph: false },
       { name: "trailing spaces", text: " more ", newParagraph: false },
