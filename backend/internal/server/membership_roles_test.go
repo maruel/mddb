@@ -4,6 +4,7 @@ package server
 
 import (
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"github.com/maruel/ksid"
@@ -216,6 +217,67 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatalf("membership after the organization invitation: %+v %v", m, err)
 		}
 	})
+	t.Run("organization administrators learn that a guest joined a workspace", func(t *testing.T) {
+		t.Parallel()
+		g := newGuestFixture(t)
+		notifications, err := identity.NewNotificationService(filepath.Join(t.TempDir(), "notifications.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.e.services.Notification = notifications
+		admin, member := g.e.user(t, "orgadmin@example.com"), g.e.user(t, "member@example.com")
+		if _, err := g.e.orgMemService.Create(admin.ID, g.org.ID, identityv1.OrgRoleAdmin); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.e.orgMemService.Create(member.ID, g.org.ID, identityv1.OrgRoleMember); err != nil {
+			t.Fatal(err)
+		}
+		// joined returns the titles of the join notifications a user received.
+		joined := func(u ksid.ID) []string {
+			var titles []string
+			for _, n := range notifications.ListByUser(u, 0, 0, false) {
+				if n.Type == identityv1.NotifMemberJoined {
+					titles = append(titles, n.Title)
+				}
+			}
+			return titles
+		}
+		// A member joining reaches only the workspace's administrators.
+		g.e.joinWorkspace(t, g.ws, dto.WSRoleEditor, g.ownerToken, g.e.token(t, member))
+		if got := joined(admin.ID); len(got) != 0 {
+			t.Fatalf("organization administrator notified of a member: %q", got)
+		}
+		// A guest refused on the workspace limit keeps its guest membership;
+		// the retry that completes the grant reports the join.
+		if _, err := g.e.orgService.Modify(g.org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxMembersPerWorkspace = 2; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		accept := g.e.wsInvite(t, g.ws, dto.WSRoleViewer, g.ownerToken)
+		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusTooManyRequests {
+			t.Fatalf("guest over the workspace limit: %d", status)
+		}
+		if _, err := g.e.orgMemService.Get(g.outsider.ID, g.org.ID); err != nil {
+			t.Fatalf("partial grant lost its guest membership: %v", err)
+		}
+		if _, err := g.e.orgService.Modify(g.org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxMembersPerWorkspace = 10; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusOK {
+			t.Fatalf("retry: %d", status)
+		}
+		// The owner administers the workspace explicitly and the organization
+		// administrator implicitly; each hears once.
+		want := g.outsider.Name + " joined W as a guest"
+		if got := joined(admin.ID); len(got) != 1 || got[0] != want {
+			t.Errorf("organization administrator join notifications: %q, want one %q", got, want)
+		}
+		if got := joined(g.owner.ID); len(got) != 2 || got[0] != want {
+			t.Errorf("owner join notifications: %q, want %q, then the member's", got, want)
+		}
+		if got := joined(member.ID); len(got) != 0 {
+			t.Errorf("organization member notified: %q", got)
+		}
+	})
 }
 
 // guestFixture is an organization owner with two workspaces and an account
@@ -225,13 +287,13 @@ type guestFixture struct {
 	org                       *identityv1.Organization
 	ws, ws2                   ksid.ID
 	ownerToken, outsiderToken string
-	outsider                  *identityv1.User
+	owner, outsider           *identityv1.User
 }
 
 func newGuestFixture(t *testing.T) *guestFixture {
 	e := setupCountEnv(t)
 	owner := e.user(t, "owner@example.com")
-	g := &guestFixture{e: e, ownerToken: e.token(t, owner), outsider: e.user(t, "outsider@example.com")}
+	g := &guestFixture{e: e, ownerToken: e.token(t, owner), owner: owner, outsider: e.user(t, "outsider@example.com")}
 	g.outsiderToken = e.token(t, g.outsider)
 	g.org = e.org(t, owner, func(*identityv1.OrganizationQuotas) {})
 	for _, id := range []*ksid.ID{&g.ws, &g.ws2} {

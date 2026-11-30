@@ -3,7 +3,7 @@
 ## Features
 
 - Go Mode glasses can jump between headings on a displayed page. A Yes gesture advances and a No gesture goes back when the connected glasses support it. Swipe to scroll the text one line at a time.
-- Guests: someone outside the organization who accepts a workspace invitation joins as a guest instead of an organization member. A guest uses only the workspaces it was invited to, as an editor or viewer, and does not see the organization's settings. Guests count against a separate organization limit, `Max Guests (Org)`, not the member limit. An organization can let only its administrators invite guests. An organization administrator can make a guest a member, and an organization invitation does the same.
+- Guests: someone outside the organization who accepts a workspace invitation joins as a guest instead of an organization member. A guest uses only the workspaces it was invited to, as an editor or viewer, and does not see the organization's settings. Guests count against a separate organization limit, `Max Guests (Org)`, not the member limit. An organization can let only its administrators invite guests. An organization administrator can make a guest a member, and an organization invitation does the same. Organization owners and administrators are notified when a guest joins a workspace.
 
 ## Fixes
 

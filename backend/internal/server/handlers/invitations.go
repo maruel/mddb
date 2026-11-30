@@ -210,6 +210,7 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 	// to this claimant; persistence errors can leave their durability uncertain.
 	var orgID, wsID ksid.ID
 	membershipWriteFailed := false
+	joined := false
 
 	inv, err := h.Svc.WSInvitation.Accept(req.Token, user, func(inv *identityv1.WorkspaceInvitation) error {
 		ws, err := h.Svc.Workspace.Get(inv.WorkspaceID)
@@ -237,6 +238,7 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 		_, err = h.Svc.WSMembership.Create(user.ID, inv.WorkspaceID, inv.Role)
 		_, refused := errors.AsType[*identity.QuotaError](err)
 		membershipWriteFailed = err != nil && !refused
+		joined = err == nil
 		return err
 	})
 	if err != nil {
@@ -280,26 +282,37 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 	// Set active context
 	uwm.populateActiveContext(userResp)
 
-	// Notify workspace admins that a new member joined.
-	//
-	// TODO: when this acceptance creates an org:guest membership, no
-	// organization owner or administrator learns that a guest joined and took
-	// a MaxGuestsPerOrg seat. This loop reaches only explicit ws:admin
-	// memberships, and owners and administrators hold ws:admin implicitly
-	// through EffectiveWorkspaceRole, so they are usually absent from it.
-	// AcceptOrgInvitation notifies them by iterating IterByOrg for
-	// OrgRoleOwner and OrgRoleAdmin. Record in the Accept callback whether it
-	// created the guest membership, then notify the organization owners and
-	// administrators the same way, with a title naming the workspace and
-	// marking the person as a guest. Skip anyone this loop already notified.
-	for m := range h.Svc.WSMembership.IterByWorkspace(inv.WorkspaceID) {
-		if m.UserID != user.ID && m.Role == identityv1.WSRoleAdmin {
-			h.Svc.Emit(ctx, h.Cfg.VAPIDKeys(), m.UserID, identityv1.NotifMemberJoined,
-				user.Name+" joined "+ws.Name, "", inv.WorkspaceID.String(), user.ID)
-		}
-	}
+	h.notifyWSJoined(ctx, user, ws, joined)
 
 	return userResp, nil
+}
+
+// notifyWSJoined tells the workspace's explicit administrators that user
+// joined it. When user is a guest that this acceptance added to the workspace,
+// it also tells the organization's owners and administrators: they hold
+// workspace administration implicitly, so the workspace list rarely names
+// them, and a guest widens outside access, possibly taking a guest seat. A
+// retry that completes a partial grant still counts as the guest joining.
+func (h *InvitationHandler) notifyWSJoined(ctx context.Context, user *identityv1.User, ws *identityv1.Workspace, joined bool) {
+	title := user.Name + " joined " + ws.Name
+	recipients := map[ksid.ID]struct{}{}
+	for m := range h.Svc.WSMembership.IterByWorkspace(ws.ID) {
+		if m.Role == identityv1.WSRoleAdmin {
+			recipients[m.UserID] = struct{}{}
+		}
+	}
+	if joined && h.Svc.isOrgGuest(user.ID, ws.OrganizationID) {
+		title += " as a guest"
+		for m := range h.Svc.OrgMembership.IterByOrg(ws.OrganizationID) {
+			if m.Role == identityv1.OrgRoleOwner || m.Role == identityv1.OrgRoleAdmin {
+				recipients[m.UserID] = struct{}{}
+			}
+		}
+	}
+	delete(recipients, user.ID)
+	for id := range recipients {
+		h.Svc.Emit(ctx, h.Cfg.VAPIDKeys(), id, identityv1.NotifMemberJoined, title, "", ws.ID.String(), user.ID)
+	}
 }
 
 // GetOrgInvitationInfo describes a grant selected by its secret without claiming it.
