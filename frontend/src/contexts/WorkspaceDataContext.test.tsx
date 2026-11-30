@@ -1,13 +1,13 @@
 // Tests shared workspace preparation, canonical readiness, request retirement, and stage-aware retry.
 
-import { afterEach, beforeEach, it } from "node:test";
-import { render, cleanup, waitFor } from "@solidjs/testing-library";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { render, cleanup } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { Router, Route, useNavigate } from "@solidjs/router";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import type { NodeResponse, UserResponse } from "@sdk/types.gen";
 import { OrgRoleOwner, WSRoleAdmin, WSRoleViewer } from "@sdk/types.gen";
-import { expect, vi } from "@tests/expect";
+import { expect, vi, waitFor } from "@tests/expect";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
@@ -128,587 +128,595 @@ function mount(path: string, toolsInitiallyMounted: boolean) {
   return () => setTools(true);
 }
 const empty = () => Response.json({ nodes: [] });
-beforeEach(() => {
-  user = account;
-  rootResponses = [];
-  rootRequests = [];
-  rootSignals = [];
-  welcomeResponses = [];
-  welcomeSignals = [];
-  writes = [];
-  window.goModeHost = {};
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const url = String(input);
-    if (url.endsWith("/auth/session")) return Response.json({ user });
-    if (url.endsWith("/auth/me")) return Response.json(user);
-    if (url.endsWith("/nodes/0/children")) {
-      rootRequests.push(url);
-      if (init?.signal) rootSignals.push(init.signal);
-      const response = rootResponses.shift();
-      if (!response) throw new Error("Unexpected root request");
-      return response;
-    }
-    if (init?.method === "POST") {
-      writes.push(url);
-      if (init.signal) welcomeSignals.push(init.signal);
-      const response = welcomeResponses.shift();
-      if (!response) throw new Error("Unexpected provisioning write");
-      return response;
-    }
-    throw new Error(`Unexpected request ${url}`);
+describe("WorkspaceDataContext", () => {
+  beforeEach(() => {
+    user = account;
+    rootResponses = [];
+    rootRequests = [];
+    rootSignals = [];
+    welcomeResponses = [];
+    welcomeSignals = [];
+    writes = [];
+    window.goModeHost = {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/auth/session")) return Response.json({ user });
+      if (url.endsWith("/auth/me")) return Response.json(user);
+      if (url.endsWith("/nodes/0/children")) {
+        rootRequests.push(url);
+        if (init?.signal) rootSignals.push(init.signal);
+        const response = rootResponses.shift();
+        if (!response) throw new Error("Unexpected root request");
+        return response;
+      }
+      if (init?.method === "POST") {
+        writes.push(url);
+        if (init.signal) welcomeSignals.push(init.signal);
+        const response = welcomeResponses.shift();
+        if (!response) throw new Error("Unexpected provisioning write");
+        return response;
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
   });
-});
-afterEach(() => {
-  cleanup();
-  delete window.goModeHost;
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+  afterEach(() => {
+    cleanup();
+    delete window.goModeHost;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
-it("completes a cold-settings empty snapshot without route-owned provisioning and caches empty success", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(empty());
-  mount("/settings/user", true);
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  for (let i = 0; i < 3; i++) await data.prepareWorkspace();
-  expect(rootRequests).toHaveLength(1);
-  expect(writes).toEqual([]);
-});
-
-it("defers a forced initial read until the replacement owner's dictionary is ready", async () => {
-  rootResponses.push(empty());
-  mount("/settings/user", true);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  i18n.setLocale("fr");
-  expect(i18n.ready()).toBe(false);
-  auth.setUser({ ...account, workspace_id: "replacement" });
-  rootResponses.push(empty());
-  const forced = data.refreshRoots();
-  expect(rootRequests).toHaveLength(1);
-  await forced;
-  await waitFor(() => expect(data.ready()).toBe(true));
-  expect(rootRequests).toHaveLength(2);
-});
-
-it("registers tools before delayed empty data and accepts data before the tool owner mounts", async () => {
-  const snapshot = Promise.withResolvers<Response>();
-  rootResponses.push(snapshot.promise);
-  mount("/settings/user", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  expect(product.preparation()?.ready()).toBe(false);
-  snapshot.resolve(empty());
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  cleanup();
-  rootResponses.push(empty());
-  const mountTools = mount("/settings/user", false);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  mountTools();
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-});
-
-it("completes an empty viewer workspace with one authoritative read", async () => {
-  rootResponses.push(empty());
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  expect(rootRequests).toHaveLength(1);
-  expect(writes).toEqual([]);
-});
-
-it("prepares nullable empty roots through welcome initialization and the canonical read", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(Response.json({ nodes: null }), Response.json({ nodes: null }));
-  welcomeResponses.push(Response.json({ id: "welcome" }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  expect([...data.nodes]).toEqual([]);
-  expect(rootRequests).toHaveLength(2);
-  expect(writes).toHaveLength(1);
-});
-
-it("keeps stream invalidations behind welcome initialization and its final canonical read", async () => {
-  vi.stubGlobal("EventSource", InitialEventSource);
-  user = { ...account, workspace_role: WSRoleAdmin };
-  const welcome = Promise.withResolvers<Response>();
-  const final = Promise.withResolvers<Response>();
-  const fresh = Promise.withResolvers<Response>();
-  rootResponses.push(empty(), final.promise, fresh.promise);
-  welcomeResponses.push(welcome.promise);
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(writes).toHaveLength(1));
-  expect(product.preparation()?.ready()).toBe(false);
-  expect(data.ready()).toBe(false);
-  InitialEventSource.latest.onopen?.(new Event("open"));
-  expect(rootRequests).toHaveLength(1);
-  expect(data.ready()).toBe(false);
-  expect(product.preparation()?.ready()).toBe(false);
-  welcome.resolve(Response.json({ id: "welcome" }));
-  await waitFor(() => expect(rootRequests).toHaveLength(2));
-  InitialEventSource.latest.onopen?.(new Event("open"));
-  final.resolve(empty());
-  await waitFor(() => expect(rootRequests).toHaveLength(3));
-  expect(product.preparation()?.ready()).toBe(false);
-  fresh.resolve(Response.json({ nodes: [node("welcome")] }));
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-});
-
-it("aborts an old workspace read before its held response is released", async () => {
-  const old = Promise.withResolvers<Response>();
-  rootResponses.push(old.promise);
-  mount("/settings/user", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  rootResponses.push(empty());
-  auth.setUser({ ...account, workspace_id: "replacement" });
-  try {
-    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-    await waitFor(() => expect(rootSignals[0]!.aborted).toBe(true));
-  } finally {
-    old.resolve(Response.json({ nodes: [node("retired")] }));
-  }
-  await waitFor(() => expect(data.nodes).toEqual([]));
-});
-
-it("keeps cached roots usable after a refresh fails without restarting the failed read", async () => {
-  rootResponses.push(Response.json({ nodes: [node("current")] }));
-  mount("/settings/user", true);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }));
-  await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
-  expect(data.ready()).toBe(true);
-  await expect(data.prepareWorkspace()).resolves.toEqual([node("current")]);
-  await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
-  expect(data.preparationError()).toContain("Refresh unavailable");
-  expect(rootRequests).toHaveLength(2);
-  rootResponses.push(empty());
-  await data.retryPreparation();
-  expect(data.preparationError()).toBeNull();
-  expect(data.nodes).toEqual([]);
-  expect(rootRequests).toHaveLength(3);
-});
-
-it("requires explicit retry after failure and queues invalidated canonical reads under the same owner", async () => {
-  rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
-  mount("/settings/user", true);
-  await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
-  await expect(data.prepareWorkspace()).rejects.toThrow("Roots unavailable");
-  await expect(data.refreshRoots()).rejects.toThrow("Roots unavailable");
-  expect(rootRequests).toHaveLength(1);
-  rootResponses.push(empty());
-  await data.retryPreparation();
-  await data.prepareWorkspace();
-  expect(rootRequests).toHaveLength(2);
-  const response = Promise.withResolvers<Response>();
-  const fresh = Promise.withResolvers<Response>();
-  rootResponses.push(response.promise, fresh.promise);
-  const refresh = data.refreshRoots();
-  const preparation = data.prepareWorkspace();
-  const joinedRefresh = data.refreshRoots();
-  expect(rootRequests).toHaveLength(3);
-  expect(data.ready()).toBe(true);
-  response.resolve(Response.json({ nodes: [node("obsolete")] }));
-  await waitFor(() => expect(rootRequests).toHaveLength(4));
-  expect(rootSignals[2]!.aborted).toBe(false);
-  expect(data.nodes.some((entry) => entry.id === "obsolete")).toBe(false);
-  fresh.resolve(Response.json({ nodes: [node("current")] }));
-  await Promise.all([refresh, preparation, joinedRefresh]);
-  expect(data.nodes[0]?.id).toBe("current");
-  expect(rootRequests).toHaveLength(4);
-});
-
-for (const initial of ["workspace", "settings"] as const) {
-  it(`keeps failed ${initial} roots across route changes and retries with current route admission`, async () => {
+  it("completes a cold-settings empty snapshot without route-owned provisioning and caches empty success", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
-    rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
-    mount(initial === "workspace" ? "/w/@workspace" : "/settings/user", true);
-    await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
-    const failure = data.preparationError();
     rootResponses.push(empty());
-    if (initial === "settings") {
-      welcomeResponses.push(Response.json({ id: "welcome" }));
-      rootResponses.push(Response.json({ nodes: [node("welcome")] }));
-    }
-    const destination = initial === "workspace" ? "/settings/user" : "/w/@workspace";
-    navigate(destination);
-    await waitFor(() => expect(window.location.pathname).toBe(destination));
+    mount("/settings/user", true);
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    for (let i = 0; i < 3; i++) await data.prepareWorkspace();
     expect(rootRequests).toHaveLength(1);
-    expect(writes).toHaveLength(0);
-    expect(data.preparationError()).toBe(failure);
-    expect(rootSignals[0]!.aborted).toBe(false);
-    await data.retryPreparation();
-    expect(rootSignals[0]!.aborted).toBe(true);
-    expect(data.preparationError()).toBeNull();
-    expect(data.ready()).toBe(true);
-    if (initial === "workspace") {
-      expect(writes).toHaveLength(0);
-      expect(rootRequests).toHaveLength(2);
-      welcomeResponses.push(Response.json({ id: "welcome" }));
-      rootResponses.push(Response.json({ nodes: [node("welcome")] }));
-      navigate("/w/@workspace");
-      await waitFor(() => expect(data.nodes[0]?.id).toBe("welcome"));
-    }
-    expect(writes).toHaveLength(1);
-    expect(rootRequests).toHaveLength(3);
+    expect(writes).toEqual([]);
   });
-}
 
-it("retains a failed refresh and its cached snapshot through both route policies", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(Response.json({ nodes: [node("current")] }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }));
-  await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
-  const failure = data.preparationError();
-  rootResponses.push(empty());
-  for (const destination of ["/settings/user", "/w/@workspace"]) {
-    navigate(destination);
-    await waitFor(() => expect(window.location.pathname).toBe(destination));
-    expect(data.preparationError()).toBe(failure);
-    expect(data.nodes[0]?.id).toBe("current");
-    expect(data.ready()).toBe(true);
+  it("defers a forced initial read until the replacement owner's dictionary is ready", async () => {
+    rootResponses.push(empty());
+    mount("/settings/user", true);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    i18n.setLocale("fr");
+    expect(i18n.ready()).toBe(false);
+    auth.setUser({ ...account, workspace_id: "replacement" });
+    rootResponses.push(empty());
+    const forced = data.refreshRoots();
+    expect(rootRequests).toHaveLength(1);
+    await forced;
+    await waitFor(() => expect(data.ready()).toBe(true));
     expect(rootRequests).toHaveLength(2);
-  }
-  await data.retryPreparation();
-  expect(data.preparationError()).toBeNull();
-  expect(data.nodes).toEqual([]);
-  navigate("/settings/user");
-  navigate("/w/@workspace");
-  expect(rootRequests).toHaveLength(3);
-  expect(writes).toHaveLength(0);
-});
-
-for (const stage of ["welcome", "final-read"] as const) {
-  it(`retains the failed ${stage} stage on settings entry and retries without a welcome write`, async () => {
-    user = { ...account, workspace_role: WSRoleAdmin };
-    rootResponses.push(empty());
-    const failure = Response.json(
-      { error: { code: "NOT_FOUND", message: "Preparation unavailable" } },
-      { status: 404 },
-    );
-    welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
-    if (stage === "final-read") rootResponses.push(failure);
-    mount("/w/@workspace", true);
-    await waitFor(() => expect(data.preparationError()).toContain("Preparation unavailable"));
-    const error = data.preparationError();
-    const reads = rootRequests.length;
-    rootResponses.push(empty());
-    navigate("/settings/user");
-    await waitFor(() => expect(window.location.pathname).toBe("/settings/user"));
-    expect(data.preparationError()).toBe(error);
-    expect(rootRequests).toHaveLength(reads);
-    await data.retryPreparation();
-    expect(writes).toHaveLength(1);
-    expect(rootRequests).toHaveLength(reads + 1);
-    expect(data.preparationError()).toBeNull();
-    expect(data.ready()).toBe(true);
   });
-}
 
-it("keeps provisioning failure until explicit retry and respects read-only settings on retry", async () => {
-  user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
-  welcomeResponses.push(
-    Response.json({ error: { code: "NOT_FOUND", message: "Provision unavailable" } }, { status: 404 }),
-  );
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.preparationError()).toContain("Provision unavailable"));
-  const failure = data.preparationError();
-  navigate("/settings/user");
-  await waitFor(() => expect(window.location.pathname).toBe("/settings/user"));
-  expect(data.preparationError()).toBe(failure);
-  expect(writes).toHaveLength(1);
-  await data.retryPreparation();
-  expect(data.preparationError()).toBeNull();
-  expect(data.needsWorkspace()).toBe(true);
-  expect(writes).toHaveLength(1);
-});
-
-it("retries a failed welcome write before publishing its final roots", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(empty());
-  welcomeResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Welcome failed" } }, { status: 404 }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.preparationError()).not.toBeNull());
-  expect(rootRequests).toHaveLength(1);
-  expect(product.preparation()?.ready()).toBe(false);
-  welcomeResponses.push(Response.json({ id: "welcome" }));
-  rootResponses.push(Response.json({ nodes: [node("welcome")] }));
-  await data.retryPreparation();
-  expect(writes).toHaveLength(2);
-  expect(rootRequests).toHaveLength(2);
-  expect(data.preparationError()).toBeNull();
-  expect(product.preparation()?.ready()).toBe(true);
-});
-
-it("settles a failed welcome retry by reading when current permission no longer allows creation", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(empty());
-  welcomeResponses.push(Response.json({ error: { code: "FORBIDDEN", message: "Creation denied" } }, { status: 403 }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.preparationError()).not.toBeNull());
-  auth.setUser({ ...user, workspace_role: WSRoleViewer });
-  rootResponses.push(empty());
-  await data.retryPreparation();
-  expect(writes).toHaveLength(1);
-  expect(data.preparationError()).toBeNull();
-  expect(data.ready()).toBe(true);
-});
-
-for (const stage of ["provision", "roots", "welcome", "final-read"] as const) {
-  it(`keeps the ${stage} preparation failure independent of route error replacement and clearing`, async () => {
-    user = { ...account, workspace_role: WSRoleAdmin };
-    const failure = Response.json({ error: { code: "NOT_FOUND", message: `${stage} unavailable` } }, { status: 404 });
-    if (stage === "provision") {
-      user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
-      welcomeResponses.push(failure);
-    } else if (stage === "roots") rootResponses.push(failure);
-    else {
-      rootResponses.push(empty());
-      welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
-      if (stage === "final-read") rootResponses.push(failure);
-    }
-    mount("/w/@workspace", true);
-    await waitFor(() => expect(data.preparationError()).toContain(`${stage} unavailable`));
-    const message = data.preparationError();
-    workspace.setLoadError("Unrelated node failure");
-    expect(workspace.loadError()).toBe("Unrelated node failure");
-    expect(data.preparationError()).toBe(message);
-    workspace.setLoadError(null);
-    expect(workspace.loadError()).toBeNull();
-    expect(data.preparationError()).toBe(message);
-    expect(data.ready()).toBe(false);
-  });
-}
-
-it("recovers initial failure without resetting usable readiness for ordinary refreshes", async () => {
-  rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Missing" } }, { status: 404 }));
-  mount("/settings/user", true);
-  await waitFor(() => expect(data.preparationError()).not.toBeNull());
-  expect(product.preparation()?.ready()).toBe(false);
-  rootResponses.push(empty());
-  await data.retryPreparation();
-  expect(product.preparation()?.ready()).toBe(true);
-  const next = Promise.withResolvers<Response>();
-  rootResponses.push(next.promise);
-  const refresh = data.refreshRoots();
-  expect(product.preparation()?.ready()).toBe(true);
-  next.resolve(empty());
-  await refresh;
-});
-
-it("invalidates replacement workspaces and ignores old snapshots, without stranding a settings transition", async () => {
-  const old = Promise.withResolvers<Response>();
-  rootResponses.push(old.promise);
-  mount("/settings/user", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  const first = product.preparation()!;
-  const retiredRead = data.refreshRoots();
-  const retiredResult = retiredRead.catch((error: unknown) => error);
-  rootResponses.push(empty());
-  auth.setUser({ ...account, workspace_id: "replacement" });
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  expect(first.ready()).toBe(false);
-  old.resolve(Response.json({ nodes: [node("retired")] }));
-  expect(await retiredResult).toMatchObject({ name: "AbortError" });
-  expect(data.nodes).toEqual([]);
-  expect(rootRequests).toHaveLength(2);
-  navigate("/w/@replacement");
-  expect(product.preparation()?.ready()).toBe(true);
-});
-
-it("leaving an initializing workspace releases its barrier without route-only writes on settings", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  const snapshot = Promise.withResolvers<Response>();
-  rootResponses.push(snapshot.promise);
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  rootResponses.push(empty());
-  navigate("/settings/user");
-  try {
-    await waitFor(() => expect(rootSignals[0]!.aborted).toBe(true));
-    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  } finally {
+  it("registers tools before delayed empty data and accepts data before the tool owner mounts", async () => {
+    const snapshot = Promise.withResolvers<Response>();
+    rootResponses.push(snapshot.promise);
+    mount("/settings/user", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    expect(product.preparation()?.ready()).toBe(false);
     snapshot.resolve(empty());
-  }
-  expect(rootRequests).toHaveLength(2);
-  expect(writes).toEqual([]);
-});
-
-it("keeps settings read-only without a workspace and settles members needing access", async () => {
-  user = { ...account, workspace_id: undefined, workspace_role: undefined, workspaces: [] };
-  mount("/settings/user", true);
-  await waitFor(() => expect(data.needsWorkspace()).toBe(true));
-  expect(writes).toEqual([]);
-  expect(rootRequests).toEqual([]);
-  navigate("/onboarding");
-  await waitFor(() => expect(data.needsWorkspace()).toBe(true));
-  expect(writes).toEqual([]);
-});
-
-it("enriches cold settings on workspace entry without revoking usable readiness or recreating deleted welcome", async () => {
-  user = { ...account, workspace_role: WSRoleAdmin };
-  rootResponses.push(empty());
-  mount("/settings/user", true);
-  await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
-  const welcome = Promise.withResolvers<Response>();
-  welcomeResponses.push(welcome.promise);
-  rootResponses.push(Response.json({ nodes: [node("welcome")] }));
-  navigate("/w/@workspace");
-  await waitFor(() => expect(writes).toHaveLength(1));
-  expect(product.preparation()?.ready()).toBe(true);
-  welcome.resolve(Response.json({ id: "welcome" }));
-  await waitFor(() => expect(data.nodes).toHaveLength(1));
-  rootResponses.push(empty());
-  await data.refreshRoots();
-  navigate("/settings/user");
-  navigate("/w/@workspace");
-  expect(writes).toHaveLength(1);
-  expect(rootRequests).toHaveLength(3);
-  expect(product.preparation()?.ready()).toBe(true);
-});
-
-it("hands first-workspace provisioning to its successor without retiring the canonical preparation", async () => {
-  user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
-  const original = vi.mocked(globalThis.fetch).getMockImplementation()!;
-  const provisioningSignals: AbortSignal[] = [];
-  vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
-    const url = String(input);
-    if (init?.method === "POST" && !url.endsWith("/page/create")) {
-      if (init.signal) provisioningSignals.push(init.signal);
-      if (url.endsWith("/organizations")) {
-        user = { ...user, organizations: [{ ...account.organizations![0]!, role: OrgRoleOwner }] };
-        return Response.json({ id: "org" });
-      }
-      if (url.endsWith("/workspaces")) return Response.json({ id: "workspace" });
-      if (url.endsWith("/switch-workspace")) {
-        user = { ...account, workspace_role: WSRoleAdmin };
-        return Response.json({ user });
-      }
-      throw new Error(`Unexpected provisioning request ${url}`);
-    }
-    return original(input, init);
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    cleanup();
+    rootResponses.push(empty());
+    const mountTools = mount("/settings/user", false);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    mountTools();
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
   });
-  const welcome = Promise.withResolvers<Response>();
-  const canonical = Promise.withResolvers<Response>();
-  rootResponses.push(empty(), canonical.promise);
-  welcomeResponses.push(welcome.promise);
-  mount("/onboarding", true);
-  await waitFor(() => expect(writes).toHaveLength(1));
-  expect(provisioningSignals).toHaveLength(3);
-  // Observe retirement directly while both successor responses remain held.
-  await waitFor(() => expect(provisioningSignals.every((signal) => signal.aborted)).toBe(true));
-  expect(welcomeSignals[0]!.aborted).toBe(false);
-  expect(data.ready()).toBe(false);
-  welcome.resolve(Response.json({ id: "welcome" }));
-  await waitFor(() => expect(rootRequests).toHaveLength(2));
-  expect(data.ready()).toBe(false);
-  canonical.resolve(Response.json({ nodes: [node("welcome")] }));
-  await waitFor(() => expect(data.ready()).toBe(true));
-  expect(data.nodes[0]?.id).toBe("welcome");
-  expect(welcomeSignals[0]!.aborted).toBe(false);
-});
 
-for (const recoveredNodes of [[], [node("welcome")]]) {
-  it(`recovers a failed post-welcome final read with a successful ${recoveredNodes.length === 0 ? "empty" : "populated"} retry`, async () => {
+  it("completes an empty viewer workspace with one authoritative read", async () => {
+    rootResponses.push(empty());
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    expect(rootRequests).toHaveLength(1);
+    expect(writes).toEqual([]);
+  });
+
+  it("prepares nullable empty roots through welcome initialization and the canonical read", async () => {
     user = { ...account, workspace_role: WSRoleAdmin };
-    rootResponses.push(
-      empty(),
-      Response.json({ error: { code: "NOT_FOUND", message: "Final read failed" } }, { status: 404 }),
-    );
+    rootResponses.push(Response.json({ nodes: null }), Response.json({ nodes: null }));
     welcomeResponses.push(Response.json({ id: "welcome" }));
     mount("/w/@workspace", true);
-    await waitFor(() => {
-      expect(data.preparationError()).not.toBeNull();
-      expect(data.loadingNodes()).toBe(false);
-    });
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    expect([...data.nodes]).toEqual([]);
     expect(rootRequests).toHaveLength(2);
     expect(writes).toHaveLength(1);
+  });
+
+  it("keeps stream invalidations behind welcome initialization and its final canonical read", async () => {
+    vi.stubGlobal("EventSource", InitialEventSource);
+    user = { ...account, workspace_role: WSRoleAdmin };
+    const welcome = Promise.withResolvers<Response>();
+    const final = Promise.withResolvers<Response>();
+    const fresh = Promise.withResolvers<Response>();
+    rootResponses.push(empty(), final.promise, fresh.promise);
+    welcomeResponses.push(welcome.promise);
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(writes).toHaveLength(1));
     expect(product.preparation()?.ready()).toBe(false);
-    rootResponses.push(Response.json({ nodes: recoveredNodes }));
+    expect(data.ready()).toBe(false);
+    InitialEventSource.latest.onopen?.(new Event("open"));
+    expect(rootRequests).toHaveLength(1);
+    expect(data.ready()).toBe(false);
+    expect(product.preparation()?.ready()).toBe(false);
+    welcome.resolve(Response.json({ id: "welcome" }));
+    await waitFor(() => expect(rootRequests).toHaveLength(2));
+    InitialEventSource.latest.onopen?.(new Event("open"));
+    final.resolve(empty());
+    await waitFor(() => expect(rootRequests).toHaveLength(3));
+    expect(product.preparation()?.ready()).toBe(false);
+    fresh.resolve(Response.json({ nodes: [node("welcome")] }));
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+  });
+
+  it("aborts an old workspace read before its held response is released", async () => {
+    const old = Promise.withResolvers<Response>();
+    rootResponses.push(old.promise);
+    mount("/settings/user", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    rootResponses.push(empty());
+    auth.setUser({ ...account, workspace_id: "replacement" });
+    try {
+      await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+      await waitFor(() => expect(rootSignals[0]!.aborted).toBe(true));
+    } finally {
+      old.resolve(Response.json({ nodes: [node("retired")] }));
+    }
+    await waitFor(() => expect(data.nodes).toEqual([]));
+  });
+
+  it("keeps cached roots usable after a refresh fails without restarting the failed read", async () => {
+    rootResponses.push(Response.json({ nodes: [node("current")] }));
+    mount("/settings/user", true);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    rootResponses.push(
+      Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }),
+    );
+    await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
+    expect(data.ready()).toBe(true);
+    await expect(data.prepareWorkspace()).resolves.toEqual([node("current")]);
+    await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
+    expect(data.preparationError()).toContain("Refresh unavailable");
+    expect(rootRequests).toHaveLength(2);
+    rootResponses.push(empty());
     await data.retryPreparation();
-    expect(data.nodes).toEqual(recoveredNodes);
+    expect(data.preparationError()).toBeNull();
+    expect(data.nodes).toEqual([]);
+    expect(rootRequests).toHaveLength(3);
+  });
+
+  it("requires explicit retry after failure and queues invalidated canonical reads under the same owner", async () => {
+    rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
+    mount("/settings/user", true);
+    await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
+    await expect(data.prepareWorkspace()).rejects.toThrow("Roots unavailable");
+    await expect(data.refreshRoots()).rejects.toThrow("Roots unavailable");
+    expect(rootRequests).toHaveLength(1);
+    rootResponses.push(empty());
+    await data.retryPreparation();
+    await data.prepareWorkspace();
+    expect(rootRequests).toHaveLength(2);
+    const response = Promise.withResolvers<Response>();
+    const fresh = Promise.withResolvers<Response>();
+    rootResponses.push(response.promise, fresh.promise);
+    const refresh = data.refreshRoots();
+    const preparation = data.prepareWorkspace();
+    const joinedRefresh = data.refreshRoots();
+    expect(rootRequests).toHaveLength(3);
+    expect(data.ready()).toBe(true);
+    response.resolve(Response.json({ nodes: [node("obsolete")] }));
+    await waitFor(() => expect(rootRequests).toHaveLength(4));
+    expect(rootSignals[2]!.aborted).toBe(false);
+    expect(data.nodes.some((entry) => entry.id === "obsolete")).toBe(false);
+    fresh.resolve(Response.json({ nodes: [node("current")] }));
+    await Promise.all([refresh, preparation, joinedRefresh]);
+    expect(data.nodes[0]?.id).toBe("current");
+    expect(rootRequests).toHaveLength(4);
+  });
+
+  for (const initial of ["workspace", "settings"] as const) {
+    it(`keeps failed ${initial} roots across route changes and retries with current route admission`, async () => {
+      user = { ...account, workspace_role: WSRoleAdmin };
+      rootResponses.push(
+        Response.json({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }),
+      );
+      mount(initial === "workspace" ? "/w/@workspace" : "/settings/user", true);
+      await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
+      const failure = data.preparationError();
+      rootResponses.push(empty());
+      if (initial === "settings") {
+        welcomeResponses.push(Response.json({ id: "welcome" }));
+        rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+      }
+      const destination = initial === "workspace" ? "/settings/user" : "/w/@workspace";
+      navigate(destination);
+      await waitFor(() => expect(window.location.pathname).toBe(destination));
+      expect(rootRequests).toHaveLength(1);
+      expect(writes).toHaveLength(0);
+      expect(data.preparationError()).toBe(failure);
+      expect(rootSignals[0]!.aborted).toBe(false);
+      await data.retryPreparation();
+      expect(rootSignals[0]!.aborted).toBe(true);
+      expect(data.preparationError()).toBeNull();
+      expect(data.ready()).toBe(true);
+      if (initial === "workspace") {
+        expect(writes).toHaveLength(0);
+        expect(rootRequests).toHaveLength(2);
+        welcomeResponses.push(Response.json({ id: "welcome" }));
+        rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+        navigate("/w/@workspace");
+        await waitFor(() => expect(data.nodes[0]?.id).toBe("welcome"));
+      }
+      expect(writes).toHaveLength(1);
+      expect(rootRequests).toHaveLength(3);
+    });
+  }
+
+  it("retains a failed refresh and its cached snapshot through both route policies", async () => {
+    user = { ...account, workspace_role: WSRoleAdmin };
+    rootResponses.push(Response.json({ nodes: [node("current")] }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    rootResponses.push(
+      Response.json({ error: { code: "NOT_FOUND", message: "Refresh unavailable" } }, { status: 404 }),
+    );
+    await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
+    const failure = data.preparationError();
+    rootResponses.push(empty());
+    for (const destination of ["/settings/user", "/w/@workspace"]) {
+      navigate(destination);
+      await waitFor(() => expect(window.location.pathname).toBe(destination));
+      expect(data.preparationError()).toBe(failure);
+      expect(data.nodes[0]?.id).toBe("current");
+      expect(data.ready()).toBe(true);
+      expect(rootRequests).toHaveLength(2);
+    }
+    await data.retryPreparation();
+    expect(data.preparationError()).toBeNull();
+    expect(data.nodes).toEqual([]);
+    navigate("/settings/user");
+    navigate("/w/@workspace");
+    expect(rootRequests).toHaveLength(3);
+    expect(writes).toHaveLength(0);
+  });
+
+  for (const stage of ["welcome", "final-read"] as const) {
+    it(`retains the failed ${stage} stage on settings entry and retries without a welcome write`, async () => {
+      user = { ...account, workspace_role: WSRoleAdmin };
+      rootResponses.push(empty());
+      const failure = Response.json(
+        { error: { code: "NOT_FOUND", message: "Preparation unavailable" } },
+        { status: 404 },
+      );
+      welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
+      if (stage === "final-read") rootResponses.push(failure);
+      mount("/w/@workspace", true);
+      await waitFor(() => expect(data.preparationError()).toContain("Preparation unavailable"));
+      const error = data.preparationError();
+      const reads = rootRequests.length;
+      rootResponses.push(empty());
+      navigate("/settings/user");
+      await waitFor(() => expect(window.location.pathname).toBe("/settings/user"));
+      expect(data.preparationError()).toBe(error);
+      expect(rootRequests).toHaveLength(reads);
+      await data.retryPreparation();
+      expect(writes).toHaveLength(1);
+      expect(rootRequests).toHaveLength(reads + 1);
+      expect(data.preparationError()).toBeNull();
+      expect(data.ready()).toBe(true);
+    });
+  }
+
+  it("keeps provisioning failure until explicit retry and respects read-only settings on retry", async () => {
+    user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
+    welcomeResponses.push(
+      Response.json({ error: { code: "NOT_FOUND", message: "Provision unavailable" } }, { status: 404 }),
+    );
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.preparationError()).toContain("Provision unavailable"));
+    const failure = data.preparationError();
+    navigate("/settings/user");
+    await waitFor(() => expect(window.location.pathname).toBe("/settings/user"));
+    expect(data.preparationError()).toBe(failure);
+    expect(writes).toHaveLength(1);
+    await data.retryPreparation();
+    expect(data.preparationError()).toBeNull();
+    expect(data.needsWorkspace()).toBe(true);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("retries a failed welcome write before publishing its final roots", async () => {
+    user = { ...account, workspace_role: WSRoleAdmin };
+    rootResponses.push(empty());
+    welcomeResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Welcome failed" } }, { status: 404 }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.preparationError()).not.toBeNull());
+    expect(rootRequests).toHaveLength(1);
+    expect(product.preparation()?.ready()).toBe(false);
+    welcomeResponses.push(Response.json({ id: "welcome" }));
+    rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+    await data.retryPreparation();
+    expect(writes).toHaveLength(2);
+    expect(rootRequests).toHaveLength(2);
     expect(data.preparationError()).toBeNull();
     expect(product.preparation()?.ready()).toBe(true);
-    expect(rootRequests).toHaveLength(3);
+  });
+
+  it("settles a failed welcome retry by reading when current permission no longer allows creation", async () => {
+    user = { ...account, workspace_role: WSRoleAdmin };
+    rootResponses.push(empty());
+    welcomeResponses.push(Response.json({ error: { code: "FORBIDDEN", message: "Creation denied" } }, { status: 403 }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.preparationError()).not.toBeNull());
+    auth.setUser({ ...user, workspace_role: WSRoleViewer });
+    rootResponses.push(empty());
+    await data.retryPreparation();
     expect(writes).toHaveLength(1);
+    expect(data.preparationError()).toBeNull();
+    expect(data.ready()).toBe(true);
   });
-}
 
-it("refreshes a pre-subscription root snapshot when the first stream opens", async () => {
-  vi.stubGlobal("EventSource", InitialEventSource);
-  const initial = Promise.withResolvers<Response>();
-  rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  InitialEventSource.latest.onopen?.(new Event("open"));
-  initial.resolve(Response.json({ nodes: [node("obsolete")] }));
-  await waitFor(() => expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]));
-  expect(rootRequests).toHaveLength(2);
-  expect(product.preparation()?.ready()).toBe(true);
-});
+  for (const stage of ["provision", "roots", "welcome", "final-read"] as const) {
+    it(`keeps the ${stage} preparation failure independent of route error replacement and clearing`, async () => {
+      user = { ...account, workspace_role: WSRoleAdmin };
+      const failure = Response.json({ error: { code: "NOT_FOUND", message: `${stage} unavailable` } }, { status: 404 });
+      if (stage === "provision") {
+        user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
+        welcomeResponses.push(failure);
+      } else if (stage === "roots") rootResponses.push(failure);
+      else {
+        rootResponses.push(empty());
+        welcomeResponses.push(stage === "welcome" ? failure : Response.json({ id: "welcome" }));
+        if (stage === "final-read") rootResponses.push(failure);
+      }
+      mount("/w/@workspace", true);
+      await waitFor(() => expect(data.preparationError()).toContain(`${stage} unavailable`));
+      const message = data.preparationError();
+      workspace.setLoadError("Unrelated node failure");
+      expect(workspace.loadError()).toBe("Unrelated node failure");
+      expect(data.preparationError()).toBe(message);
+      workspace.setLoadError(null);
+      expect(workspace.loadError()).toBeNull();
+      expect(data.preparationError()).toBe(message);
+      expect(data.ready()).toBe(false);
+    });
+  }
 
-it("coalesces forced refreshes behind an obsolete root read and ignores its failure", async () => {
-  const initial = Promise.withResolvers<Response>();
-  rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
-  mount("/settings/user", true);
-  await waitFor(() => expect(rootRequests).toHaveLength(1));
-  const first = data.refreshRoots();
-  const second = data.refreshRoots();
-  initial.resolve(Response.json({ error: { code: "NOT_FOUND", message: "Old read failed" } }, { status: 404 }));
-  await Promise.all([first, second]);
-  expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]);
-  expect(data.preparationError()).toBeNull();
-  expect(rootRequests).toHaveLength(2);
-});
-
-it("repeats an initial selected-page read that predates first stream synchronization", async () => {
-  vi.stubGlobal("EventSource", InitialEventSource);
-  const initial = Promise.withResolvers<Response>();
-  let pageReads = 0;
-  const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
-  vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
-    if (String(input).endsWith("/nodes/page")) {
-      pageReads++;
-      return pageReads === 1
-        ? initial.promise
-        : Promise.resolve(Response.json({ ...node("page"), title: "Fresh page" }));
-    }
-    return fetch(input, init);
+  it("recovers initial failure without resetting usable readiness for ordinary refreshes", async () => {
+    rootResponses.push(Response.json({ error: { code: "NOT_FOUND", message: "Missing" } }, { status: 404 }));
+    mount("/settings/user", true);
+    await waitFor(() => expect(data.preparationError()).not.toBeNull());
+    expect(product.preparation()?.ready()).toBe(false);
+    rootResponses.push(empty());
+    await data.retryPreparation();
+    expect(product.preparation()?.ready()).toBe(true);
+    const next = Promise.withResolvers<Response>();
+    rootResponses.push(next.promise);
+    const refresh = data.refreshRoots();
+    expect(product.preparation()?.ready()).toBe(true);
+    next.resolve(empty());
+    await refresh;
   });
-  rootResponses.push(Response.json({ nodes: [node("page")] }), Response.json({ nodes: [node("page")] }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  const loading = workspace.loadNode("page", { refresh: false });
-  await waitFor(() => expect(pageReads).toBe(1));
-  InitialEventSource.latest.onopen?.(new Event("open"));
-  initial.resolve(Response.json({ ...node("page"), title: "Obsolete page" }));
-  await loading;
-  expect(workspace.selectedNodeData()?.title).toBe("Fresh page");
-  expect(pageReads).toBe(2);
-});
 
-it("rejects an obsolete child-list snapshot after the synchronized root snapshot commits", async () => {
-  vi.stubGlobal("EventSource", InitialEventSource);
-  const initial = Promise.withResolvers<Response>();
-  let childReads = 0;
-  const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
-  vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
-    if (String(input).endsWith("/nodes/parent/children")) {
-      childReads++;
-      return childReads === 1 ? initial.promise : Promise.resolve(Response.json({ nodes: [node("fresh child")] }));
-    }
-    return fetch(input, init);
-  });
-  rootResponses.push(Response.json({ nodes: [node("parent")] }), Response.json({ nodes: [node("parent")] }));
-  mount("/w/@workspace", true);
-  await waitFor(() => expect(data.ready()).toBe(true));
-  const loading = workspace.fetchNodeChildren("parent");
-  await waitFor(() => expect(childReads).toBe(1));
-  InitialEventSource.latest.onopen?.(new Event("open"));
-  await waitFor(() => {
+  it("invalidates replacement workspaces and ignores old snapshots, without stranding a settings transition", async () => {
+    const old = Promise.withResolvers<Response>();
+    rootResponses.push(old.promise);
+    mount("/settings/user", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    const first = product.preparation()!;
+    const retiredRead = data.refreshRoots();
+    const retiredResult = retiredRead.catch((error: unknown) => error);
+    rootResponses.push(empty());
+    auth.setUser({ ...account, workspace_id: "replacement" });
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    expect(first.ready()).toBe(false);
+    old.resolve(Response.json({ nodes: [node("retired")] }));
+    expect(await retiredResult).toMatchObject({ name: "AbortError" });
+    expect(data.nodes).toEqual([]);
     expect(rootRequests).toHaveLength(2);
-    expect(data.loadingNodes()).toBe(false);
+    navigate("/w/@replacement");
+    expect(product.preparation()?.ready()).toBe(true);
   });
-  initial.resolve(Response.json({ nodes: [node("obsolete child")] }));
-  await loading;
-  expect(data.nodes[0]?.children?.map((value) => value.id)).toEqual(["fresh child"]);
-  expect(childReads).toBe(2);
+
+  it("leaving an initializing workspace releases its barrier without route-only writes on settings", async () => {
+    user = { ...account, workspace_role: WSRoleAdmin };
+    const snapshot = Promise.withResolvers<Response>();
+    rootResponses.push(snapshot.promise);
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    rootResponses.push(empty());
+    navigate("/settings/user");
+    try {
+      await waitFor(() => expect(rootSignals[0]!.aborted).toBe(true));
+      await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    } finally {
+      snapshot.resolve(empty());
+    }
+    expect(rootRequests).toHaveLength(2);
+    expect(writes).toEqual([]);
+  });
+
+  it("keeps settings read-only without a workspace and settles members needing access", async () => {
+    user = { ...account, workspace_id: undefined, workspace_role: undefined, workspaces: [] };
+    mount("/settings/user", true);
+    await waitFor(() => expect(data.needsWorkspace()).toBe(true));
+    expect(writes).toEqual([]);
+    expect(rootRequests).toEqual([]);
+    navigate("/onboarding");
+    await waitFor(() => expect(data.needsWorkspace()).toBe(true));
+    expect(writes).toEqual([]);
+  });
+
+  it("enriches cold settings on workspace entry without revoking usable readiness or recreating deleted welcome", async () => {
+    user = { ...account, workspace_role: WSRoleAdmin };
+    rootResponses.push(empty());
+    mount("/settings/user", true);
+    await waitFor(() => expect(product.preparation()?.ready()).toBe(true));
+    const welcome = Promise.withResolvers<Response>();
+    welcomeResponses.push(welcome.promise);
+    rootResponses.push(Response.json({ nodes: [node("welcome")] }));
+    navigate("/w/@workspace");
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(product.preparation()?.ready()).toBe(true);
+    welcome.resolve(Response.json({ id: "welcome" }));
+    await waitFor(() => expect(data.nodes).toHaveLength(1));
+    rootResponses.push(empty());
+    await data.refreshRoots();
+    navigate("/settings/user");
+    navigate("/w/@workspace");
+    expect(writes).toHaveLength(1);
+    expect(rootRequests).toHaveLength(3);
+    expect(product.preparation()?.ready()).toBe(true);
+  });
+
+  it("hands first-workspace provisioning to its successor without retiring the canonical preparation", async () => {
+    user = { ...account, workspace_id: undefined, workspace_role: undefined, organizations: [], workspaces: [] };
+    const original = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    const provisioningSignals: AbortSignal[] = [];
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && !url.endsWith("/page/create")) {
+        if (init.signal) provisioningSignals.push(init.signal);
+        if (url.endsWith("/organizations")) {
+          user = { ...user, organizations: [{ ...account.organizations![0]!, role: OrgRoleOwner }] };
+          return Response.json({ id: "org" });
+        }
+        if (url.endsWith("/workspaces")) return Response.json({ id: "workspace" });
+        if (url.endsWith("/switch-workspace")) {
+          user = { ...account, workspace_role: WSRoleAdmin };
+          return Response.json({ user });
+        }
+        throw new Error(`Unexpected provisioning request ${url}`);
+      }
+      return original(input, init);
+    });
+    const welcome = Promise.withResolvers<Response>();
+    const canonical = Promise.withResolvers<Response>();
+    rootResponses.push(empty(), canonical.promise);
+    welcomeResponses.push(welcome.promise);
+    mount("/onboarding", true);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(provisioningSignals).toHaveLength(3);
+    // Observe retirement directly while both successor responses remain held.
+    await waitFor(() => expect(provisioningSignals.every((signal) => signal.aborted)).toBe(true));
+    expect(welcomeSignals[0]!.aborted).toBe(false);
+    expect(data.ready()).toBe(false);
+    welcome.resolve(Response.json({ id: "welcome" }));
+    await waitFor(() => expect(rootRequests).toHaveLength(2));
+    expect(data.ready()).toBe(false);
+    canonical.resolve(Response.json({ nodes: [node("welcome")] }));
+    await waitFor(() => expect(data.ready()).toBe(true));
+    expect(data.nodes[0]?.id).toBe("welcome");
+    expect(welcomeSignals[0]!.aborted).toBe(false);
+  });
+
+  for (const recoveredNodes of [[], [node("welcome")]]) {
+    it(`recovers a failed post-welcome final read with a successful ${recoveredNodes.length === 0 ? "empty" : "populated"} retry`, async () => {
+      user = { ...account, workspace_role: WSRoleAdmin };
+      rootResponses.push(
+        empty(),
+        Response.json({ error: { code: "NOT_FOUND", message: "Final read failed" } }, { status: 404 }),
+      );
+      welcomeResponses.push(Response.json({ id: "welcome" }));
+      mount("/w/@workspace", true);
+      await waitFor(() => {
+        expect(data.preparationError()).not.toBeNull();
+        expect(data.loadingNodes()).toBe(false);
+      });
+      expect(rootRequests).toHaveLength(2);
+      expect(writes).toHaveLength(1);
+      expect(product.preparation()?.ready()).toBe(false);
+      rootResponses.push(Response.json({ nodes: recoveredNodes }));
+      await data.retryPreparation();
+      expect(data.nodes).toEqual(recoveredNodes);
+      expect(data.preparationError()).toBeNull();
+      expect(product.preparation()?.ready()).toBe(true);
+      expect(rootRequests).toHaveLength(3);
+      expect(writes).toHaveLength(1);
+    });
+  }
+
+  it("refreshes a pre-subscription root snapshot when the first stream opens", async () => {
+    vi.stubGlobal("EventSource", InitialEventSource);
+    const initial = Promise.withResolvers<Response>();
+    rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    InitialEventSource.latest.onopen?.(new Event("open"));
+    initial.resolve(Response.json({ nodes: [node("obsolete")] }));
+    await waitFor(() => expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]));
+    expect(rootRequests).toHaveLength(2);
+    expect(product.preparation()?.ready()).toBe(true);
+  });
+
+  it("coalesces forced refreshes behind an obsolete root read and ignores its failure", async () => {
+    const initial = Promise.withResolvers<Response>();
+    rootResponses.push(initial.promise, Response.json({ nodes: [node("fresh")] }));
+    mount("/settings/user", true);
+    await waitFor(() => expect(rootRequests).toHaveLength(1));
+    const first = data.refreshRoots();
+    const second = data.refreshRoots();
+    initial.resolve(Response.json({ error: { code: "NOT_FOUND", message: "Old read failed" } }, { status: 404 }));
+    await Promise.all([first, second]);
+    expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]);
+    expect(data.preparationError()).toBeNull();
+    expect(rootRequests).toHaveLength(2);
+  });
+
+  it("repeats an initial selected-page read that predates first stream synchronization", async () => {
+    vi.stubGlobal("EventSource", InitialEventSource);
+    const initial = Promise.withResolvers<Response>();
+    let pageReads = 0;
+    const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+      if (String(input).endsWith("/nodes/page")) {
+        pageReads++;
+        return pageReads === 1
+          ? initial.promise
+          : Promise.resolve(Response.json({ ...node("page"), title: "Fresh page" }));
+      }
+      return fetch(input, init);
+    });
+    rootResponses.push(Response.json({ nodes: [node("page")] }), Response.json({ nodes: [node("page")] }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    const loading = workspace.loadNode("page", { refresh: false });
+    await waitFor(() => expect(pageReads).toBe(1));
+    InitialEventSource.latest.onopen?.(new Event("open"));
+    initial.resolve(Response.json({ ...node("page"), title: "Obsolete page" }));
+    await loading;
+    expect(workspace.selectedNodeData()?.title).toBe("Fresh page");
+    expect(pageReads).toBe(2);
+  });
+
+  it("rejects an obsolete child-list snapshot after the synchronized root snapshot commits", async () => {
+    vi.stubGlobal("EventSource", InitialEventSource);
+    const initial = Promise.withResolvers<Response>();
+    let childReads = 0;
+    const fetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+      if (String(input).endsWith("/nodes/parent/children")) {
+        childReads++;
+        return childReads === 1 ? initial.promise : Promise.resolve(Response.json({ nodes: [node("fresh child")] }));
+      }
+      return fetch(input, init);
+    });
+    rootResponses.push(Response.json({ nodes: [node("parent")] }), Response.json({ nodes: [node("parent")] }));
+    mount("/w/@workspace", true);
+    await waitFor(() => expect(data.ready()).toBe(true));
+    const loading = workspace.fetchNodeChildren("parent");
+    await waitFor(() => expect(childReads).toBe(1));
+    InitialEventSource.latest.onopen?.(new Event("open"));
+    await waitFor(() => {
+      expect(rootRequests).toHaveLength(2);
+      expect(data.loadingNodes()).toBe(false);
+    });
+    initial.resolve(Response.json({ nodes: [node("obsolete child")] }));
+    await loading;
+    expect(data.nodes[0]?.children?.map((value) => value.id)).toEqual(["fresh child"]);
+    expect(childReads).toBe(2);
+  });
 });

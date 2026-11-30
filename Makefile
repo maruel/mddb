@@ -5,7 +5,7 @@
 
 FRONTEND_STAMP=node_modules/.modules.yaml
 
-FRONTEND_TEST = pnpm exec node --test scripts/css_module_types.test.mjs scripts/vite_proxy.test.mjs && NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --conditions=browser --test-force-exit --test-reporter=./scripts/quiet-test-reporter.mjs --import ./frontend/tests/setup-dom.ts
+FRONTEND_TEST = pnpm exec node --test scripts/css_module_types.test.mjs scripts/vite_proxy.test.mjs && NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-isolation=none --conditions=browser --test-force-exit --test-reporter=./scripts/quiet-test-reporter.mjs --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx"
 
 # The custom-gcl binary is not byte-reproducible (golangci-lint custom builds
@@ -45,10 +45,10 @@ $(FRONTEND_STAMP): pnpm-lock.yaml
 types:
 	@go generate ./backend/internal/server
 
-# Rebuild backend/frontend/dist so a server compiled afterwards embeds the
-# current frontend sources instead of the committed dist snapshot.
+# Rebuild backend/frontend/dist when stale so a server compiled afterwards embeds
+# the current frontend sources instead of a superseded dist snapshot.
 frontend-build: $(FRONTEND_STAMP) types
-	@go generate ./backend/frontend
+	@uv run --locked python scripts/check_frontend_build.py >/dev/null 2>&1 || go generate ./backend/frontend
 
 build: $(FRONTEND_STAMP) types
 	@go generate ./...
@@ -91,11 +91,12 @@ screenshots-update: $(FRONTEND_STAMP) frontend-build
 	@pnpm exec playwright install --no-shell chromium
 	@uv run --locked python scripts/docs_screenshots.py
 
-# The e2e build tag also switches on the Go tests that only exist in that build,
-# which assert what a production binary must not do. Running the whole tagged
-# suite keeps every package honest about the tag: make test stays untagged.
+# The e2e build tag switches on the cmd/mddb tests that only exist in that build,
+# which assert what a production binary must not do. Building and testing cmd/mddb
+# compiles the server dependency graph under the tag without re-running the
+# untagged backend packages already covered by make test / make coverage.
 test-e2e-go: frontend-build
-	@go test -tags e2e ./backend/...
+	@go test -tags e2e ./backend/cmd/mddb/...
 
 coverage: $(FRONTEND_STAMP)
 	@./scripts/run-concurrently.sh go,frontend \

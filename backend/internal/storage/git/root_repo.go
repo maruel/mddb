@@ -153,7 +153,7 @@ func (rr *RootRepo) AddWorkspaceSubmodule(ctx context.Context, wsID string) erro
 		return fmt.Errorf("absorb workspace git directories: %w", err)
 	}
 	authorStr := fmt.Sprintf("%s <%s>", rr.repo.defaultName, rr.repo.defaultEmail)
-	if err := rr.repo.gitRun(ctx, "commit", "-m", "add workspace "+wsID, "--author", authorStr); err != nil {
+	if err := rr.repo.gitRun(ctx, "commit", "-q", "--no-status", "-m", "add workspace "+wsID, "--author", authorStr); err != nil {
 		return fmt.Errorf("failed to commit submodule add: %w", err)
 	}
 	return nil
@@ -187,7 +187,7 @@ func (rr *RootRepo) RemoveWorkspaceSubmodule(ctx context.Context, wsID string) e
 	}
 
 	authorStr := fmt.Sprintf("%s <%s>", rr.repo.defaultName, rr.repo.defaultEmail)
-	if err := rr.repo.gitRun(ctx, "commit", "-m", "remove workspace "+wsID, "--author", authorStr); err != nil {
+	if err := rr.repo.gitRun(ctx, "commit", "-q", "--no-status", "-m", "remove workspace "+wsID, "--author", authorStr); err != nil {
 		return fmt.Errorf("failed to commit submodule removal: %w", err)
 	}
 	return nil
@@ -202,8 +202,8 @@ func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, ms
 		return fmt.Errorf("failed to stage db changes: %w\nOutput: %s", err, string(out))
 	}
 
-	// Check if there are staged changes
-	out, err := rr.repo.gitCombinedOutput(ctx, "diff", "--cached", "--quiet")
+	// Check if there are staged changes under db/ without scanning submodules.
+	out, err := rr.repo.gitCombinedOutput(ctx, "diff", "--cached", "--quiet", "--", "db/")
 	if err == nil {
 		// Exit code 0 means no staged changes
 		return nil
@@ -222,7 +222,7 @@ func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, ms
 	}
 
 	authorStr := fmt.Sprintf("%s <%s>", name, email)
-	if out, err := rr.repo.gitCombinedOutput(ctx, "commit", "-m", msg, "--author", authorStr); err != nil {
+	if out, err := rr.repo.gitCombinedOutput(ctx, "commit", "-q", "--no-status", "-m", msg, "--author", authorStr); err != nil {
 		return fmt.Errorf("failed to commit db changes: %w\nOutput: %s", err, out)
 	}
 	return nil

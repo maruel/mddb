@@ -6,7 +6,9 @@ export default defineConfig({
   // Runs after webServer starts, so it registers the server's first account.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
-  workers: "33%",
+  // 33% floors to 1 worker on 4-vCPU CI runners; keep 2 workers there so
+  // browsers run concurrently without saturating the single Go server.
+  workers: process.env.CI ? 2 : "33%",
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [

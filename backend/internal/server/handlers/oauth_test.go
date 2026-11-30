@@ -446,8 +446,11 @@ type idClaimsCase struct {
 }
 
 func TestOAuthHandler(t *testing.T) {
+	t.Parallel()
 	t.Run("LoginRedirect", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
 			for _, tc := range []redirectCase{
 				{"http://localhost:8080", false},
 				{"https://mddb.example.com", true},
@@ -468,6 +471,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("destination", func(t *testing.T) {
+			t.Parallel()
 			for _, p := range providers {
 				for _, returnPath := range []string{"/device", "/accept-invitation/org?token=organization-secret", "/accept-invitation/ws?token=workspace-secret"} {
 					t.Run(string(p)+returnPath, func(t *testing.T) {
@@ -509,7 +513,9 @@ func TestOAuthHandler(t *testing.T) {
 		})
 	})
 	t.Run("LinkOAuth", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
 			e := newOAuthTestEnv(t, "http://localhost:8080")
 			state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
 			if got, ok := oauthserver.ValidateState(c.Value, e.h.stateKey); !ok || got != state {
@@ -520,6 +526,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
 			for _, tc := range []linkErrorCase{
 				{"malformed body", `{`, http.StatusBadRequest},
 				{"unknown field", `{"provider":"github","user_id":"x"}`, http.StatusBadRequest},
@@ -541,7 +548,9 @@ func TestOAuthHandler(t *testing.T) {
 		})
 	})
 	t.Run("Callback", func(t *testing.T) {
+		t.Parallel()
 		t.Run("returning identity refreshes exact primary proof", func(t *testing.T) {
+			t.Parallel()
 			for _, p := range providers {
 				t.Run(string(p), func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -558,6 +567,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("returning identity ignores stale or unrelated proof", func(t *testing.T) {
+			t.Parallel()
 			for _, address := range []string{"other@example.com", "Caller@example.com", "unverified"} {
 				t.Run(address, func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -579,6 +589,7 @@ func TestOAuthHandler(t *testing.T) {
 		})
 
 		t.Run("link verifies exact current primary address", func(t *testing.T) {
+			t.Parallel()
 			for _, p := range providers {
 				t.Run(string(p), func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -602,6 +613,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("link cannot prove a different current address", func(t *testing.T) {
+			t.Parallel()
 			for _, address := range []string{"other@example.com", "Caller@example.com", "changed@example.com"} {
 				t.Run(address, func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -623,6 +635,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("link returns to its signed invitation destination", func(t *testing.T) {
+			t.Parallel()
 			for _, kind := range []string{"org", "ws"} {
 				t.Run(kind, func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -647,6 +660,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("link recovery retains invitation on cancellation or claimed identity", func(t *testing.T) {
+			t.Parallel()
 			for _, failure := range []string{"cancelled", "identity_claimed"} {
 				t.Run(failure, func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -693,6 +707,7 @@ func TestOAuthHandler(t *testing.T) {
 		})
 
 		t.Run("link rejects unsupported return destinations", func(t *testing.T) {
+			t.Parallel()
 			for _, next := range []string{"https://evil.test/accept-invitation/org?token=x", "//evil.test", "/", "/settings/user", "/accept-invitation/other?token=x", "/accept-invitation/org", "/accept-invitation/org?token=x&next=//evil.test", "/accept-invitation/org?token=x&token=y", "/accept-invitation/%6frg?token=x", "/accept-invitation/ws?token=x#fragment"} {
 				t.Run(next, func(t *testing.T) {
 					e := newOAuthTestEnv(t, "http://localhost:8080")
@@ -708,6 +723,7 @@ func TestOAuthHandler(t *testing.T) {
 		})
 
 		t.Run("history failure preserves completed login", func(t *testing.T) {
+			t.Parallel()
 			e := newOAuthTestEnv(t, "http://localhost:8080")
 			if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
 				t.Fatal(err)
@@ -718,6 +734,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("history failure preserves completed link", func(t *testing.T) {
+			t.Parallel()
 			e := newOAuthTestEnv(t, "http://localhost:8080")
 			state, c := e.startLink(t, identityv1.OAuthProviderGoogle)
 			if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
@@ -729,6 +746,7 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
 			t.Run("sign-in at the session quota succeeds", func(t *testing.T) {
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				limit := e.h.cfg.Snapshot().Quotas.MaxSessionsPerUser
@@ -883,6 +901,7 @@ func TestOAuthHandler(t *testing.T) {
 			})
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
 			t.Run("unverified email", func(t *testing.T) {
 				for _, tc := range []unverifiedEmailCase{
 					{"GitHub", identityv1.OAuthProviderGitHub, "victim@example.com", func(f *fakeProviders) {

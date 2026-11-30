@@ -12,7 +12,6 @@ const providers: ProvidersResponse = { providers: ["google", "microsoft"] };
 
 // Mock fetch
 const mockFetch = vi.fn<typeof globalThis.fetch>();
-globalThis.fetch = mockFetch;
 
 // Note: @solidjs/router uses browser's History API directly.
 // We spy on history methods but don't mock them since the router needs real navigation.
@@ -32,6 +31,7 @@ describe("Auth", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.stubGlobal("fetch", mockFetch);
     mockFetch.mockReset();
     historyPushStateSpy.mockClear();
     // Default mock for providers endpoint (called on component mount)
@@ -46,6 +46,7 @@ describe("Auth", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders login form by default", async () => {

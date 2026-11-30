@@ -49,6 +49,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/syncsvc"
 	"github.com/mattn/go-colorable"
 	"github.com/mattn/go-isatty"
+	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -227,6 +228,9 @@ Flags:
 	userService, err := identity.NewUserService(filepath.Join(dbDir, "users.jsonl"))
 	if err != nil {
 		return fmt.Errorf("failed to initialize user service: %w", err)
+	}
+	if e2eBuild {
+		userService.SetBcryptCostForTesting(bcrypt.MinCost)
 	}
 
 	orgService, err := identity.NewOrganizationService(filepath.Join(dbDir, "organizations.jsonl"))

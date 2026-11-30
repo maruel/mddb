@@ -125,8 +125,10 @@ func TestRootRepo(t *testing.T) {
 			})
 		})
 		t.Run("cancels active Git command", func(t *testing.T) {
+			t.Parallel()
 			for _, mode := range []string{"recovery", "startup"} {
 				t.Run(mode, func(t *testing.T) {
+					t.Parallel()
 					dir := t.TempDir()
 					if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
 						t.Fatal(err)

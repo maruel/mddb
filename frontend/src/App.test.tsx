@@ -4,9 +4,9 @@
 // Browser-specific navigation and PWA installation remain covered by Playwright.
 
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { expect, vi } from "@tests/expect";
+import { expect, vi, waitFor } from "@tests/expect";
 import { sessionFromMe } from "@tests/session";
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import App from "./App";
@@ -64,7 +64,7 @@ function routeResponse(url: string, init?: RequestInit): Promise<Response> {
   );
 }
 
-globalThis.fetch = ((request: RequestInfo | URL, init?: RequestInit) => {
+const appFetch = ((request: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
   fetchCalls.push({ url, init });
   // The startup session probe reports the account that the /auth/me routes describe.
@@ -190,30 +190,31 @@ function LocaleStatus() {
   return <output data-testid="locale">{locale()}</output>;
 }
 
-beforeEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-  fetchCalls.length = 0;
-  fetchRoutes = [];
-  apiGet("/api/v1/auth/providers", () => ({ providers: [] }));
-  localStorage.clear();
-  delete window.goModeHost;
-  delete window.gomodeAuth;
-  delete window.goModeFrontendDocument;
-  delete window.gomodeFrontendReadiness;
-  // Reset URL to root for each test.
-  window.history.replaceState(null, "", "/");
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  if (originalServiceWorker) Object.defineProperty(navigator, "serviceWorker", originalServiceWorker);
-  else Reflect.deleteProperty(navigator, "serviceWorker");
-});
-
 describe("App", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", appFetch);
+    fetchCalls.length = 0;
+    fetchRoutes = [];
+    apiGet("/api/v1/auth/providers", () => ({ providers: [] }));
+    localStorage.clear();
+    delete window.goModeHost;
+    delete window.gomodeAuth;
+    delete window.goModeFrontendDocument;
+    delete window.gomodeFrontendReadiness;
+    // Reset URL to root for each test.
+    window.history.replaceState(null, "", "/");
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    if (originalServiceWorker) Object.defineProperty(navigator, "serviceWorker", originalServiceWorker);
+    else Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
   describe("Authentication", () => {
     it("does not subscribe replacement-session push after a delayed originating VAPID response", async () => {
       let context!: ReturnType<typeof useNotifications>;
@@ -625,7 +626,7 @@ describe("App", () => {
       await waitFor(() => {
         expect(screen.getByTestId("sidebar-node-node-1")).toBeTruthy();
       });
-      expect(screen.getByText("Test Page")).toBeTruthy();
+      expect(screen.getByTestId("sidebar-node-node-1").textContent).toContain("Test Page");
     });
 
     it("auto-selects the first node when nodes are loaded", async () => {

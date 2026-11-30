@@ -272,8 +272,10 @@ func testRepoAll(t *testing.T, backend Backend) {
 	})
 
 	t.Run("ActiveRemoteCancellation", func(t *testing.T) {
+		t.Parallel()
 		for _, operation := range []string{"fetch", "push"} {
 			t.Run(operation, func(t *testing.T) {
+				t.Parallel()
 				dir := t.TempDir()
 				repo, err := NewManagerWithBackend(dir, "Test", "test@example.com", backend).Repo(t.Context(), "")
 				if err != nil {

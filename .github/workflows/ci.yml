@@ -39,6 +39,29 @@ jobs:
           runtime: node@26
           cache: true
           require-lockfile: true
+      - uses: actions/cache@v4
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            custom-gcl
+            .custom-gcl.sha
+          key: custom-gcl-${{ runner.os }}-${{ hashFiles('.custom-gcl.yml', 'go.mod', 'go.sum') }}
+      - uses: actions/cache@v4
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/.cache/golangci-lint
+            node_modules/.cache/eslint
+            node_modules/.cache/prettier
+            node_modules/.cache/tsc
+          key: lint-cache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            lint-cache-${{ runner.os }}-
+      - uses: actions/cache@v4
+        if: runner.os == 'Linux'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       # Lint
       - name: Verify (format check and lint)
         if: runner.os == 'Linux'

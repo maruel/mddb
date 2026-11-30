@@ -146,7 +146,7 @@ func (r *ExecRepo) commit(ctx context.Context, author Author, message string, fi
 	}
 
 	authorStr := fmt.Sprintf("%s <%s>", name, email)
-	if err := r.gitRun(ctx, "commit", "-m", message, "--author", authorStr); err != nil {
+	if err := r.gitRun(ctx, "commit", "-q", "--no-status", "-m", message, "--author", authorStr); err != nil {
 		return fmt.Errorf("failed to commit: %w", err)
 	}
 

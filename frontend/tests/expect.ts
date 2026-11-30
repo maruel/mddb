@@ -95,9 +95,10 @@ export const vi = {
   },
   waitFor: async <T>(callback: () => T | Promise<T>, options?: { timeout?: number; interval?: number }): Promise<T> => {
     const timeout = options?.timeout ?? 1000;
-    const interval = options?.interval ?? 50;
+    const interval = options?.interval ?? 1;
     const start = performance.now();
     let lastError: unknown;
+    let firstAttempt = true;
     for (;;) {
       try {
         return await callback();
@@ -105,6 +106,13 @@ export const vi = {
         lastError = error;
       }
       if (performance.now() - start >= timeout) break;
+      if (firstAttempt && !timersEnabled) {
+        firstAttempt = false;
+        // Most mocked async work settles within a few microtasks; check before sleeping.
+        for (let flush = 0; flush < 5; flush += 1) await Promise.resolve();
+        continue;
+      }
+      firstAttempt = false;
       if (timersEnabled) {
         // Fake timers are active: real sleeps would never fire, so advance them instead.
         nodeMock.timers.tick(interval);
@@ -117,6 +125,8 @@ export const vi = {
     throw lastError ?? new Error(`waitFor timed out after ${timeout}ms`);
   },
 };
+
+export const waitFor = vi.waitFor;
 
 // Register jest-dom DOM matchers (toBeInTheDocument, toHaveFocus, ...) on the chai-backed expect.
 // Called by setup-dom AFTER the jsdom globals are installed: importing the matchers pulls in
