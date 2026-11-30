@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/mddb/backend/internal/storage/identity"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
@@ -30,16 +31,13 @@ import (
 // Embedded gateway admission: one active session per user and eight in total;
 // new offers at three a minute per user and twenty a minute in total, each
 // allowing its whole minute at once. A new offer from
-// the same user replaces that user's session when capacity allows. Sessions
-// end after voiceSessionTTL.
+// the same user replaces that user's session when capacity allows.
 //
-// TODO: a session outlives the login that offered it. Revoking or expiring
-// that login, or removing the user's workspace access, leaves the model
-// session running until voiceSessionTTL; its workspace tool calls are refused,
-// because every MCP POST reauthenticates, but the conversation continues and
-// can repeat earlier tool results. Bind each session to its offering login
-// with SessionService.Context, as workspace SSE and MCP streams do, and decide
-// whether membership loss ends it too.
+// A session ends with the login that offered it: when that login is revoked,
+// expires or has its credential replaced, as workspace SSE and MCP streams do,
+// and at the latest after voiceSessionTTL. Losing workspace access does not end
+// it: a session is not bound to one workspace, and every workspace tool call
+// reauthorizes the user.
 const (
 	voiceMaxPerUser = 1
 	voiceMaxGlobal  = 8
@@ -50,9 +48,11 @@ const (
 )
 
 type voiceSession struct {
-	owner  ksid.ID
-	timer  *time.Timer
+	owner ksid.ID
+	// cancel ends a text session; nil for a media session, which the bridge closes.
 	cancel context.CancelFunc
+	// end releases the login binding and the lifetime from reserve.
+	end context.CancelFunc
 }
 
 type voiceSessionLifecycle interface {
@@ -66,6 +66,7 @@ type voicePendingSession struct {
 
 type voiceGateway struct {
 	log     *slog.Logger
+	logins  *identity.SessionService
 	bridge  voicegateway.MediaBridge
 	handler http.Handler
 
@@ -81,9 +82,10 @@ type voiceGateway struct {
 	tickets      map[string]voiceTextTicket
 }
 
-func newVoiceGateway(log *slog.Logger, bridge voicegateway.MediaBridge) *voiceGateway {
+func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge voicegateway.MediaBridge) *voiceGateway {
 	g := &voiceGateway{
 		log:          log,
+		logins:       logins,
 		bridge:       bridge,
 		sessions:     make(map[string]voiceSession),
 		pending:      make(map[string]*voicePendingSession),
@@ -151,7 +153,11 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeVoiceError(w, r, http.StatusTooManyRequests, "voice session limit reached")
 			return
 		}
-		reservation := &voiceReservation{gateway: g, owner: u.ID}
+		reservation, err := g.reserve(r.Context(), u.ID)
+		if err != nil {
+			writeVoiceError(w, r, http.StatusUnauthorized, "login is no longer active")
+			return
+		}
 		defer reservation.release()
 		g.handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), voiceReservationKey{}, reservation)))
 		return
@@ -254,10 +260,8 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := reqctx.WithUser(r.Context(), &identityv1.User{ID: entry.owner})
-	if entry.session != nil {
-		ctx = reqctx.WithSession(ctx, entry.session)
-		ctx = reqctx.WithSessionID(ctx, entry.session.ID)
-	}
+	ctx = reqctx.WithSession(ctx, entry.session)
+	ctx = reqctx.WithSessionID(ctx, entry.session.ID)
 	r = r.Clone(ctx)
 	r.URL.Path = "/api/voicegateway/" + version.String() + "/voice/text"
 	q := r.URL.Query()
@@ -337,6 +341,23 @@ func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
 	}
 }
 
+// reserve binds an admitted offer to the login session in ctx; the session the
+// offer becomes ends when lifetime does. On failure it returns the admission.
+func (g *voiceGateway) reserve(ctx context.Context, owner ksid.ID) (*voiceReservation, error) {
+	login := reqctx.Session(ctx)
+	if login == nil {
+		g.release(owner)
+		return nil, errors.New("voice requires a login session")
+	}
+	bound, unbind, err := g.logins.Context(context.WithoutCancel(ctx), login)
+	if err != nil {
+		g.release(owner)
+		return nil, err
+	}
+	lifetime, expire := context.WithTimeout(bound, voiceSessionTTL)
+	return &voiceReservation{gateway: g, owner: owner, lifetime: lifetime, end: func() { expire(); unbind() }}, nil
+}
+
 func (g *voiceGateway) release(id ksid.ID) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -373,15 +394,14 @@ func (g *voiceGateway) acceptOffer(ctx context.Context, answer, sessionID string
 		return "", "", errors.New("voice session closed during offer")
 	}
 	var oldID string
-	var oldCancel context.CancelFunc
+	var old voiceSession
 	if g.activeByUser[r.owner] >= voiceMaxPerUser {
 		for id, session := range g.sessions {
 			if session.owner != r.owner {
 				continue
 			}
 			oldID = id
-			oldCancel = session.cancel
-			session.timer.Stop()
+			old = session
 			delete(g.sessions, id)
 			g.active--
 			g.activeByUser[r.owner]--
@@ -389,35 +409,21 @@ func (g *voiceGateway) acceptOffer(ctx context.Context, answer, sessionID string
 		}
 	}
 	r.used = true
-	g.sessions[sessionID] = voiceSession{
-		owner:  r.owner,
-		cancel: textCancel,
-		timer:  time.AfterFunc(voiceSessionTTL, func() { g.Close(sessionID) }),
-	}
+	g.sessions[sessionID] = voiceSession{owner: r.owner, cancel: textCancel, end: r.end}
 	g.active++
 	g.activeByUser[r.owner]++
 	g.mu.Unlock()
+	context.AfterFunc(r.lifetime, func() { g.Close(sessionID) }) //nolint:contextcheck // The session outlives the offer request; reserve derives lifetime from the login.
 	if oldID != "" {
-		if oldCancel != nil {
-			oldCancel()
-		} else {
-			g.bridge.Close(oldID)
-		}
+		g.stop(oldID, old)
 	}
 	g.release(r.owner)
 	return answer, sessionID, nil
 }
 
 func (g *voiceGateway) Close(id string) {
-	g.mu.Lock()
-	cancel := g.sessions[id].cancel
-	g.mu.Unlock()
-	if g.forget(id) {
-		if cancel != nil {
-			cancel()
-		} else {
-			g.bridge.Close(id)
-		}
+	if session, ok := g.forget(id); ok {
+		g.stop(id, session)
 	}
 }
 
@@ -429,10 +435,13 @@ func (g *voiceGateway) onSessionClosed(id string) {
 		return
 	}
 	g.mu.Unlock()
-	g.forget(id)
+	if session, ok := g.forget(id); ok {
+		session.end()
+	}
 }
 
-func (g *voiceGateway) forget(id string) bool {
+// forget removes session id from the admission counts and returns it for stop.
+func (g *voiceGateway) forget(id string) (voiceSession, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	session, ok := g.sessions[id]
@@ -443,9 +452,19 @@ func (g *voiceGateway) forget(id string) bool {
 		if g.activeByUser[session.owner] == 0 {
 			delete(g.activeByUser, session.owner)
 		}
-		session.timer.Stop()
 	}
-	return ok
+	return session, ok
+}
+
+// stop ends a session that forget or a replacement removed. It runs without
+// g.mu, since releasing the login binding takes the session service's lock.
+func (g *voiceGateway) stop(id string, session voiceSession) {
+	session.end()
+	if session.cancel != nil {
+		session.cancel()
+	} else {
+		g.bridge.Close(id)
+	}
 }
 
 // VoiceRTCError forwards retained session errors for the published v1 diagnostics.
@@ -488,14 +507,18 @@ func (g *voiceChoiceGateway) HandleChoiceOffer(ctx context.Context, sdp, choiceI
 }
 
 type voiceReservation struct {
-	gateway *voiceGateway
-	owner   ksid.ID
-	used    bool
+	gateway  *voiceGateway
+	owner    ksid.ID
+	lifetime context.Context
+	end      context.CancelFunc
+	used     bool
 }
 
+// release returns an admission that never became a session.
 func (r *voiceReservation) release() {
 	if !r.used {
 		r.gateway.release(r.owner)
+		r.end()
 		r.used = true
 	}
 }
@@ -559,7 +582,11 @@ func (g *voiceTextGateway) ServeTextChoice(ctx context.Context, w http.ResponseW
 		writeVoiceError(w, r, http.StatusTooManyRequests, "voice session limit reached")
 		return nil
 	}
-	reservation := &voiceReservation{gateway: g.gateway, owner: owner}
+	reservation, err := g.gateway.reserve(ctx, owner)
+	if err != nil {
+		writeVoiceError(w, r, http.StatusUnauthorized, "login is no longer active")
+		return nil
+	}
 	defer reservation.release()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

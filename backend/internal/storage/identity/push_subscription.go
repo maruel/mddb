@@ -24,9 +24,8 @@ import (
 // reading the code. Bind each subscription to its session and delete it on
 // revocation, and match the caller's user on unsubscribe. The same gap: a
 // scoped external voice token (ExternalVoiceGateway.serveToken in
-// server/voice_external.go) stays valid for 5 min after logout, and a voice
-// text ticket (server/voice_gateway.go) for 30 s; check the login on
-// redemption or shorten them.
+// server/voice_external.go) stays valid for 5 min after logout; check the
+// login on redemption or shorten it.
 type PushSubscriptionService struct {
 	table      *jsonldb.Table[*identityv1.PushSubscription]
 	byUserID   *jsonldb.Index[ksid.ID, *identityv1.PushSubscription]

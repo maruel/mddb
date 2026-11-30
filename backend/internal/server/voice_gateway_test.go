@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,9 +18,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/mddb/backend/internal/storage/identity"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 	"github.com/maruel/mddb/backend/internal/testlog"
 
+	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/maruel/ksid"
@@ -102,6 +107,34 @@ func admitVoice(g *voiceGateway, id ksid.ID) bool {
 	return ok
 }
 
+func newTestVoiceGateway(t *testing.T, bridge voicegateway.MediaBridge) *voiceGateway {
+	logins, err := identity.NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newVoiceGateway(testlog.New(t), logins, bridge)
+}
+
+// voiceLogin returns a request context authenticated by a new login of owner.
+func voiceLogin(t *testing.T, g *voiceGateway, owner ksid.ID) context.Context {
+	login, err := g.logins.Create(owner, ksid.NewID().String(), "test", "", "", storagev1.ToTime(time.Now().Add(24*time.Hour)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithUser(t.Context(), &identityv1.User{ID: owner})
+	return reqctx.WithSessionID(reqctx.WithSession(ctx, login), login.ID)
+}
+
+// reserveVoice binds an admitted offer of owner to a new login, as ServeHTTP does.
+func reserveVoice(t *testing.T, g *voiceGateway, owner ksid.ID) (context.Context, *voiceReservation) {
+	ctx := voiceLogin(t, g, owner)
+	r, err := g.reserve(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return context.WithValue(ctx, voiceReservationKey{}, r), r
+}
+
 type testTextVoiceBridge struct {
 	testVoiceBridge
 
@@ -132,7 +165,7 @@ func (b *testTextVoiceBridge) ServeTextChoice(ctx context.Context, w http.Respon
 func TestVoiceGateway(t *testing.T) {
 	t.Run("admission", func(t *testing.T) {
 		t.Parallel()
-		g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+		g := newTestVoiceGateway(t, &testVoiceBridge{})
 		for i := 1; i <= voiceMaxGlobal; i++ {
 			if !admitVoice(g, ksid.ID(i)) {
 				t.Fatalf("user %d denied before global cap", i)
@@ -158,7 +191,7 @@ func TestVoiceGateway(t *testing.T) {
 
 	t.Run("concurrent offers", func(t *testing.T) {
 		t.Parallel()
-		g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+		g := newTestVoiceGateway(t, &testVoiceBridge{})
 		var accepted atomic.Int32
 		var wg sync.WaitGroup
 		for range 32 {
@@ -178,12 +211,11 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("close during replacement", func(t *testing.T) {
 		t.Parallel()
 		bridge := &blockingVoiceBridge{started: make(chan struct{}), proceed: make(chan struct{})}
-		g := newVoiceGateway(testlog.New(t), bridge)
+		g := newTestVoiceGateway(t, bridge)
 		if !admitVoice(g, 1) {
 			t.Fatal("initial offer denied")
 		}
-		first := &voiceReservation{gateway: g, owner: 1}
-		ctx := context.WithValue(t.Context(), voiceReservationKey{}, first)
+		ctx, _ := reserveVoice(t, g, 1)
 		_, oldID, err := g.HandleOffer(ctx, "m=audio 9")
 		if err != nil {
 			t.Fatalf("initial offer: %v", err)
@@ -191,8 +223,7 @@ func TestVoiceGateway(t *testing.T) {
 		if !admitVoice(g, 1) {
 			t.Fatal("replacement offer denied")
 		}
-		second := &voiceReservation{gateway: g, owner: 1}
-		ctx = context.WithValue(t.Context(), voiceReservationKey{}, second)
+		ctx, _ = reserveVoice(t, g, 1)
 		type offerResult struct {
 			id  string
 			err error
@@ -235,7 +266,7 @@ func TestVoiceGateway(t *testing.T) {
 		t.Parallel()
 		t.Run("per user", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+				g := newTestVoiceGateway(t, &testVoiceBridge{})
 				for range voiceOffersUser {
 					if !admitVoice(g, 1) {
 						t.Fatal("offer denied within the per-user burst")
@@ -254,7 +285,7 @@ func TestVoiceGateway(t *testing.T) {
 		})
 		t.Run("global", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				g := newVoiceGateway(testlog.New(t), &testVoiceBridge{})
+				g := newTestVoiceGateway(t, &testVoiceBridge{})
 				for i := 1; i <= voiceOffersAll; i++ {
 					if !admitVoice(g, ksid.ID(i)) {
 						t.Fatalf("offer %d denied within the global burst", i)
@@ -277,15 +308,14 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("media hangup", func(t *testing.T) {
 		t.Parallel()
 		bridge := &lifecycleVoiceBridge{sessions: make(map[string]struct{})}
-		g := newVoiceGateway(testlog.New(t), bridge)
+		g := newTestVoiceGateway(t, bridge)
 		// Each hangup must free the user's session before the next offer; the offer rate allows
 		// voiceOffersUser of them at once.
 		for i := range voiceOffersUser {
 			if !admitVoice(g, 1) {
 				t.Fatalf("offer %d denied after previous media hangup", i)
 			}
-			r := &voiceReservation{gateway: g, owner: 1}
-			ctx := context.WithValue(t.Context(), voiceReservationKey{}, r)
+			ctx, _ := reserveVoice(t, g, 1)
 			_, id, err := g.HandleOffer(ctx, "m=audio 9")
 			if err != nil {
 				t.Fatalf("offer %d: %v", i, err)
@@ -303,12 +333,11 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("early media close", func(t *testing.T) {
 		t.Parallel()
 		bridge := &lifecycleVoiceBridge{sessions: make(map[string]struct{})}
-		g := newVoiceGateway(testlog.New(t), bridge)
+		g := newTestVoiceGateway(t, bridge)
 		if !admitVoice(g, 1) {
 			t.Fatal("initial offer denied")
 		}
-		first := &voiceReservation{gateway: g, owner: 1}
-		ctx := context.WithValue(t.Context(), voiceReservationKey{}, first)
+		ctx, _ := reserveVoice(t, g, 1)
 		_, oldID, err := g.HandleOffer(ctx, "m=audio 9")
 		if err != nil {
 			t.Fatalf("initial offer: %v", err)
@@ -319,8 +348,7 @@ func TestVoiceGateway(t *testing.T) {
 		if !admitVoice(g, 1) {
 			t.Fatal("replacement offer denied")
 		}
-		second := &voiceReservation{gateway: g, owner: 1}
-		ctx = context.WithValue(t.Context(), voiceReservationKey{}, second)
+		ctx, second := reserveVoice(t, g, 1)
 		if _, _, err := g.HandleOffer(ctx, "m=audio 9"); err == nil {
 			t.Fatal("early closed replacement returned success")
 		}
@@ -340,15 +368,14 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("capacity after hangup", func(t *testing.T) {
 		t.Parallel()
 		bridge := &lifecycleVoiceBridge{sessions: make(map[string]struct{})}
-		g := newVoiceGateway(testlog.New(t), bridge)
+		g := newTestVoiceGateway(t, bridge)
 		var firstID string
 		for i := 1; i <= voiceMaxGlobal; i++ {
 			owner := ksid.ID(i)
 			if !admitVoice(g, owner) {
 				t.Fatalf("user %d denied before capacity", i)
 			}
-			r := &voiceReservation{gateway: g, owner: owner}
-			ctx := context.WithValue(t.Context(), voiceReservationKey{}, r)
+			ctx, _ := reserveVoice(t, g, owner)
 			_, id, err := g.HandleOffer(ctx, "m=audio 9")
 			if err != nil {
 				t.Fatalf("user %d offer: %v", i, err)
@@ -369,7 +396,7 @@ func TestVoiceGateway(t *testing.T) {
 
 	t.Run("a full ticket table reports when the earliest ticket expires", func(t *testing.T) {
 		t.Parallel()
-		g := newVoiceGateway(testlog.New(t), &testTextVoiceBridge{})
+		g := newTestVoiceGateway(t, &testTextVoiceBridge{})
 		now := time.Now()
 		for i := range 1024 {
 			g.tickets[strconv.Itoa(i)] = voiceTextTicket{expiry: now.Add(30 * time.Second)}
@@ -390,10 +417,11 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("text sessions", func(t *testing.T) {
 		t.Parallel()
 		b := &testTextVoiceBridge{started: make(chan ksid.ID, 2)}
-		g := newVoiceGateway(testlog.New(t), b)
+		g := newTestVoiceGateway(t, b)
 		owner := &identityv1.User{ID: ksid.NewID()}
+		login := voiceLogin(t, g, owner.ID)
 		ticket := func() string {
-			r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), owner), http.MethodPost, "/api/voicegateway/v2/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+			r := httptest.NewRequestWithContext(login, http.MethodPost, "/api/voicegateway/v2/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
 			r.Header.Set("Origin", "https://mddb.example.com")
 			w := httptest.NewRecorder()
 			g.ServeHTTP(w, r)
@@ -513,6 +541,118 @@ func TestVoiceGateway(t *testing.T) {
 		if g.active != 0 || g.inFlight != 0 || g.activeByUser[owner.ID] != 0 {
 			t.Fatal("text session reservation leaked")
 		}
+	})
+
+	t.Run("login lifetime", func(t *testing.T) {
+		t.Parallel()
+		// offer opens a media session for a new login of user 1 and returns its ID.
+		offer := func(t *testing.T, g *voiceGateway) (context.Context, string) {
+			if !admitVoice(g, 1) {
+				t.Fatal("offer denied")
+			}
+			ctx, r := reserveVoice(t, g, 1)
+			t.Cleanup(r.release)
+			_, id, err := g.HandleOffer(ctx, "m=audio 9")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ctx, id
+		}
+		ended := func(t *testing.T, g *voiceGateway, bridge *testVoiceBridge, id string) {
+			bridge.mu.Lock()
+			closed := slices.Contains(bridge.closed, id)
+			bridge.mu.Unlock()
+			g.mu.Lock()
+			_, active := g.sessions[id]
+			g.mu.Unlock()
+			if !closed || active {
+				t.Fatalf("bridge closed %v, still tracked %v; want the session ended", closed, active)
+			}
+		}
+		t.Run("revocation ends a media session", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				bridge := &testVoiceBridge{}
+				g := newTestVoiceGateway(t, bridge)
+				ctx, id := offer(t, g)
+				if err := g.logins.Revoke(reqctx.Session(ctx).ID); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				ended(t, g, bridge, id)
+				if !admitVoice(g, 1) {
+					t.Fatal("ended session kept its admission slot")
+				}
+			})
+		})
+		t.Run("a session ends after voiceSessionTTL", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				bridge := &testVoiceBridge{}
+				g := newTestVoiceGateway(t, bridge)
+				_, id := offer(t, g)
+				time.Sleep(voiceSessionTTL - time.Second)
+				synctest.Wait()
+				g.mu.Lock()
+				_, active := g.sessions[id]
+				g.mu.Unlock()
+				if !active {
+					t.Fatal("session ended before voiceSessionTTL")
+				}
+				time.Sleep(time.Second)
+				synctest.Wait()
+				ended(t, g, bridge, id)
+			})
+		})
+		t.Run("revocation ends a text session", func(t *testing.T) {
+			b := &testTextVoiceBridge{started: make(chan ksid.ID, 1)}
+			g := newTestVoiceGateway(t, b)
+			ctx := voiceLogin(t, g, ksid.NewID())
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/voicegateway/v2/voice/text?choiceID=text", http.NoBody)
+			r.Header.Set("Connection", "Upgrade")
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Sec-WebSocket-Version", "13")
+			r.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v2")
+			done := make(chan struct{})
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				g.ServeHTTP(httptest.NewRecorder(), r)
+				close(done)
+			})
+			select {
+			case <-b.started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("text session did not start")
+			}
+			if err := g.logins.Revoke(reqctx.Session(ctx).ID); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+				wg.Wait()
+			case <-time.After(5 * time.Second):
+				t.Fatal("revocation did not end the text session")
+			}
+		})
+		t.Run("an inactive login cannot offer", func(t *testing.T) {
+			bridge := &testVoiceBridge{}
+			g := newTestVoiceGateway(t, bridge)
+			ctx := voiceLogin(t, g, 1)
+			if err := g.logins.Revoke(reqctx.Session(ctx).ID); err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v2/voice/rtc/offer", strings.NewReader(`{"sdp":"m=audio 9"}`))
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, r)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("got %d %s, want 401", w.Code, w.Body.String())
+			}
+			bridge.mu.Lock()
+			offers := bridge.next
+			bridge.mu.Unlock()
+			if offers != 0 || !admitVoice(g, 1) {
+				t.Fatalf("bridge offers %d; want none and the admission returned", offers)
+			}
+		})
 	})
 }
 

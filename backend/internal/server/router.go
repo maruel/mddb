@@ -122,7 +122,7 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 			mux.HandleFunc("GET /oauth/jwks", cfg.ExternalVoice.serveJWKS)
 		}
 	} else if cfg.VoiceBridge != nil {
-		voice := newVoiceGateway(log, cfg.VoiceBridge)
+		voice := newVoiceGateway(log, svc.Session, cfg.VoiceBridge)
 		for _, version := range voiceapi.ProtocolVersions() {
 			prefix := "/api/voicegateway/" + version.String() + "/voice"
 			mux.HandleFunc("GET "+prefix+"/text/browser", withVoiceProtocol(version, voice.serveBrowserText))

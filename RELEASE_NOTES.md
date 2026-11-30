@@ -5,6 +5,7 @@
 - Hosted Notion imports enforce storage limits per node, including its assets. If a limit stops an import, previously imported nodes remain available. Tables imported without views now appear in the workspace.
 - Git sync refuses incoming symbolic links and submodules. History reads no longer let a commit identifier act as a git option, and asset operations keep filenames inside the selected node.
 - Workspace access changes take effect on open event streams, and switching workspaces while settings load or save keeps the response with its original workspace.
+- An embedded voice session ends when the login that started it signs out, is revoked, or expires, instead of running for up to two hours.
 - A proxy error after a successful write could previously cause the browser to create a duplicate page, workspace, or asset. The browser now retries writes only on an explicit rate-limit refusal with a retry delay.
 - MCP write tools share the HTTP write rate limit and return structured quota and rate-limit errors. OAuth signup observes the server account limit, and storage writes check workspace, organization, and server capacity.
 - The page tree stays reachable with Tab after another client deletes the page that had keyboard focus. In a table, opening a row or column menu closes an open filter panel or options editor; only one table menu or panel is open at a time.
@@ -18,5 +19,6 @@
 
 - In `docs.mddb.app/guide/notion-import.md`, explain per-node admission, that completed nodes survive interruption, and how to interpret the retained count before retrying.
 - In `guide/github-sync.md`, document that a pull containing symbolic links or submodules is refused. In `guide/go-mode.md`, distinguish quota refusals from rate-limit refusals with a retry delay.
+- In `docs.mddb.app/guide/voice.md`, state that signing out or revoking a login ends its embedded voice session.
 - In `docs.mddb.app/guide/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `guide/running.md`, add the data-directory permissions and symbolic-link checks to the upgrade instructions, including the startup and runtime behavior when storage cannot be measured.
