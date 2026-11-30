@@ -41,6 +41,7 @@ func TestTable(t *testing.T) {
 		"store":           {Created: NewTimestamp(1_763_844_580_100), Modified: NewTimestamp(1_763_844_580_123), Properties: properties, Title: "Tasks", Version: TableVersion, Views: views},
 		"rewritten":       {Modified: NewTimestamp(1_763_844_580_123), Properties: []Property{}, Title: "Tasks", Version: TableVersion},
 		"RFC 3339 before": {Created: Timestamp(`"2026-01-23T10:00:00Z"`), Modified: Timestamp(`"2026-01-23T10:00:01Z"`), Properties: []Property{}, Title: "Old"},
+		"empty JSON":      {Created: Timestamp(`""`), Modified: Timestamp(`[]`), Properties: []Property{}, Title: "Hand edited"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

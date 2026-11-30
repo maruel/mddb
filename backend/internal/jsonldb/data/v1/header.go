@@ -50,8 +50,9 @@ type SchemaHeader struct {
 	Version string   `json:"version"`
 	Columns []Column `json:"columns"`
 	// Properties stores application-specific schema for map fields (e.g., DataRecord.Data).
-	// jsonldb treats this as opaque; the application interprets it.
-	Properties jsontext.Value `json:"properties,omitempty"`
+	// jsonldb treats this as opaque. A nil value is absent and an explicit JSON
+	// value is preserved even if it is empty.
+	Properties jsontext.Value `json:"properties,omitzero"`
 }
 
 // Validate checks that the schema header is well-formed.

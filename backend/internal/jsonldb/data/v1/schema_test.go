@@ -21,7 +21,11 @@ func TestSchemaHeader(t *testing.T) {
 			},
 			Properties: json.RawMessage(`[{"name":"Title","type":"text","required":true}]`),
 		},
-		"empty": {Version: CurrentVersion, Columns: []Column{}},
+		"absent properties": {Version: CurrentVersion, Columns: []Column{}},
+		"empty array":       {Version: CurrentVersion, Columns: []Column{}, Properties: json.RawMessage(`[]`)},
+		"empty object":      {Version: CurrentVersion, Columns: []Column{}, Properties: json.RawMessage(`{}`)},
+		"empty string":      {Version: CurrentVersion, Columns: []Column{}, Properties: json.RawMessage(`""`)},
+		"explicit null":     {Version: CurrentVersion, Columns: []Column{}, Properties: json.RawMessage(`null`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

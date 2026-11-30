@@ -175,7 +175,8 @@ func (t *Table[T]) Replace(props jsontext.Value, rows []T) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	prevRows, prevProps := t.rows, t.schema.Properties
-	t.rows, t.schema.Properties = next, slices.Clone(props)
+	// An empty buffer means no properties. Copying into nil keeps it absent.
+	t.rows, t.schema.Properties = next, append(jsontext.Value(nil), props...)
 	if err := t.saveLocked(); err != nil {
 		t.rows, t.schema.Properties = prevRows, prevProps
 		return err

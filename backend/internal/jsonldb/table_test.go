@@ -195,6 +195,19 @@ func TestTable(t *testing.T) {
 				t.Errorf("stored snapshot: %v %s", reloaded.rows, reloaded.Properties())
 			}
 		})
+		t.Run("empty properties buffer", func(t *testing.T) {
+			table, path := setupTable(t)
+			if err := table.Replace(json.RawMessage{}, nil); err != nil {
+				t.Fatal(err)
+			}
+			header, err := ReadSchemaHeader(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if header.Properties != nil {
+				t.Errorf("persisted absent properties as %s", header.Properties)
+			}
+		})
 		t.Run("error", func(t *testing.T) {
 			t.Run("failed publication", func(t *testing.T) {
 				checkFailedPublication(t, func(table *Table[*testRow]) error {

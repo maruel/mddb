@@ -69,7 +69,7 @@
           }
         },
         "properties": {
-          "description": "Properties stores application-specific schema for map fields (e.g., DataRecord.Data).\njsonldb treats this as opaque; the application interprets it.",
+          "description": "Properties stores application-specific schema for map fields (e.g., DataRecord.Data).\njsonldb treats this as opaque. A nil value is absent and an explicit JSON\nvalue is preserved even if it is empty.",
           "allOf": [
             {}
           ]

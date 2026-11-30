@@ -24,8 +24,8 @@ const TableVersion = "1.0"
 type Table struct {
 	// Created keeps its stored bytes through rewrites, so an unchanged schema
 	// does not grow past a quota; earlier releases wrote other widths.
-	Created    Timestamp  `json:"created,omitempty"`
-	Modified   Timestamp  `json:"modified,omitempty"`
+	Created    Timestamp  `json:"created,omitzero"`
+	Modified   Timestamp  `json:"modified,omitzero"`
 	Properties []Property `json:"properties"`
 	Title      string     `json:"title"`
 	Version    string     `json:"version,omitempty"`
@@ -58,11 +58,13 @@ func (t Timestamp) Time() storagev1.Time {
 	return 0
 }
 
-// MarshalJSON writes the stored bytes.
+// IsZero reports whether there are no stored timestamp bytes.
+func (t Timestamp) IsZero() bool {
+	return len(t) == 0
+}
+
+// MarshalJSON writes the stored bytes. Table omits empty timestamps via IsZero.
 func (t Timestamp) MarshalJSON() ([]byte, error) {
-	if len(t) == 0 {
-		return []byte("null"), nil
-	}
 	return t, nil
 }
 
