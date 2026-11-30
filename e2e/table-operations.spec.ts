@@ -1,7 +1,15 @@
 // E2E tests for table creation, record CRUD, view modes, and sort UI.
 
 import type { Page, APIRequestContext } from "@playwright/test";
-import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  waitForWorkspace,
+  createClient,
+  gotoWithSession,
+  type SharedWorkspace,
+} from "./helpers";
 import type { DataRecordResponse, Property } from "../sdk/mddb/ts/v1/types.gen";
 import { gate as requestGate } from "./gomode-fixtures";
 
@@ -9,13 +17,21 @@ import { gate as requestGate } from "./gomode-fixtures";
 async function setupTable(
   page: Page,
   request: APIRequestContext,
+  workspace: SharedWorkspace | null,
   prefix: string,
   properties: Property[],
   records: Record<string, unknown>[],
 ) {
-  const { token } = await registerUser(request, prefix);
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  let token: string;
+  let wsID: string;
+  if (workspace) {
+    token = workspace.token;
+    wsID = workspace.wsID;
+  } else {
+    ({ token } = await registerUser(request, prefix));
+    await gotoWithSession(page, token);
+    wsID = await waitForWorkspace(page);
+  }
   const client = createClient(request, token);
 
   const tableData = await client.ws(wsID).createTable("0", {
@@ -27,17 +43,28 @@ async function setupTable(
     await client.ws(wsID).createRecord(tableData.id, { data });
   }
 
-  await page.reload();
-  await waitForWorkspace(page);
-  await page.locator(`[data-testid="sidebar-node-${tableData.id}"]`).click();
-  await expect(page.locator("table")).toBeVisible({ timeout: 5000 });
+  await gotoWithSession(page, token, `/w/@${wsID}/@${tableData.id}`);
+  await expect(page.locator("table")).toBeVisible({ timeout: 10000 });
 
   return { token, wsID, client, tableId: tableData.id };
 }
 
 // Helper: give a one-record table API-produced page bytes, making it a hybrid node.
-async function setupHybridTable(page: Page, request: APIRequestContext, prefix: string, content: string) {
-  const setup = await setupTable(page, request, prefix, [{ name: "Name", type: "text" }], [{ Name: "Original" }]);
+async function setupHybridTable(
+  page: Page,
+  request: APIRequestContext,
+  workspace: SharedWorkspace,
+  prefix: string,
+  content: string,
+) {
+  const setup = await setupTable(
+    page,
+    request,
+    workspace,
+    prefix,
+    [{ name: "Name", type: "text" }],
+    [{ Name: "Original" }],
+  );
   const ws = setup.client.ws(setup.wsID);
   const { readFile, writeFile } = await import("node:fs/promises");
   const source = await ws.createPage("0", { title: "Hybrid page", content });
@@ -60,10 +87,11 @@ async function getRowOrder(page: Page, names: string[]): Promise<string[]> {
 
 test.describe("Table Creation and Basic Operations", () => {
   for (const outcome of ["success", "failure", "departure"] as const) {
-    test(`schema acknowledgement preserves ownership after ${outcome}`, async ({ page, request }) => {
+    test(`schema acknowledgement preserves ownership after ${outcome}`, async ({ page, request, sharedWorkspace }) => {
       const { client, wsID, tableId } = await setupTable(
         page,
         request,
+        sharedWorkspace,
         "schema-owner",
         [{ name: "Name", type: "text" }],
         [],
@@ -134,10 +162,15 @@ test.describe("Table Creation and Basic Operations", () => {
     });
   }
 
-  test("a schema conflict refreshes metadata and retains the attempted record draft", async ({ page, request }) => {
+  test("a schema conflict refreshes metadata and retains the attempted record draft", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "schema-conflict",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }],
@@ -172,8 +205,15 @@ test.describe("Table Creation and Basic Operations", () => {
     test(`${reconnect ? "reconnect" : "external"} schema refresh preserves a pending hybrid page draft and record editing`, async ({
       page,
       request,
+      sharedWorkspace,
     }) => {
-      const { tableId, ws } = await setupHybridTable(page, request, "schema-live", "Protected page body");
+      const { tableId, ws } = await setupHybridTable(
+        page,
+        request,
+        sharedWorkspace,
+        "schema-live",
+        "Protected page body",
+      );
       await expect(page.getByText("Original", { exact: true })).toBeVisible();
       expect((await ws.getNode(tableId)).has_page).toBe(true);
       expect((await ws.getNode(tableId)).has_table).toBe(true);
@@ -252,8 +292,15 @@ test.describe("Table Creation and Basic Operations", () => {
       test(`clean hybrid ${delivery} publishes ${change} ${schemaFirst ? "before" : "after"} a draft-guarded document read`, async ({
         page,
         request,
+        sharedWorkspace,
       }) => {
-        const { tableId, ws } = await setupHybridTable(page, request, "schema-clean", "Clean page body");
+        const { tableId, ws } = await setupHybridTable(
+          page,
+          request,
+          sharedWorkspace,
+          "schema-clean",
+          "Clean page body",
+        );
         const title = page.getByRole("textbox", { name: "Title", exact: true });
         const body = page.getByTestId("wysiwyg-editor").locator(".ProseMirror");
         const connection = page.getByTestId("connection-status");
@@ -456,10 +503,11 @@ test.describe("Table Creation and Basic Operations", () => {
     await takeScreenshot("table-view");
   });
 
-  test("add and edit records in table", async ({ page, request }) => {
+  test("add and edit records in table", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "table-records",
       [
         { name: "Name", type: "text" },
@@ -490,10 +538,15 @@ test.describe("Table Creation and Basic Operations", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("preserves an attempted record edit when another client saves first", async ({ page, request }) => {
+  test("preserves an attempted record edit when another client saves first", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "record-conflict",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }],
@@ -539,10 +592,12 @@ test.describe("Table Creation and Basic Operations", () => {
   test("keeps concurrent rejected drafts through navigation and recovers only against reviewed revisions", async ({
     page,
     request,
+    sharedWorkspace,
   }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "draft-navigation",
       [{ name: "Name", type: "text" }],
       [{ Name: "First" }, { Name: "Second" }],
@@ -689,10 +744,15 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect(page.locator("[data-view-focus-target] button").first()).toBeFocused();
   });
 
-  test("record edits undo and redo in order and reject intervening remote changes", async ({ page, request }) => {
+  test("record edits undo and redo in order and reject intervening remote changes", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "record-history",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }],
@@ -750,10 +810,15 @@ test.describe("Table Creation and Basic Operations", () => {
     expect((await ws.getRecord(tableId, record.id)).data).toEqual({ Name: "External" });
   });
 
-  test("an edit admitted during a pending undo remains the newest undo step", async ({ page, request }) => {
+  test("an edit admitted during a pending undo remains the newest undo step", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "history-overlap",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }],
@@ -822,10 +887,15 @@ test.describe("Table Creation and Basic Operations", () => {
   });
 
   for (const scenario of ["remote edit", "schema change", "navigation"] as const) {
-    test(`queued history edit retains its provenance through ${scenario}`, async ({ page, request }) => {
+    test(`queued history edit retains its provenance through ${scenario}`, async ({
+      page,
+      request,
+      sharedWorkspace,
+    }) => {
       const { client, wsID, tableId } = await setupTable(
         page,
         request,
+        sharedWorkspace,
         `queued-${scenario.replace(" ", "-")}`,
         [{ name: "Name", type: "text" }],
         [{ Name: "Original" }],
@@ -907,10 +977,15 @@ test.describe("Table Creation and Basic Operations", () => {
     });
   }
 
-  test("undo publishes its acknowledged record while its refresh is held", async ({ page, request }) => {
+  test("undo publishes its acknowledged record while its refresh is held", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "undo-visible-state",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }],
@@ -967,10 +1042,15 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect.poll(async () => (await ws.getRecord(tableId, record.id)).data?.Name).toBe("Second");
   });
 
-  test("a newer edit remains above a recreated record while redo refresh is pending", async ({ page, request }) => {
+  test("a newer edit remains above a recreated record while redo refresh is pending", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "redo-refresh-order",
       [{ name: "Name", type: "text" }],
       [],
@@ -1030,10 +1110,15 @@ test.describe("Table Creation and Basic Operations", () => {
     expect((await list()).some((record) => record.id === recreated.id)).toBe(true);
   });
 
-  test("queued field edits preserve acknowledged changes and undo effects", async ({ page, request }) => {
+  test("queued field edits preserve acknowledged changes and undo effects", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "field-intent",
       [
         { name: "Name", type: "text" },
@@ -1094,10 +1179,15 @@ test.describe("Table Creation and Basic Operations", () => {
     await page.unroute(`**/nodes/${tableId}/table/records/${record.id}`);
   });
 
-  test("ordinary update acknowledgement orders a pending undo and later edit", async ({ page, request }) => {
+  test("ordinary update acknowledgement orders a pending undo and later edit", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "update-ack-order",
       [{ name: "Name", type: "text" }],
       [{ Name: "Original" }, { Name: "Other" }],
@@ -1156,10 +1246,11 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect.poll(async () => (await ws.getRecord(tableId, original.id)).data?.Name).toBe("Original");
   });
 
-  test("an initial creation acknowledgement orders later edits", async ({ page, request }) => {
+  test("an initial creation acknowledgement orders later edits", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "create-ack-order",
       [{ name: "Name", type: "text" }],
       [],
@@ -1211,10 +1302,11 @@ test.describe("Table Creation and Basic Operations", () => {
     expect((await list()).some((record) => record.id === created.id)).toBe(true);
   });
 
-  test("a recreation acknowledgement owns edits to its visible record", async ({ page, request }) => {
+  test("a recreation acknowledgement owns edits to its visible record", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "redo-response-order",
       [{ name: "Name", type: "text" }],
       [],
@@ -1269,10 +1361,15 @@ test.describe("Table Creation and Basic Operations", () => {
     expect((await list()).some((record) => record.id === recreated.id)).toBe(true);
   });
 
-  test("record history follows recreated identities and rejects stale deletion redo", async ({ page, request }) => {
+  test("record history follows recreated identities and rejects stale deletion redo", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "record-identity",
       [{ name: "Name", type: "text" }],
       [],
@@ -1340,10 +1437,11 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect(page.getByTestId("workspace-feedback")).toBeVisible();
   });
 
-  test("undoing record creation preserves a later remote edit", async ({ page, request }) => {
+  test("undoing record creation preserves a later remote edit", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "record-create-undo",
       [{ name: "Name", type: "text" }],
       [],
@@ -1370,8 +1468,15 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect(page.getByTestId("workspace-feedback")).toBeVisible();
   });
 
-  test("delete a record from table", async ({ page, request }) => {
-    await setupTable(page, request, "table-delete", [{ name: "Name", type: "text" }], [{ Name: "Record To Delete" }]);
+  test("delete a record from table", async ({ page, request, sharedWorkspace }) => {
+    await setupTable(
+      page,
+      request,
+      sharedWorkspace,
+      "table-delete",
+      [{ name: "Name", type: "text" }],
+      [{ Name: "Record To Delete" }],
+    );
 
     await expect(page.getByText("Record To Delete", { exact: true })).toBeVisible({ timeout: 5000 });
 
@@ -1382,10 +1487,11 @@ test.describe("Table Creation and Basic Operations", () => {
     await expect(page.locator("td").filter({ hasText: "Record To Delete" })).not.toBeVisible({ timeout: 5000 });
   });
 
-  test("add record via UI button", async ({ page, request }) => {
+  test("add record via UI button", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "table-add-ui",
       [{ name: "Name", type: "text" }],
       [],
@@ -1407,56 +1513,60 @@ test.describe("Table Creation and Basic Operations", () => {
 });
 
 test.describe("Table View Modes", () => {
-  test.screenshot("table has view tabs and add view dropdown", async ({ page, request, takeScreenshot }) => {
-    await setupTable(
-      page,
-      request,
-      "view-modes",
-      [
-        { name: "Name", type: "text" },
-        {
-          name: "Status",
-          type: "select",
-          options: [
-            { id: "todo", name: "To Do" },
-            { id: "progress", name: "In Progress" },
-            { id: "done", name: "Done" },
-          ],
-        },
-      ],
-      [
-        { Name: "Task 1", Status: "todo" },
-        { Name: "Task 2", Status: "progress" },
-      ],
-    );
+  test.screenshot(
+    "table has view tabs and add view dropdown",
+    async ({ page, request, takeScreenshot, sharedWorkspace }) => {
+      await setupTable(
+        page,
+        request,
+        sharedWorkspace,
+        "view-modes",
+        [
+          { name: "Name", type: "text" },
+          {
+            name: "Status",
+            type: "select",
+            options: [
+              { id: "todo", name: "To Do" },
+              { id: "progress", name: "In Progress" },
+              { id: "done", name: "Done" },
+            ],
+          },
+        ],
+        [
+          { Name: "Task 1", Status: "todo" },
+          { Name: "Task 2", Status: "progress" },
+        ],
+      );
 
-    await expect(page.locator("td").getByText("Task 1", { exact: true })).toBeVisible({ timeout: 5000 });
+      await expect(page.locator("td").getByText("Task 1", { exact: true })).toBeVisible({ timeout: 5000 });
 
-    // Default view tab active
-    const defaultViewTab = page.locator("button").filter({ hasText: "All" });
-    await expect(defaultViewTab).toBeVisible();
-    await expect(defaultViewTab).toHaveClass(/active/i);
-    await takeScreenshot("view-table");
+      // Default view tab active
+      const defaultViewTab = page.locator("button").filter({ hasText: "All" });
+      await expect(defaultViewTab).toBeVisible();
+      await expect(defaultViewTab).toHaveClass(/active/i);
+      await takeScreenshot("view-table");
 
-    // Add view dropdown
-    const addViewButton = page.locator('[data-testid="add-view-button"]');
-    await addViewButton.click();
-    const viewMenu = page.locator('[data-testid="view-type-menu"]');
-    await expect(viewMenu).toBeVisible({ timeout: 3000 });
-    await expect(page.locator('[data-testid="view-type-table"]')).toBeVisible();
-    await expect(page.locator('[data-testid="view-type-gallery"]')).toBeVisible();
-    await expect(page.locator('[data-testid="view-type-board"]')).toBeVisible();
-    await takeScreenshot("view-dropdown");
+      // Add view dropdown
+      const addViewButton = page.locator('[data-testid="add-view-button"]');
+      await addViewButton.click();
+      const viewMenu = page.locator('[data-testid="view-type-menu"]');
+      await expect(viewMenu).toBeVisible({ timeout: 3000 });
+      await expect(page.locator('[data-testid="view-type-table"]')).toBeVisible();
+      await expect(page.locator('[data-testid="view-type-gallery"]')).toBeVisible();
+      await expect(page.locator('[data-testid="view-type-board"]')).toBeVisible();
+      await takeScreenshot("view-dropdown");
 
-    // Close by clicking outside
-    await page.locator("body").click({ position: { x: 400, y: 400 } });
-    await expect(viewMenu).not.toBeVisible({ timeout: 3000 });
-  });
+      // Close by clicking outside
+      await page.locator("body").click({ position: { x: 400, y: 400 } });
+      await expect(viewMenu).not.toBeVisible({ timeout: 3000 });
+    },
+  );
 });
 
 test.describe("Table Sort UI", () => {
-  test("column header sort menu appears and closes", async ({ page, request }) => {
-    await setupTable(page, request, "sort-ui", [{ name: "Name", type: "text" }], [{ Name: "Alice" }]);
+  test("column header sort menu appears and closes", async ({ page, request, sharedWorkspace }) => {
+    await setupTable(page, request, sharedWorkspace, "sort-ui", [{ name: "Name", type: "text" }], [{ Name: "Alice" }]);
 
     await expect(page.getByText("Alice", { exact: true })).toBeVisible({ timeout: 5000 });
 
@@ -1470,10 +1580,11 @@ test.describe("Table Sort UI", () => {
     await expect(page.locator('[data-testid="context-menu-sort-asc"]')).not.toBeVisible({ timeout: 3000 });
   });
 
-  test("sort ascending via column header", async ({ page, request }) => {
+  test("sort ascending via column header", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "sort-asc",
       [{ name: "Name", type: "text" }],
       [{ Name: "Zebra" }, { Name: "Apple" }, { Name: "Mango" }],
@@ -1493,10 +1604,11 @@ test.describe("Table Sort UI", () => {
     await expect(page.locator('[data-testid="sort-indicator"]')).toBeVisible();
   });
 
-  test("sort descending via column header", async ({ page, request }) => {
+  test("sort descending via column header", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "sort-desc",
       [{ name: "Name", type: "text" }],
       [{ Name: "Zebra" }, { Name: "Apple" }, { Name: "Mango" }],
@@ -1513,10 +1625,11 @@ test.describe("Table Sort UI", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("remove sort clears ordering", async ({ page, request }) => {
+  test("remove sort clears ordering", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "sort-remove",
       [{ name: "Name", type: "text" }],
       [{ Name: "Zebra" }, { Name: "Apple" }],
@@ -1535,10 +1648,11 @@ test.describe("Table Sort UI", () => {
     await expect(page.locator('[data-testid="sort-indicator"]')).not.toBeVisible({ timeout: 3000 });
   });
 
-  test("multiple sorts apply compound ordering", async ({ page, request }) => {
+  test("multiple sorts apply compound ordering", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "sort-multi",
       [
         { name: "Color", type: "text" },
@@ -1579,10 +1693,11 @@ test.describe("Table Sort UI", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("sort persists on saved view", async ({ page, request }) => {
+  test("sort persists on saved view", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
       page,
       request,
+      sharedWorkspace,
       "sort-persist",
       [{ name: "Name", type: "text" }],
       [{ Name: "Zebra" }, { Name: "Apple" }, { Name: "Mango" }],
@@ -1630,10 +1745,11 @@ test.describe("Table Sort UI", () => {
 });
 
 test.describe("Table Filter UI", () => {
-  test("filter panel opens from column header menu", async ({ page, request }) => {
+  test("filter panel opens from column header menu", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-open",
       [{ name: "Name", type: "text" }],
       [{ Name: "Alice" }, { Name: "Bob" }],
@@ -1647,10 +1763,11 @@ test.describe("Table Filter UI", () => {
     await expect(page.locator('[data-testid="filter-apply"]')).toBeVisible();
   });
 
-  test("filter by contains hides non-matching records", async ({ page, request }) => {
+  test("filter by contains hides non-matching records", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-contains",
       [{ name: "Name", type: "text" }],
       [{ Name: "Alice" }, { Name: "Bob" }, { Name: "Charlie" }],
@@ -1678,10 +1795,11 @@ test.describe("Table Filter UI", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("filter by equals shows only exact match", async ({ page, request }) => {
+  test("filter by equals shows only exact match", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-equals",
       [{ name: "Name", type: "text" }],
       [{ Name: "Alice" }, { Name: "Bob" }, { Name: "Alice B" }],
@@ -1705,10 +1823,11 @@ test.describe("Table Filter UI", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("remove filter restores all records", async ({ page, request }) => {
+  test("remove filter restores all records", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-remove",
       [{ name: "Name", type: "text" }],
       [{ Name: "Alice" }, { Name: "Bob" }],
@@ -1741,10 +1860,15 @@ test.describe("Table Filter UI", () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test("filter indicator appears in column header when filter is active", async ({ page, request }) => {
+  test("filter indicator appears in column header when filter is active", async ({
+    page,
+    request,
+    sharedWorkspace,
+  }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-indicator",
       [{ name: "Name", type: "text" }],
       [{ Name: "Alice" }, { Name: "Bob" }],
@@ -1764,10 +1888,11 @@ test.describe("Table Filter UI", () => {
     await expect(page.locator('[data-testid="filter-indicator"]')).toBeVisible({ timeout: 3000 });
   });
 
-  test("two-column filters compound (AND)", async ({ page, request }) => {
+  test("two-column filters compound (AND)", async ({ page, request, sharedWorkspace }) => {
     await setupTable(
       page,
       request,
+      sharedWorkspace,
       "filter-compound",
       [
         { name: "Name", type: "text" },
@@ -1813,20 +1938,15 @@ test.describe("Table Filter UI", () => {
 });
 
 test.describe("Table and Page Hybrid", () => {
-  test("table node shows table view with records section", async ({ page, request }) => {
-    const { token } = await registerUser(request, "hybrid-node");
-    await gotoWithSession(page, token);
-
-    const wsID = await waitForWorkspace(page);
+  test("table node shows table view with records section", async ({ page, request, sharedWorkspace }) => {
+    const { token, wsID } = sharedWorkspace;
     const client = createClient(request, token);
     const tableData = await client.ws(wsID).createTable("0", {
       title: "Table Only Node",
       properties: [{ name: "Item", type: "text" }],
     });
 
-    await page.reload();
-    await waitForWorkspace(page);
-    await page.locator(`[data-testid="sidebar-node-${tableData.id}"]`).click();
+    await gotoWithSession(page, token, `/w/@${wsID}/@${tableData.id}`);
 
     await expect(page.locator('input[placeholder*="Title"]')).toHaveValue("Table Only Node", { timeout: 5000 });
     await expect(page.locator("table")).toBeVisible({ timeout: 5000 });
@@ -1877,6 +1997,7 @@ for (const preference of ["default font", "zoom"] as const) {
       const { client, wsID, tableId } = await setupTable(
         page,
         request,
+        null,
         "draft-font",
         [{ name: "Name", type: "text" }],
         [{ Name: "Original" }],

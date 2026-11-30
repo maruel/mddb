@@ -77,13 +77,9 @@ test("switching workspace while viewing a node does not cause 404 loop", async (
     timeout: 3000,
   });
 
-  // Allow a brief settling period, then check that we didn't get a flood of 404s.
-  // A single transient 404 is tolerable; a loop produces many.
-  // TODO: a fixed sleep makes this zero-retry test slow and timing-dependent:
-  // a slow loop can stay under the bound within 2 s. Wait for an observable
-  // end of the switch instead, such as the new workspace's selected node URL
-  // and its loaded content, then count requests. block-drag-reorder.spec.ts
-  // sleeps 100 ms after a hover; wait for the revealed handle instead.
-  await page.waitForTimeout(2000);
+  // Wait for the new workspace to select and render its own node, then confirm
+  // the switch did not trigger a 404 retry loop (at most one transient 404).
+  await expect(page).toHaveURL(new RegExp(`/w/@${ws2Data.id}(?:\\+[^/]+)?/@`), { timeout: 10000 });
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible({ timeout: 5000 });
   expect(notFoundRequests.length).toBeLessThanOrEqual(1);
 });

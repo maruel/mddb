@@ -101,17 +101,16 @@ for (const destination of ["node", "workspace", "deletion", "History"] as const)
 test("a failed History departure cannot reopen History after later editor-link navigation", async ({
   page,
   request,
+  sharedWorkspace,
 }) => {
-  const { token } = await registerUser(request, "failed-history-intent");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const target = await ws.createPage("0", { title: "History intent target", content: "Target body" });
   const source = await ws.createPage("0", {
     title: "History intent source",
     content: `[Open target](/w/@${wsID}/@${target.id})`,
   });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("History intent source");
   await page.route(`**/nodes/${source.id}/page`, (route) =>
@@ -143,13 +142,12 @@ test("a failed History departure cannot reopen History after later editor-link n
 test("a subpage admitted during History fetch is linked before preview replaces the editor", async ({
   page,
   request,
+  sharedWorkspace,
 }) => {
-  const { token } = await registerUser(request, "subpage-during-history");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Preview parent", content: "" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Preview parent");
   const fetching = gate(),
     previewReply = gate(),
@@ -202,13 +200,12 @@ test("a subpage admitted during History fetch is linked before preview replaces 
 test("failed subpage creation reports failure and a retry retains the draft and one parent link", async ({
   page,
   request,
+  sharedWorkspace,
 }) => {
-  const { token } = await registerUser(request, "subpage-creation-retry");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Retry parent", content: "" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Retry parent");
   let creates = 0;

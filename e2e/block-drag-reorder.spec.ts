@@ -140,7 +140,7 @@ test.describe("Block drag and drop reordering", () => {
 
     // Hover to reveal handles (for visual feedback)
     await blocks.nth(0).hover();
-    await page.waitForTimeout(100);
+    await expect(blocks.nth(0).locator('[data-testid="row-handle"]')).toBeVisible();
 
     // Drag first block to after third block
     const result = await simulateBlockDrag(page, 0, 2, true);

@@ -12,14 +12,16 @@ import {
 import { gate, installNativeTools, invokeNativeFocus, nativeResult, waitNativeReady } from "./gomode-fixtures";
 import type { UpdatePageRequest } from "../sdk/mddb/ts/v1/types.gen";
 
-test("returning title and native body undo to acknowledged text avoids a draft write", async ({ page, request }) => {
-  const { token } = await registerUser(request, "draft-undo-clean");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+test("returning title and native body undo to acknowledged text avoids a draft write", async ({
+  page,
+  request,
+  sharedWorkspace,
+}) => {
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Original title", content: "Original body" });
   const target = await ws.createPage("0", { title: "Other page", content: "Other body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   const paragraph = page.getByTestId("wysiwyg-editor").locator(".ProseMirror p").first();
   await expect(title).toHaveValue("Original title");
@@ -51,14 +53,13 @@ test("returning title and native body undo to acknowledged text avoids a draft w
 test("a closed comparison keeps review available for a clean draft and writes an explicit old baseline", async ({
   page,
   request,
+  sharedWorkspace,
 }) => {
-  const { token } = await registerUser(request, "draft-review-clean");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Original title", content: "Original body" });
   const target = await ws.createPage("0", { title: "Other page", content: "Other body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Original title");
   await page.clock.install();
@@ -109,14 +110,16 @@ test("a closed comparison keeps review available for a clean draft and writes an
   await page.clock.resume();
 });
 
-test("a lost save response keeps the draft for inspection without resubmitting", async ({ page, request }) => {
-  const { token } = await registerUser(request, "conditional-lost-response");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+test("a lost save response keeps the draft for inspection without resubmitting", async ({
+  page,
+  request,
+  sharedWorkspace,
+}) => {
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Uncertain source", content: "Original body" });
   const target = await ws.createPage("0", { title: "Uncertain target", content: "Other body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Uncertain source");
   let writes = 0;
@@ -140,13 +143,12 @@ test("a lost save response keeps the draft for inspection without resubmitting",
 test("a failed latest read after an uncertain recovery save keeps unknown-outcome protection", async ({
   page,
   request,
+  sharedWorkspace,
 }) => {
-  const { token } = await registerUser(request, "recovery-unknown-read");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Original", content: "Original body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Original");
   await page.clock.install();
@@ -189,14 +191,16 @@ test("a failed latest read after an uncertain recovery save keeps unknown-outcom
   await expect(title).toHaveValue("Still private after failed inspection");
 });
 
-test("the old editor cannot accept edits while the destination load is pending", async ({ page, request }) => {
-  const { token } = await registerUser(request, "conditional-departure-load");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+test("the old editor cannot accept edits while the destination load is pending", async ({
+  page,
+  request,
+  sharedWorkspace,
+}) => {
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Departure source", content: "Original body" });
   const target = await ws.createPage("0", { title: "Departure target", content: "Other body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Departure source");
   const loaded = gate(),
@@ -224,14 +228,16 @@ test("the old editor cannot accept edits while the destination load is pending",
   }
 });
 
-test("navigation waits for both serialized saves and uses the acknowledged revision", async ({ page, request }) => {
-  const { token } = await registerUser(request, "conditional-queue");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+test("navigation waits for both serialized saves and uses the acknowledged revision", async ({
+  page,
+  request,
+  sharedWorkspace,
+}) => {
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Queue source", content: "body" });
   const target = await ws.createPage("0", { title: "Queue target", content: "target" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Queue source");
   const firstWritten = gate(),
@@ -330,14 +336,16 @@ test("a conflict preserves draft and focus until explicit copy and discard recov
 });
 
 for (const scenario of ["independent", "overlapping"] as const) {
-  test(`compares ${scenario} edits and conditionally saves a reviewed result`, async ({ page, request }, testInfo) => {
+  test(`compares ${scenario} edits and conditionally saves a reviewed result`, async ({
+    page,
+    request,
+    sharedWorkspace,
+  }, testInfo) => {
     await page.setViewportSize(scenario === "independent" ? { width: 1280, height: 900 } : { width: 390, height: 844 });
-    const { token } = await registerUser(request, `recover-${scenario}`);
-    await gotoWithSession(page, token);
-    const wsID = await waitForWorkspace(page);
+    const { token, wsID } = sharedWorkspace;
     const ws = createClient(request, token).ws(wsID);
     const source = await ws.createPage("0", { title: "Original title", content: "one\ntwo\nthree\n" });
-    await page.goto(`/w/@${wsID}/@${source.id}`);
+    await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
     const title = page.getByRole("textbox", { name: "Title", exact: true });
     await expect(title).toHaveValue("Original title");
     await page.clock.install();
@@ -647,14 +655,12 @@ for (const preference of ["native zoom", "default font"] as const) {
 }
 for (const asset of ["body", "cover"] as const) {
   for (const departure of ["node", "failed deletion"] as const) {
-    test(`${asset} upload is applied before ${departure}`, async ({ page, request }) => {
-      const { token } = await registerUser(request, `upload-${asset}-${departure === "node" ? "node" : "delete"}`);
-      await gotoWithSession(page, token);
-      const wsID = await waitForWorkspace(page);
+    test(`${asset} upload is applied before ${departure}`, async ({ page, request, sharedWorkspace }) => {
+      const { token, wsID } = sharedWorkspace;
       const ws = createClient(request, token).ws(wsID);
       const source = await ws.createPage("0", { title: "Uploading source", content: "Original body" });
       const target = await ws.createPage("0", { title: "Upload destination", content: "Other body" });
-      await page.goto(`/w/@${wsID}/@${source.id}`);
+      await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
       const title = page.getByRole("textbox", { name: "Title", exact: true });
       await expect(title).toHaveValue("Uploading source");
       let pageWrites = 0;
@@ -732,14 +738,16 @@ for (const asset of ["body", "cover"] as const) {
   }
 }
 
-test("an upload failure keeps the source draft and blocks its waiting departure", async ({ page, request }) => {
-  const { token } = await registerUser(request, "upload-departure-failure");
-  await gotoWithSession(page, token);
-  const wsID = await waitForWorkspace(page);
+test("an upload failure keeps the source draft and blocks its waiting departure", async ({
+  page,
+  request,
+  sharedWorkspace,
+}) => {
+  const { token, wsID } = sharedWorkspace;
   const ws = createClient(request, token).ws(wsID);
   const source = await ws.createPage("0", { title: "Upload failure source", content: "Original body" });
   const target = await ws.createPage("0", { title: "Upload failure target", content: "Other body" });
-  await page.goto(`/w/@${wsID}/@${source.id}`);
+  await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Upload failure source");
   const started = gate(),

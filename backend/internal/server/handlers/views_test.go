@@ -5,6 +5,7 @@ package handlers
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
@@ -260,6 +261,81 @@ func TestViewHandler(t *testing.T) {
 		// The returned revision must match a fresh read after JSON normalization.
 		if _, err := h.UpdateView(ctx, wsID, user, &dto.UpdateViewRequest{WsID: wsID, NodeID: nodeID, ViewID: first.View.ID, ExpectedRevision: updated.View.Revision, Name: "Again"}); err != nil {
 			t.Fatal(err)
+		}
+	})
+	t.Run("FilterAndSort", func(t *testing.T) {
+		t.Parallel()
+		svc, wsID := setupTestServices(t)
+		ctx := t.Context()
+		user := &identityv1.User{Name: "Test User", Email: "test@example.com"}
+		nh := &NodeHandler{Svc: svc}
+		vh := &ViewHandler{Svc: svc}
+		tbl, err := nh.CreateTable(ctx, wsID, user, &dto.CreateTableRequest{
+			WsID:     wsID,
+			ParentID: 0,
+			Title:    "People",
+			Properties: []dto.Property{
+				{Name: "Name", Type: dto.PropertyTypeText},
+				{Name: "Age", Type: dto.PropertyTypeNumber},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rec := range []map[string]any{
+			{"Name": "Charlie", "Age": 30},
+			{"Name": "Alice", "Age": 25},
+			{"Name": "Bob", "Age": 10},
+			{"Name": "Diana", "Age": 25},
+		} {
+			if _, err := nh.CreateRecord(ctx, wsID, user, &dto.CreateRecordRequest{WsID: wsID, ID: tbl.ID, Data: rec}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		names := func(req *dto.ListRecordsRequest) []string {
+			req.WsID, req.ID, req.Limit = wsID, tbl.ID, 100
+			resp, err := nh.ListRecords(ctx, wsID, user, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := make([]string, len(resp.Records))
+			for i, r := range resp.Records {
+				out[i], _ = r.Data["Name"].(string)
+			}
+			return out
+		}
+		// Persisted view filter + sort
+		view, err := vh.CreateView(ctx, wsID, user, &dto.CreateViewRequest{WsID: wsID, NodeID: tbl.ID, Name: "Adults", Type: dto.ViewTypeTable})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := vh.UpdateView(ctx, wsID, user, &dto.UpdateViewRequest{
+			WsID:             wsID,
+			NodeID:           tbl.ID,
+			ViewID:           view.View.ID,
+			ExpectedRevision: view.View.Revision,
+			Filters:          []dto.Filter{{Property: "Age", Operator: dto.FilterOpGreaterThan, Value: 18}},
+			Sorts:            []dto.Sort{{Property: "Name", Direction: dto.SortAsc}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := names(&dto.ListRecordsRequest{ViewID: view.View.ID}), []string{"Alice", "Charlie", "Diana"}; !slices.Equal(got, want) {
+			t.Errorf("view filter+sort = %v, want %v", got, want)
+		}
+		// Ad-hoc filter
+		if got, want := names(&dto.ListRecordsRequest{Filters: `[{"property":"Age","operator":"lt","value":15}]`}), []string{"Bob"}; !slices.Equal(got, want) {
+			t.Errorf("ad-hoc filter = %v, want %v", got, want)
+		}
+		// Compound sort (Age asc, Name asc)
+		if got, want := names(&dto.ListRecordsRequest{Sorts: `[{"property":"Age","direction":"asc"},{"property":"Name","direction":"asc"}]`}), []string{"Bob", "Alice", "Diana", "Charlie"}; !slices.Equal(got, want) {
+			t.Errorf("compound sort = %v, want %v", got, want)
+		}
+		// Combined ad-hoc filter + desc sort
+		if got, want := names(&dto.ListRecordsRequest{
+			Filters: `[{"property":"Age","operator":"gte","value":20}]`,
+			Sorts:   `[{"property":"Name","direction":"desc"}]`,
+		}), []string{"Diana", "Charlie", "Alice"}; !slices.Equal(got, want) {
+			t.Errorf("combined filter+sort = %v, want %v", got, want)
 		}
 	})
 }

@@ -253,15 +253,25 @@ function slugify(text: string): string {
     .slice(0, 50);
 }
 
+// Worker-scoped account and workspace shared across content-only specs so each
+// test creates its own page or table without paying user/org/submodule setup.
+export interface SharedWorkspace {
+  email: string;
+  token: string;
+  orgID: string;
+  wsID: string;
+}
+
 // Screenshot helper type
 type ScreenshotFn = (name: string, options?: { fullPage?: boolean }) => Promise<void>;
 
 // Custom fixtures for extended test
 type CustomFixtures = { takeScreenshot: ScreenshotFn };
+type CustomWorkerFixtures = { sharedWorkspace: SharedWorkspace };
 
 // All fixtures combined
 type AllFixtures = PlaywrightTestArgs & PlaywrightTestOptions & CustomFixtures;
-type AllWorkerFixtures = PlaywrightWorkerArgs & PlaywrightWorkerOptions;
+type AllWorkerFixtures = PlaywrightWorkerArgs & PlaywrightWorkerOptions & CustomWorkerFixtures;
 
 // Test callback type for screenshot tests
 type ScreenshotTestFn = (args: AllFixtures & AllWorkerFixtures, testInfo: TestInfo) => void | Promise<void>;
@@ -274,8 +284,28 @@ interface TestWithScreenshot extends ExtendedTestType {
   screenshot: (title: string, fn: ScreenshotTestFn) => void;
 }
 
-// Extended test with takeScreenshot fixture
-const baseTest = base.extend<CustomFixtures>({
+// Extended test with takeScreenshot and sharedWorkspace fixtures
+const baseTest = base.extend<CustomFixtures, CustomWorkerFixtures>({
+  sharedWorkspace: [
+    async ({ playwright }, use, workerInfo) => {
+      const baseURL = workerInfo.project.use.baseURL;
+      if (!baseURL) throw new Error("Playwright config has no baseURL");
+      const request = await playwright.request.newContext({ baseURL });
+      try {
+        const { email, token } = await registerUser(request, `worker-${workerInfo.workerIndex}`);
+        const client = createClient(request, token);
+        const org = await client.createOrganization({ name: `Worker ${workerInfo.workerIndex} Org` });
+        const ws = await client.org(org.id).createWorkspace({ name: `Worker ${workerInfo.workerIndex} Workspace` });
+        await client.switchWorkspace({ ws_id: ws.id });
+        // Seed one page so the first deep-linked test never races with empty-workspace Welcome creation.
+        await client.ws(ws.id).createPage("0", { title: "Worker Seed", content: "" });
+        await use({ email, token, orgID: org.id, wsID: ws.id });
+      } finally {
+        await request.dispose();
+      }
+    },
+    { scope: "worker" },
+  ],
   takeScreenshot: [
     async ({ page }, use, testInfo: TestInfo) => {
       let hasScreenshot = false;
