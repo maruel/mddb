@@ -383,7 +383,7 @@ func (w *invalidationScreenWriter) Write(p []byte) (int, error) {
 	if strings.HasPrefix(frame, "event: server\n") {
 		w.ready <- struct{}{}
 	}
-	if strings.Contains(frame, "\nevent: workspace\n") {
+	if strings.HasPrefix(frame, "id: ") {
 		_, data, ok := strings.Cut(frame, "\ndata: ")
 		if !ok {
 			return 0, errors.New("workspace frame has no payload")

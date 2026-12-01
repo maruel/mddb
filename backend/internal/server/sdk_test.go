@@ -1,4 +1,4 @@
-// SDK route coverage tests compare the generated client specification with registered JSON endpoints.
+// SDK route coverage tests compare the generated client specification with registered wrapped endpoints.
 package server
 
 import (
@@ -17,6 +17,8 @@ func TestSDKRoutesMatchRouter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// registered maps each wrapped endpoint to whether its handler is raw. A raw
+	// handler, such as a stream or a multipart upload, may stay out of the SDK.
 	registered := make(map[string]bool)
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -32,7 +34,7 @@ func TestSDKRoutesMatchRouter(t *testing.T) {
 			return true
 		}
 		name, ok := wrapper.Fun.(*ast.Ident)
-		if !ok || !strings.HasPrefix(strings.ToLower(name.Name), "wrap") || name.Name == "WrapAuthRaw" {
+		if !ok || !strings.HasPrefix(strings.ToLower(name.Name), "wrap") {
 			return true
 		}
 		lit, ok := call.Args[0].(*ast.BasicLit)
@@ -47,10 +49,10 @@ func TestSDKRoutesMatchRouter(t *testing.T) {
 		if !strings.HasPrefix(pattern, "GET ") && !strings.HasPrefix(pattern, "POST ") {
 			pattern = "GET " + pattern
 		}
-		if registered[pattern] {
+		if _, ok := registered[pattern]; ok {
 			t.Errorf("duplicate router endpoint %s", pattern)
 		}
-		registered[pattern] = true
+		registered[pattern] = name.Name == "WrapAuthRaw"
 		return true
 	})
 
@@ -61,12 +63,12 @@ func TestSDKRoutesMatchRouter(t *testing.T) {
 			t.Errorf("duplicate SDK endpoint %s", pattern)
 		}
 		specified[pattern] = true
-		if !registered[pattern] {
+		if _, ok := registered[pattern]; !ok {
 			t.Errorf("SDK endpoint missing from router: %s", pattern)
 		}
 	}
-	for pattern := range registered {
-		if !specified[pattern] {
+	for pattern, raw := range registered {
+		if !raw && !specified[pattern] {
 			t.Errorf("router endpoint missing from SDK: %s", pattern)
 		}
 	}

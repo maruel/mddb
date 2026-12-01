@@ -324,10 +324,9 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	// Search
 	mux.Handle("POST /api/v1/workspaces/{wsID}/search", WrapWSAuth(sh.Search, svc, hcfg, identityv1.WSRoleViewer, limiters))
 
-	// SSE events (EventSource can't set headers; token accepted as query param)
+	// Workspace event stream
 	sseH := &handlers.SSEHandler{Svc: svc, Cfg: hcfg}
-	sseAuth := WrapAuthRaw(sseH.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters)
-	mux.HandleFunc("GET /api/v1/workspaces/{wsID}/events", sseAuth.ServeHTTP)
+	mux.Handle("GET /api/v1/workspaces/{wsID}/events", WrapAuthRaw(sseH.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters))
 
 	// Notification endpoints - /api/v1/notifications/*
 	notifh := &handlers.NotificationHandler{Svc: svc, Cfg: hcfg}

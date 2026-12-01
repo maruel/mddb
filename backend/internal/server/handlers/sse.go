@@ -3,6 +3,7 @@
 package handlers
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
 	"github.com/gomodedev/gomode/sse"
 	"github.com/maruel/ksid"
+	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	workspacefeed "github.com/maruel/mddb/backend/internal/server/sse"
 )
@@ -27,10 +29,9 @@ type SSEHandler struct {
 // Browser EventSource authenticates with the host session cookie; API clients
 // may supply an Authorization header. Credentials never travel in query strings.
 //
-// Frames: "server" carries the binary revision once at connect, "heartbeat"
-// follows every sseKeepAliveInterval of silence, "workspace" carries a
-// dto.WorkspaceEvent, and "access" is the last frame of a stream the server
-// ended because the access it was admitted with changed.
+// Frames follow the workspaceEvents route of dto.SDKAPI. "heartbeat" repeats
+// every sseKeepAliveInterval, and "access" is the last frame of a stream the
+// server ended.
 //
 // Revocation contract. Admission binds a stream to its login session, its
 // workspace and the user's effective role there; switching the account's
@@ -105,7 +106,12 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Send server revision on connect so clients can detect binary upgrades.
-	if err := stream.Writef("event: server\ndata: {\"revision\":%q}\n\n", h.Cfg.Revision); err != nil {
+	server, err := json.Marshal(&dto.ServerEvent{Revision: h.Cfg.Revision})
+	if err != nil {
+		slog.ErrorContext(ctx, "encode server event", "err", err)
+		return
+	}
+	if err := stream.Writef("event: server\ndata: %s\n\n", server); err != nil {
 		return
 	}
 	if err := stream.Flush(); err != nil {

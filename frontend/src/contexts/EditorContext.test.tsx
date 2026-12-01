@@ -92,14 +92,14 @@ class FakeEventSource extends EventTarget {
   readonly close = vi.fn();
   resync() {
     this.dispatchEvent(
-      new window.MessageEvent("workspace", {
+      new window.MessageEvent("message", {
         data: JSON.stringify({ type: "resync", node_id: "0", actor_id: "0", modified: 0 }),
       }),
     );
   }
   metadata() {
     this.dispatchEvent(
-      new window.MessageEvent("workspace", {
+      new window.MessageEvent("message", {
         data: JSON.stringify({
           type: "node_updated",
           node_id: "one",

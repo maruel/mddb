@@ -49,7 +49,7 @@ func (c *Change) SSE() ([]byte, error) {
 			c.frameErr = err
 			return
 		}
-		c.frame = fmt.Appendf(nil, "id: %d\nevent: workspace\ndata: %s\n\n", c.id, data)
+		c.frame = fmt.Appendf(nil, "id: %d\ndata: %s\n\n", c.id, data)
 	})
 	return c.frame, c.frameErr
 }

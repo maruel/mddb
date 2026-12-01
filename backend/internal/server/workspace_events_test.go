@@ -201,7 +201,10 @@ func (f *eventsFixture) open(t *testing.T, l login, ws ksid.ID) *eventStream {
 				frame.event = event
 			} else if data, ok := strings.CutPrefix(line, "data: "); ok {
 				frame.data = data
-			} else if line == "" && frame.event != "" {
+			} else if line == "" && frame.data != "" {
+				if frame.event == "" {
+					frame.event = "message"
+				}
 				s.frames <- frame
 				frame = sseFrame{}
 			}
@@ -315,7 +318,7 @@ func (s *eventStream) next(t *testing.T) sseFrame {
 
 // receives asserts that the next frame is the workspace event about node.
 func (s *eventStream) receives(t *testing.T, node ksid.ID) {
-	if frame := s.next(t); frame.event != "workspace" || !strings.Contains(frame.data, `"node_id":"`+node.String()+`"`) {
+	if frame := s.next(t); frame.event != "message" || !strings.Contains(frame.data, `"node_id":"`+node.String()+`"`) {
 		t.Fatalf("frame = %+v, want the event of %s", frame, node)
 	}
 }

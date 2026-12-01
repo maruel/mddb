@@ -38,6 +38,7 @@
 - With `token_mode = "scoped"`, upgrade the standalone Go Mode gateway together with mddb: the voice token's `exp` is now a number, so a gateway of one version rejects tokens of the other.
 - `device-login-audit.jsonl` now writes `requested_at` and `decided_at` as seconds; lines from earlier releases keep RFC 3339 strings.
 - The first start discards the IP-origin cache that `server.allow_origins` uses and fetches the IP ranges again.
+- The workspace event stream `GET /api/v1/workspaces/{wsID}/events` sends workspace changes as unnamed SSE messages instead of `event: workspace` frames. An `EventSource` client receives them through `onmessage` or the `message` listener; the `server`, `heartbeat`, and `access` events keep their names. The TypeScript SDK's `ws(wsID).workspaceEvents(query, handlers)` opens the stream and validates every payload.
 
 ## Documentation updates
 

@@ -1635,6 +1635,15 @@ func (r *NotionImportCancelRequest) Validate() error {
 	return nil
 }
 
+// --- Workspace Event Requests ---
+
+// WorkspaceEventsRequest holds the query of the workspace event stream.
+type WorkspaceEventsRequest struct {
+	// SessionID, when set, must name the login session of the credential, so a
+	// stream never outlives a session change in another tab.
+	SessionID ksid.ID `query:"session_id" json:"session_id,omitzero"`
+}
+
 // --- Notification Requests ---
 
 // ListNotificationsRequest is a request to list notifications for the authenticated user.

@@ -63,7 +63,7 @@ class Events extends EventTarget {
   close() {}
   metadata(id: string) {
     this.dispatchEvent(
-      new window.MessageEvent("workspace", {
+      new window.MessageEvent("message", {
         data: JSON.stringify({
           type: "node_updated",
           node_id: id,
@@ -76,7 +76,7 @@ class Events extends EventTarget {
   }
   moved(id: string, parentId: string) {
     this.dispatchEvent(
-      new window.MessageEvent("workspace", {
+      new window.MessageEvent("message", {
         data: JSON.stringify({ type: "node_moved", node_id: id, parent_id: parentId, actor_id: "other", modified: 2 }),
       }),
     );
@@ -528,7 +528,7 @@ describe("WorkspaceContext", () => {
     const old = body("one");
     roots.push(wireResponse({ nodes: initial() }));
     Events.current.dispatchEvent(
-      new window.MessageEvent("workspace", {
+      new window.MessageEvent("message", {
         data: JSON.stringify({ type: "resync", node_id: "0", actor_id: "0", modified: 0 }),
       }),
     );
@@ -1320,7 +1320,11 @@ describe("WorkspaceContext", () => {
     const rootRead = Promise.withResolvers<Response>();
     roots.push(rootRead.promise);
     const schemaRead = transport("table");
-    Events.current.dispatchEvent(new window.MessageEvent("workspace", { data: JSON.stringify({ type: "resync" }) }));
+    Events.current.dispatchEvent(
+      new window.MessageEvent("message", {
+        data: JSON.stringify({ type: "resync", node_id: "0", actor_id: "0", modified: 0 }),
+      }),
+    );
     await waitFor(() => expect(data.loadingNodes()).toBe(true));
     const request = requests.findLast((r) => r.id === "table");
     expect(request).toBeDefined();

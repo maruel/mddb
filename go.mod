@@ -14,7 +14,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.20.5
 	github.com/lmittmann/tint v1.2.1
-	github.com/maruel/apisdkgen v0.4.1-0.20261130213952-12741481e317
+	github.com/maruel/apisdkgen v0.4.1-0.20261201003254-ed6c518eda77
 	github.com/maruel/ksid v0.1.3
 	github.com/mattn/go-colorable v0.1.16
 	github.com/mattn/go-isatty v0.0.24

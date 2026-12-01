@@ -6,7 +6,7 @@ import { cleanup, render, screen } from "@solidjs/testing-library";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
 import { EventSourceProvider, useEventSource } from "./EventSourceContext";
 import type { UserResponse } from "@sdk/types.gen";
-import { localWriteHeaders } from "../useApi";
+import { createApi, localWriteHeaders } from "../useApi";
 
 const testUser: UserResponse = {
   id: "user-1",
@@ -30,7 +30,7 @@ const authValue: AuthContextValue = {
   api: () => {
     throw new Error("api is not used by these tests");
   },
-  wsApi: () => null,
+  wsApi: () => createApi().ws("workspace-1"),
   orgApi: () => null,
   login: () => undefined,
   logout: async () => undefined,
@@ -56,17 +56,17 @@ class MockEventSource {
   }
 
   workspace(actorId: string, source: string | null) {
-    this.listeners.get("workspace")?.(
-      new MessageEvent("workspace", {
-        data: JSON.stringify({
-          type: "node_updated",
-          node_id: "node-1",
-          actor_id: actorId,
-          modified: 123.456,
-          request_id: source ?? undefined,
-        }),
-      }),
-    );
+    this.message({
+      type: "node_updated",
+      node_id: "node-1",
+      actor_id: actorId,
+      modified: 123.456,
+      request_id: source ?? undefined,
+    });
+  }
+
+  message(payload: unknown) {
+    this.listeners.get("message")?.(new MessageEvent("message", { data: JSON.stringify(payload) }));
   }
 
   open() {
@@ -284,6 +284,50 @@ describe("EventSourceProvider", () => {
     ));
     MockEventSource.instances[0]!.workspace("user-2", null);
     expect(screen.getByTestId("latest-modified")).toHaveTextContent("123456");
+  });
+
+  it("rejects a workspace event that does not match its schema", (t) => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    const logged = t.mock.method(console, "error", () => undefined);
+    render(() => (
+      <AuthContext.Provider value={authValue}>
+        <EventSourceProvider>
+          <LatestEvent />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    const source = MockEventSource.instances[0]!;
+    source.message({ type: "node_updated", node_id: "node-1", actor_id: "user-2", modified: "yesterday" });
+    expect(screen.getByTestId("latest-event").textContent).toBe("");
+    expect(logged.mock.callCount()).toBe(1);
+    source.workspace("user-2", null);
+    expect(screen.getByTestId("latest-event")).toHaveTextContent("user-2");
+  });
+
+  it("reloads the page when a stream reports another server revision", (t) => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    // jsdom cannot replace location.reload; it reports the navigation through
+    // console.error instead. The provider keeps the first revision in module
+    // state for the whole process, so this must stay the only test that sends
+    // a server event.
+    const logged = t.mock.method(console, "error", () => undefined);
+    render(() => (
+      <AuthContext.Provider value={authValue}>
+        <EventSourceProvider>
+          <LatestEvent />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    const source = MockEventSource.instances[0]!;
+    const server = (revision: string) =>
+      source.listeners.get("server")?.(new MessageEvent("server", { data: JSON.stringify({ revision }) }));
+    server("rev-a");
+    server("rev-a");
+    expect(logged.mock.callCount()).toBe(0);
+    server("rev-b");
+    expect(logged.mock.calls.map((c) => String(c.arguments[0]))).toEqual([
+      "Not implemented: navigation to another Document",
+    ]);
   });
 
   it("resynchronizes initial REST state on the first open and after recovery", () => {

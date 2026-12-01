@@ -1305,6 +1305,54 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
+/** WorkspaceEventsRequest holds the query of the workspace event stream. */
+export interface WorkspaceEventsRequest {
+  /**
+   * SessionID, when set, must name the login session of the credential, so a
+   * stream never outlives a session change in another tab.
+   */
+  session_id?: string;
+}
+
+/**
+ * WorkspaceEvent is the unnamed message of the workspace event stream: a
+ * real-time workspace update.
+ */
+export interface WorkspaceEvent {
+  /**
+   * SummaryParents identifies at most two listings whose returned child summaries
+   * may change HasChildren after a committed hierarchy mutation.
+   */
+  summary_parents?: string[];
+  /** Revision identifies canonical title/body CAS, not full resource freshness. */
+  revision?: string;
+  /**
+   * ChangeID is an opaque process-epoch invalidation watermark, not a read
+   * snapshot revision. Reconnection or a delivery gap requires resynchronization.
+   */
+  change_id?: string;
+  aspects?: EventAspect[];
+  parent_id?: string;
+  affected_ids?: string[];
+  old_parent_id?: string;
+  type: EventType;
+  node_id: string;
+  record_id?: string;
+  actor_id: string;
+  modified: Date;
+  /** RequestID correlates a change with an individual HTTP write, not authorization. */
+  request_id?: string;
+}
+
+/** ServerEvent is the "server" event that opens every workspace event stream. */
+export interface ServerEvent {
+  /**
+   * Revision identifies the server binary; a changed value on reconnect means
+   * the server was upgraded and the client should reload.
+   */
+  revision: string;
+}
+
 /** ListNotificationsRequest is a request to list notifications for the authenticated user. */
 export interface ListNotificationsRequest {
   Limit: number /* int */;
@@ -1390,31 +1438,4 @@ export interface UploadNodeAssetResponse {
   size: number /* int64 */;
   mime_type: string;
   url: string;
-}
-
-/** WorkspaceEvent is the payload sent to SSE clients for real-time workspace updates. */
-export interface WorkspaceEvent {
-  /**
-   * SummaryParents identifies at most two listings whose returned child summaries
-   * may change HasChildren after a committed hierarchy mutation.
-   */
-  summary_parents?: string[];
-  /** Revision identifies canonical title/body CAS, not full resource freshness. */
-  revision?: string;
-  /**
-   * ChangeID is an opaque process-epoch invalidation watermark, not a read
-   * snapshot revision. Reconnection or a delivery gap requires resynchronization.
-   */
-  change_id?: string;
-  aspects?: EventAspect[];
-  parent_id?: string;
-  affected_ids?: string[];
-  old_parent_id?: string;
-  type: EventType;
-  node_id: string;
-  record_id?: string;
-  actor_id: string;
-  modified: Date;
-  /** RequestID correlates a change with an individual HTTP write, not authorization. */
-  request_id?: string;
 }

@@ -99,6 +99,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/v1/workspaces/{wsID}/nodes/{id}/assets` |  |  | `ListNodeAssetsResponse` |
 | POST | `/api/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete` |  |  | `OkResponse` |
 | POST | `/api/v1/workspaces/{wsID}/search` |  | `SearchRequest` | `SearchResponse` |
+| GET | `/api/v1/workspaces/{wsID}/events` | Streams workspace changes. The server event opens every stream, heartbeat arrives every 30 seconds, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. | Query: `WorkspaceEventsRequestQuery` | `WorkspaceEvent` SSE<br>Named events: `server` (`ServerEvent`), `heartbeat`, `access` |
 | GET | `/api/v1/notifications` |  | Query: `ListNotificationsRequestQuery` | `ListNotificationsResponse` |
 | GET | `/api/v1/notifications/unread-count` |  |  | `UnreadCountResponse` |
 | POST | `/api/v1/notifications/{id}/read` |  |  | `OkResponse` |
@@ -143,6 +144,12 @@ Type notation: `JSONValue` means any valid JSON value.
 | Parameter | Type | Required |
 |-----------|------|----------|
 | `limit` | `int` | yes |
+
+### WorkspaceEventsRequestQuery parameters
+
+| Parameter | Type | Required |
+|-----------|------|----------|
+| `session_id` | `string` |  |
 
 ### ListNotificationsRequestQuery parameters
 
@@ -1761,6 +1768,43 @@ SearchResponse is the response to a search request.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `results` | `SearchResult[]` |  | yes |
+
+### WorkspaceEventsRequest
+
+WorkspaceEventsRequest holds the query of the workspace event stream.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `session_id` | `string` | SessionID, when set, must name the login session of the credential, so a stream never outlives a session change in another tab.<br>Query parameter: `session_id`. |  |
+
+### WorkspaceEvent
+
+WorkspaceEvent is the unnamed message of the workspace event stream: a
+real-time workspace update.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `summary_parents` | `string[]` | SummaryParents identifies at most two listings whose returned child summaries may change HasChildren after a committed hierarchy mutation. |  |
+| `revision` | `string` | Revision identifies canonical title/body CAS, not full resource freshness. |  |
+| `change_id` | `string` | ChangeID is an opaque process-epoch invalidation watermark, not a read snapshot revision. Reconnection or a delivery gap requires resynchronization. |  |
+| `aspects` | `EventAspect[]` |  |  |
+| `parent_id` | `string` |  |  |
+| `affected_ids` | `string[]` |  |  |
+| `old_parent_id` | `string` |  |  |
+| `type` | `EventType` |  | yes |
+| `node_id` | `string` |  | yes |
+| `record_id` | `string` |  |  |
+| `actor_id` | `string` |  | yes |
+| `modified` | `time (seconds)` |  | yes |
+| `request_id` | `string` | RequestID correlates a change with an individual HTTP write, not authorization. |  |
+
+### ServerEvent
+
+ServerEvent is the "server" event that opens every workspace event stream.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `revision` | `string` | Revision identifies the server binary; a changed value on reconnect means the server was upgraded and the client should reload. | yes |
 
 ### ListNotificationsRequest
 

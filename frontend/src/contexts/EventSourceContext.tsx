@@ -26,21 +26,20 @@ const EventSourceCtx = createContext<EventSourceContextValue>();
 let knownRevision: string | null = null;
 
 export const EventSourceProvider: ParentComponent = (props) => {
-  const { user, identity, refreshUser } = useAuth();
+  const { user, wsApi, refreshUser } = useAuth();
   const [lastEvent, setLastEvent] = createSignal<WorkspaceEvent | null>(null);
   const [connected, setConnected] = createSignal(false);
 
   createEffect(() => {
-    const wsId = user()?.workspace_id;
-    identity();
+    // wsApi follows the identity, the session and the active workspace.
+    const ws = wsApi();
     const userId = user()?.id;
-    if (!wsId || typeof EventSource === "undefined") {
+    if (!ws || typeof EventSource === "undefined") {
       setConnected(false);
       return;
     }
 
-    const sid = user()?.session_id;
-    const url = `/api/v1/workspaces/${wsId}/events${sid ? `?session_id=${encodeURIComponent(sid)}` : ""}`;
+    const query = { session_id: user()?.session_id };
     let source: EventSource | null = null;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
     let active = true;
@@ -55,7 +54,37 @@ export const EventSourceProvider: ParentComponent = (props) => {
       close();
       setConnected(false);
       if (!active || !navigator.onLine) return;
-      const es = new EventSource(url);
+      const es = ws.workspaceEvents(query, {
+        onMessage: (evt) => {
+          if (!current()) return;
+          alive();
+          // Suppress only writes the UI explicitly owns. MCP calls remain visible.
+          if (evt.actor_id === userId && isLocalWriteRequest(evt.request_id)) return;
+          setLastEvent(evt);
+        },
+        onError: (err) => {
+          if (current()) console.error("Invalid workspace stream event", err);
+        },
+        onServer: ({ revision }) => {
+          if (!current()) return;
+          alive();
+          if (knownRevision === null) knownRevision = revision;
+          else if (revision !== knownRevision) window.location.reload();
+        },
+        onHeartbeat: () => alive(),
+        onAccess: () => {
+          if (!current()) return;
+          // The server ended this stream because its workspace membership, role or
+          // login changed. Re-read the identity before reconnecting so the page
+          // leaves a lost workspace, adopts a new role, or signs out in place.
+          // An identity change replaces this effect; otherwise reconnect.
+          close();
+          setConnected(false);
+          void refreshUser().finally(() => {
+            if (active && source === null) connect();
+          });
+        },
+      });
       source = es;
       const current = () => active && source === es;
       const alive = () => {
@@ -81,51 +110,6 @@ export const EventSourceProvider: ParentComponent = (props) => {
         if (watchdog !== null) clearTimeout(watchdog);
         watchdog = null;
       };
-      es.addEventListener("heartbeat", alive);
-      es.addEventListener("workspace", (e: MessageEvent<string>) => {
-        if (!current()) return;
-        alive();
-        try {
-          // The stream carries modified as seconds; the SDK type holds a Date.
-          // TODO: this copies decodeTime from sdk/mddb/ts/v1/api.gen.ts, and the
-          // cast below accepts the payload unvalidated. WorkspaceEvent is only an
-          // ExtraSeed in backend/internal/server/dto/v1/sdk.go, so the SDK
-          // generates no decoder for it. Declare the workspace event stream as
-          // an SDK SSE route with SSEEvents in sdk.go, then move
-          // EventSourceProvider onto the generated client and delete this
-          // decoding.
-          const raw = JSON.parse(e.data) as Omit<WorkspaceEvent, "modified"> & { modified: number };
-          const evt: WorkspaceEvent = { ...raw, modified: new Date(Math.round(raw.modified * 1000)) };
-          // Suppress only writes the UI explicitly owns. MCP calls remain visible.
-          if (evt.actor_id === userId && isLocalWriteRequest(evt.request_id)) return;
-          setLastEvent(evt);
-        } catch (err) {
-          console.error("Invalid workspace event", err);
-        }
-      });
-      es.addEventListener("access", () => {
-        if (!current()) return;
-        // The server ended this stream because its workspace membership, role or
-        // login changed. Re-read the identity before reconnecting so the page
-        // leaves a lost workspace, adopts a new role, or signs out in place.
-        // An identity change replaces this effect; otherwise reconnect.
-        close();
-        setConnected(false);
-        void refreshUser().finally(() => {
-          if (active && source === null) connect();
-        });
-      });
-      es.addEventListener("server", (e: MessageEvent<string>) => {
-        if (!current()) return;
-        alive();
-        try {
-          const { revision } = JSON.parse(e.data) as { revision: string };
-          if (knownRevision === null) knownRevision = revision;
-          else if (revision !== knownRevision) window.location.reload();
-        } catch (err) {
-          console.error("Invalid server event", err);
-        }
-      });
       alive();
     };
     const stopObserving = observeNetworkChanges(connect);

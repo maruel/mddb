@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -81,31 +82,33 @@ func TestSSEHandler(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			w, done := f.serve(t, ctx)
 			f.waitFlush(t, w, "initial server frame")
-			f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{
+			want := dto.WorkspaceEvent{
 				Type:     dto.EventNodeUpdated,
 				NodeID:   ksid.NewID(),
 				ActorID:  ksid.NewID(),
 				Modified: apitime.Now(),
-			})
+			}
+			f.svc.Broker.Publish(f.wsID, &want)
 			f.waitFlush(t, w, "workspace frame")
 			cancel()
 			waitDone(t, done)
 
-			body := w.Body()
-			if !strings.Contains(body, "event: server") {
-				t.Fatalf("expected server revision event in body, got: %s", body)
+			// A client disconnect writes no access frame: the stream holds the
+			// server event, then the workspace change as an unnamed message.
+			frames := strings.Split(strings.TrimSuffix(w.Body(), "\n\n"), "\n\n")
+			if len(frames) != 2 || frames[0] != "event: server\ndata: {\"revision\":\"test-revision\"}" {
+				t.Fatalf("frames = %q, want the server event and one message", frames)
 			}
-			if !strings.Contains(body, "test-revision") {
-				t.Fatalf("expected revision in body, got: %s", body)
+			id, data, ok := strings.Cut(frames[1], "\ndata: ")
+			if !ok || !strings.HasPrefix(id, "id: ") || strings.Contains(id, "\n") {
+				t.Fatalf("message frame = %q, want an id and data only", frames[1])
 			}
-			if !strings.Contains(body, "event: workspace") {
-				t.Fatalf("expected SSE event in body, got: %s", body)
+			var got dto.WorkspaceEvent
+			if err := json.Unmarshal([]byte(data), &got); err != nil {
+				t.Fatal(err)
 			}
-			if !strings.Contains(body, `"type":"node_updated"`) {
-				t.Fatalf("expected node_updated in body, got: %s", body)
-			}
-			if strings.Contains(body, "event: access") {
-				t.Fatalf("a client disconnect wrote an access frame: %s", body)
+			if got.Type != want.Type || got.NodeID != want.NodeID || got.ActorID != want.ActorID {
+				t.Fatalf("event = %+v, want %+v", got, want)
 			}
 			ct := w.Header().Get("Content-Type")
 			if ct != "text/event-stream" {

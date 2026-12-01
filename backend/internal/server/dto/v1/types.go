@@ -365,7 +365,8 @@ const (
 	EventAspectSummary   EventAspect = "summary"
 )
 
-// WorkspaceEvent is the payload sent to SSE clients for real-time workspace updates.
+// WorkspaceEvent is the unnamed message of the workspace event stream: a
+// real-time workspace update.
 type WorkspaceEvent struct {
 	// SummaryParents identifies at most two listings whose returned child summaries
 	// may change HasChildren after a committed hierarchy mutation.
@@ -387,6 +388,13 @@ type WorkspaceEvent struct {
 	Modified    apitime.Time  `json:"modified"`
 	// RequestID correlates a change with an individual HTTP write, not authorization.
 	RequestID string `json:"request_id,omitempty"`
+}
+
+// ServerEvent is the "server" event that opens every workspace event stream.
+type ServerEvent struct {
+	// Revision identifies the server binary; a changed value on reconnect means
+	// the server was upgraded and the client should reload.
+	Revision string `json:"revision"`
 }
 
 // --- Notification Types ---

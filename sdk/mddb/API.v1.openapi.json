@@ -1590,6 +1590,114 @@
         }
       }
     },
+    "/api/v1/workspaces/{wsID}/events": {
+      "get": {
+        "operationId": "workspaceEvents",
+        "description": "Streams workspace changes. The server event opens every stream, heartbeat arrives every 30 seconds, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting.",
+        "parameters": [
+          {
+            "name": "wsID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "description": "SessionID, when set, must name the login session of the credential, so a\nstream never outlives a session change in another tab.",
+            "schema": {
+              "description": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent event stream.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/WorkspaceEvent"
+                          }
+                        },
+                        "event": {
+                          "const": "message"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/ServerEvent"
+                          }
+                        },
+                        "event": {
+                          "const": "server"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "heartbeat"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "access"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{wsID}/gomode/focus": {
       "post": {
         "operationId": "updateVoiceFocus",
@@ -6033,6 +6141,19 @@
           "rate_limits"
         ]
       },
+      "ServerEvent": {
+        "type": "object",
+        "description": "ServerEvent is the \"server\" event that opens every workspace event stream.",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "Revision identifies the server binary; a changed value on reconnect means\nthe server was upgraded and the client should reload."
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
       "SessionResponse": {
         "type": "object",
         "description": "SessionResponse is the API representation of a session.",
@@ -6991,7 +7112,7 @@
       },
       "WorkspaceEvent": {
         "type": "object",
-        "description": "WorkspaceEvent is the payload sent to SSE clients for real-time workspace updates.",
+        "description": "WorkspaceEvent is the unnamed message of the workspace event stream: a\nreal-time workspace update.",
         "properties": {
           "actor_id": {
             "description": "string"
@@ -7053,6 +7174,20 @@
           "actor_id",
           "modified"
         ]
+      },
+      "WorkspaceEventsRequest": {
+        "type": "object",
+        "description": "WorkspaceEventsRequest holds the query of the workspace event stream.",
+        "properties": {
+          "session_id": {
+            "description": "SessionID, when set, must name the login session of the credential, so a\nstream never outlives a session change in another tab.",
+            "allOf": [
+              {
+                "description": "string"
+              }
+            ]
+          }
+        }
       },
       "WorkspaceMemberResponse": {
         "type": "object",
