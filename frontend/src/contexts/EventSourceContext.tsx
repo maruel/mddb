@@ -65,11 +65,12 @@ export const EventSourceProvider: ParentComponent = (props) => {
         onError: (err) => {
           if (current()) console.error("Invalid workspace stream event", err);
         },
-        onServer: ({ revision }) => {
+        onServer: ({ revision, heartbeat_interval }) => {
           if (!current()) return;
-          alive();
           if (knownRevision === null) knownRevision = revision;
           else if (revision !== knownRevision) window.location.reload();
+          heartbeat = heartbeat_interval;
+          alive();
         },
         onHeartbeat: () => alive(),
         onAccess: () => {
@@ -87,16 +88,21 @@ export const EventSourceProvider: ParentComponent = (props) => {
       });
       source = es;
       const current = () => active && source === es;
+      // Heartbeat period in seconds from the latest server event; null until the
+      // first one arrives.
+      let heartbeat: number | null = null;
       const alive = () => {
-        if (!current()) return;
+        if (!current() || heartbeat === null) return;
         if (watchdog !== null) clearTimeout(watchdog);
-        // The server sends observable heartbeats every 30 seconds. Three missed
-        // heartbeats replace a socket that never reports its broken route.
-        watchdog = setTimeout(connect, 90_000);
+        // Three missed heartbeats replace a socket that never reports its
+        // broken route.
+        watchdog = setTimeout(connect, 3 * heartbeat * 1000);
       };
       es.onopen = () => {
         if (!current()) return;
-        alive();
+        // The server writes the server event in the same flush as the response
+        // headers, so it arms the watchdog right after this open. Until then,
+        // native EventSource error handling covers the connection.
         setConnected(true);
         // Every open establishes the subscription boundary. Initial REST reads
         // can predate it too; refresh through the same draft-preserving path.
@@ -110,7 +116,6 @@ export const EventSourceProvider: ParentComponent = (props) => {
         if (watchdog !== null) clearTimeout(watchdog);
         watchdog = null;
       };
-      alive();
     };
     const stopObserving = observeNetworkChanges(connect);
     connect();

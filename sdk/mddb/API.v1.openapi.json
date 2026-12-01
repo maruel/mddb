@@ -1593,7 +1593,7 @@
     "/api/v1/workspaces/{wsID}/events": {
       "get": {
         "operationId": "workspaceEvents",
-        "description": "Streams workspace changes. The server event opens every stream, heartbeat arrives every 30 seconds, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting.",
+        "description": "Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting.",
         "parameters": [
           {
             "name": "wsID",
@@ -6145,13 +6145,23 @@
         "type": "object",
         "description": "ServerEvent is the \"server\" event that opens every workspace event stream.",
         "properties": {
+          "heartbeat_interval": {
+            "description": "HeartbeatInterval is the period of the stream's heartbeat events. A\nclient that hears nothing for several periods can replace the stream.",
+            "allOf": [
+              {
+                "type": "number",
+                "description": "Seconds, with millisecond precision."
+              }
+            ]
+          },
           "revision": {
             "type": "string",
             "description": "Revision identifies the server binary; a changed value on reconnect means\nthe server was upgraded and the client should reload."
           }
         },
         "required": [
-          "revision"
+          "revision",
+          "heartbeat_interval"
         ]
       },
       "SessionResponse": {

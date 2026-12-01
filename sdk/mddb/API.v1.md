@@ -99,7 +99,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/v1/workspaces/{wsID}/nodes/{id}/assets` |  |  | `ListNodeAssetsResponse` |
 | POST | `/api/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete` |  |  | `OkResponse` |
 | POST | `/api/v1/workspaces/{wsID}/search` |  | `SearchRequest` | `SearchResponse` |
-| GET | `/api/v1/workspaces/{wsID}/events` | Streams workspace changes. The server event opens every stream, heartbeat arrives every 30 seconds, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. | Query: `WorkspaceEventsRequestQuery` | `WorkspaceEvent` SSE<br>Named events: `server` (`ServerEvent`), `heartbeat`, `access` |
+| GET | `/api/v1/workspaces/{wsID}/events` | Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. | Query: `WorkspaceEventsRequestQuery` | `WorkspaceEvent` SSE<br>Named events: `server` (`ServerEvent`), `heartbeat`, `access` |
 | GET | `/api/v1/notifications` |  | Query: `ListNotificationsRequestQuery` | `ListNotificationsResponse` |
 | GET | `/api/v1/notifications/unread-count` |  |  | `UnreadCountResponse` |
 | POST | `/api/v1/notifications/{id}/read` |  |  | `OkResponse` |
@@ -1805,6 +1805,7 @@ ServerEvent is the "server" event that opens every workspace event stream.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `revision` | `string` | Revision identifies the server binary; a changed value on reconnect means the server was upgraded and the client should reload. | yes |
+| `heartbeat_interval` | `duration (seconds)` | HeartbeatInterval is the period of the stream's heartbeat events. A client that hears nothing for several periods can replace the stream. | yes |
 
 ### ListNotificationsRequest
 

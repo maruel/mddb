@@ -395,6 +395,9 @@ type ServerEvent struct {
 	// Revision identifies the server binary; a changed value on reconnect means
 	// the server was upgraded and the client should reload.
 	Revision string `json:"revision"`
+	// HeartbeatInterval is the period of the stream's heartbeat events. A
+	// client that hears nothing for several periods can replace the stream.
+	HeartbeatInterval apitime.Duration `json:"heartbeat_interval"`
 }
 
 // --- Notification Types ---

@@ -1351,6 +1351,11 @@ export interface ServerEvent {
    * the server was upgraded and the client should reload.
    */
   revision: string;
+  /**
+   * HeartbeatInterval is the period of the stream's heartbeat events. A
+   * client that hears nothing for several periods can replace the stream.
+   */
+  heartbeat_interval: number /* seconds */;
 }
 
 /** ListNotificationsRequest is a request to list notifications for the authenticated user. */

@@ -71,7 +71,9 @@ export function validateWorkspaceEvent(raw: ValidatorInput): WorkspaceEvent {
 export function validateServerEvent(raw: ValidatorInput): ServerEvent {
   const obj = asObject(raw, "ServerEvent");
   if (!Object.prototype.hasOwnProperty.call(obj, "revision")) throw new TypeError("missing required field: ServerEvent.revision");
+  if (!Object.prototype.hasOwnProperty.call(obj, "heartbeat_interval")) throw new TypeError("missing required field: ServerEvent.heartbeat_interval");
   return {
     revision: asString(obj["revision"], "ServerEvent.revision"),
+    heartbeat_interval: asNumber(obj["heartbeat_interval"], "ServerEvent.heartbeat_interval"),
   };
 }

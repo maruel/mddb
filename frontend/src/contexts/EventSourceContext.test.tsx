@@ -40,6 +40,10 @@ const authValue: AuthContextValue = {
   refreshIdentity: async () => false,
 };
 
+// The provider keeps the first server revision in module state for the whole
+// process. Every server event sends this revision except in the reload test.
+const revision = "rev-a";
+
 class MockEventSource {
   static instances: MockEventSource[] = [];
   onopen: ((event: Event) => void) | null = null;
@@ -63,6 +67,14 @@ class MockEventSource {
       modified: 123.456,
       request_id: source ?? undefined,
     });
+  }
+
+  server(payload: { revision: string; heartbeat_interval: number }) {
+    this.listeners.get("server")?.(new MessageEvent("server", { data: JSON.stringify(payload) }));
+  }
+
+  heartbeat() {
+    this.listeners.get("heartbeat")?.(new MessageEvent("heartbeat", { data: "{}" }));
   }
 
   message(payload: unknown) {
@@ -164,12 +176,17 @@ describe("EventSourceProvider", () => {
     ));
     const first = MockEventSource.instances[0]!;
     first.open();
-    for (let i = 0; i < 4; i++) {
-      await vi.advanceTimersByTimeAsync(30_000);
-      first.listeners.get("heartbeat")?.(new MessageEvent("heartbeat", { data: "{}" }));
-    }
+    // The watchdog waits for the period the server event announces.
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(MockEventSource.instances).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(90_000);
+    first.server({ revision, heartbeat_interval: 10 });
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      first.heartbeat();
+    }
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(MockEventSource.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(first.close).toHaveBeenCalledOnce();
     expect(MockEventSource.instances).toHaveLength(2);
     MockEventSource.instances[1]!.open();
@@ -188,6 +205,7 @@ describe("EventSourceProvider", () => {
     ));
     const first = MockEventSource.instances[0]!;
     first.open();
+    first.server({ revision, heartbeat_interval: 30 });
     first.fail();
     await vi.advanceTimersByTimeAsync(180_000);
     expect(MockEventSource.instances).toHaveLength(1);
@@ -196,7 +214,7 @@ describe("EventSourceProvider", () => {
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Connected");
   });
 
-  for (const recovery of ["stall", "offline", "native"] as const) {
+  for (const recovery of ["offline", "native"] as const) {
     it(`resynchronizes after ${recovery} before the initial stream opens`, async (t) => {
       vi.useFakeTimers();
       let online = true;
@@ -209,8 +227,7 @@ describe("EventSourceProvider", () => {
           </EventSourceProvider>
         </AuthContext.Provider>
       ));
-      if (recovery === "stall") await vi.advanceTimersByTimeAsync(90_000);
-      else if (recovery === "offline") {
+      if (recovery === "offline") {
         online = false;
         window.dispatchEvent(new Event("offline"));
         online = true;
@@ -307,9 +324,8 @@ describe("EventSourceProvider", () => {
   it("reloads the page when a stream reports another server revision", (t) => {
     vi.stubGlobal("EventSource", MockEventSource);
     // jsdom cannot replace location.reload; it reports the navigation through
-    // console.error instead. The provider keeps the first revision in module
-    // state for the whole process, so this must stay the only test that sends
-    // a server event.
+    // console.error instead. This must stay the only test that sends a server
+    // event with another revision than `revision`.
     const logged = t.mock.method(console, "error", () => undefined);
     render(() => (
       <AuthContext.Provider value={authValue}>
@@ -319,12 +335,10 @@ describe("EventSourceProvider", () => {
       </AuthContext.Provider>
     ));
     const source = MockEventSource.instances[0]!;
-    const server = (revision: string) =>
-      source.listeners.get("server")?.(new MessageEvent("server", { data: JSON.stringify({ revision }) }));
-    server("rev-a");
-    server("rev-a");
+    source.server({ revision, heartbeat_interval: 30 });
+    source.server({ revision, heartbeat_interval: 30 });
     expect(logged.mock.callCount()).toBe(0);
-    server("rev-b");
+    source.server({ revision: "rev-b", heartbeat_interval: 30 });
     expect(logged.mock.calls.map((c) => String(c.arguments[0]))).toEqual([
       "Not implemented: navigation to another Document",
     ]);

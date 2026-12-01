@@ -11,13 +11,15 @@ import (
 
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
 	"github.com/gomodedev/gomode/sse"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	workspacefeed "github.com/maruel/mddb/backend/internal/server/sse"
 )
 
-const sseKeepAliveInterval = 30 * time.Second
+// heartbeatInterval is the heartbeat period that the server event announces.
+const heartbeatInterval = 30 * time.Second
 
 // SSEHandler serves the Server-Sent Events endpoint for workspace events.
 type SSEHandler struct {
@@ -29,9 +31,10 @@ type SSEHandler struct {
 // Browser EventSource authenticates with the host session cookie; API clients
 // may supply an Authorization header. Credentials never travel in query strings.
 //
-// Frames follow the workspaceEvents route of dto.SDKAPI. "heartbeat" repeats
-// every sseKeepAliveInterval, and "access" is the last frame of a stream the
-// server ended.
+// Frames follow the workspaceEvents route of dto.SDKAPI. "server" opens the
+// stream and announces heartbeatInterval, the period at which
+// "heartbeat" repeats, and "access" is the last frame of a stream the server
+// ended.
 //
 // Revocation contract. Admission binds a stream to its login session, its
 // workspace and the user's effective role there; switching the account's
@@ -84,7 +87,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, workspacefeed.ErrTooManyConnections) {
 		slog.WarnContext(r.Context(), "SSE subscribe failed", "ws", wsID, "user", user.ID, "err", err)
 		// A connection whose client left frees its slot when the next keep-alive write fails.
-		ratelimit.SetRetryAfter(w.Header(), sseKeepAliveInterval)
+		ratelimit.SetRetryAfter(w.Header(), heartbeatInterval)
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
 		return
 	}
@@ -105,8 +108,10 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Send server revision on connect so clients can detect binary upgrades.
-	server, err := json.Marshal(&dto.ServerEvent{Revision: h.Cfg.Revision})
+	// The server event carries the revision so clients detect binary upgrades,
+	// and the heartbeat period so they detect a silent stream. It goes out in
+	// the same flush as the response headers.
+	server, err := json.Marshal(&dto.ServerEvent{Revision: h.Cfg.Revision, HeartbeatInterval: apitime.FromDuration(heartbeatInterval)})
 	if err != nil {
 		slog.ErrorContext(ctx, "encode server event", "err", err)
 		return
@@ -118,7 +123,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ticker := time.NewTicker(sseKeepAliveInterval)
+	ticker := time.NewTicker(heartbeatInterval)
 	defer ticker.Stop()
 
 	for {

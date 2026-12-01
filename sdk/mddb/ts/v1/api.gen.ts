@@ -386,7 +386,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     listNodeAssets: (id: string, signal?: AbortSignal): Promise<ListNodeAssetsResponse> => request<ListNodeAssetsResponse>("GET", `/api/v1/workspaces/${encodeURIComponent(wsID)}/nodes/${encodeURIComponent(id)}/assets`, undefined, undefined, signal, decodeListNodeAssetsResponse),
     deleteNodeAsset: (id: string, name: string, signal?: AbortSignal): Promise<OkResponse> => request<OkResponse>("POST", `/api/v1/workspaces/${encodeURIComponent(wsID)}/nodes/${encodeURIComponent(id)}/assets/${encodeURIComponent(name)}/delete`, undefined, undefined, signal),
     search: (req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> => request<SearchResponse>("POST", `/api/v1/workspaces/${encodeURIComponent(wsID)}/search`, req, undefined, signal, decodeSearchResponse),
-    /** Streams workspace changes. The server event opens every stream, heartbeat arrives every 30 seconds, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. */
+    /** Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. */
     workspaceEvents: (query: Omit<WorkspaceEventsRequest, "session_id"> & Partial<Pick<WorkspaceEventsRequest, "session_id">>, handlers: WorkspaceEventsHandlers): EventSource => {
       const search = new URLSearchParams();
       if (query["session_id"] !== undefined && query["session_id"] !== null) search.set("session_id", String(query["session_id"]));

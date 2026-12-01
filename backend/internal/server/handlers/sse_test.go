@@ -96,7 +96,7 @@ func TestSSEHandler(t *testing.T) {
 			// A client disconnect writes no access frame: the stream holds the
 			// server event, then the workspace change as an unnamed message.
 			frames := strings.Split(strings.TrimSuffix(w.Body(), "\n\n"), "\n\n")
-			if len(frames) != 2 || frames[0] != "event: server\ndata: {\"revision\":\"test-revision\"}" {
+			if len(frames) != 2 || frames[0] != "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}" {
 				t.Fatalf("frames = %q, want the server event and one message", frames)
 			}
 			id, data, ok := strings.Cut(frames[1], "\ndata: ")
@@ -127,7 +127,7 @@ func TestSSEHandler(t *testing.T) {
 				cancel()
 				<-done
 				synctest.Wait()
-				want := "event: server\ndata: {\"revision\":\"test-revision\"}\n\nevent: heartbeat\ndata: {}\n\n"
+				want := "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}\n\nevent: heartbeat\ndata: {}\n\n"
 				if got := w.Body(); got != want {
 					t.Fatalf("frames = %q, want %q", got, want)
 				}
@@ -164,10 +164,10 @@ func TestSSEHandler(t *testing.T) {
 								}
 								// A session ends at once; memberships at the next delivery.
 								if change != "session" && idle {
-									time.Sleep(sseKeepAliveInterval)
+									time.Sleep(heartbeatInterval)
 								}
 								<-done
-								want := "event: server\ndata: {\"revision\":\"test-revision\"}\n\nevent: access\ndata: {}\n\n"
+								want := "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}\n\nevent: access\ndata: {}\n\n"
 								if got := w.Body(); got != want {
 									t.Fatalf("frames = %q, want %q", got, want)
 								}
@@ -193,7 +193,7 @@ func TestSSEHandler(t *testing.T) {
 					events = append(events, strings.TrimPrefix(name, "event: "))
 				}
 				// A tick that ties with the expiry instant may not be written.
-				heartbeats := int(life/sseKeepAliveInterval) - 1
+				heartbeats := int(life/heartbeatInterval) - 1
 				if len(events) < heartbeats+2 || events[0] != "server" || events[len(events)-1] != "access" {
 					t.Fatalf("events = %q, want server, at least %d heartbeats, then access", events, heartbeats)
 				}
