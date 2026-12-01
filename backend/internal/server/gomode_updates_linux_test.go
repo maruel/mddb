@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 	"github.com/maruel/mddb/backend/internal/testlog"
 
 	"github.com/gomodedev/gomode/mcp"
@@ -80,7 +79,7 @@ func BenchmarkWorkspaceInvalidations(b *testing.B) {
 					}
 				}
 				nodeH := &handlers.NodeHandler{Svc: env.services}
-				reg := &invalidationMeasuredRegistry{workspaceRegistry: &workspaceRegistry{svc: env.services, nodeH: nodeH, user: user, wsID: wsID, role: identityv1.WSRoleAdmin, focus: newVoiceFocusState()}}
+				reg := &invalidationMeasuredRegistry{workspaceRegistry: &workspaceRegistry{svc: env.services, nodeH: nodeH, user: user, wsID: wsID, access: workspaceAdmission(b, env.services, user, wsID), focus: newVoiceFocusState()}}
 				uri := reg.nodeURI(watched.ID)
 				h := &mcp.Handler{Log: testlog.New(b), Registry: reg, Sessions: mcp.NewSessionStore(func(context.Context) (string, error) { return "benchmark-owner", nil })}
 				ctx, cancel := context.WithCancel(b.Context())

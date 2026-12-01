@@ -150,7 +150,7 @@ func TestWorkspaceHistory(t *testing.T) {
 
 func subscribeWorkspaceChanges(t *testing.T, broker *sse.Broker, wsID ksid.ID, interest *sse.EventInterest) (<-chan *sse.Change, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(t.Context())
-	events, err := broker.Subscribe(ctx, wsID, 0, interest)
+	events, err := broker.Subscribe(ctx, wsID, 0, interest, nil)
 	if err != nil {
 		cancel()
 		t.Fatal(err)

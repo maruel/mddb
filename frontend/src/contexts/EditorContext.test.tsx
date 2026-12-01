@@ -90,6 +90,17 @@ class FakeEventSource extends EventTarget {
     FakeEventSource.current = this;
   }
   readonly close = vi.fn();
+  // open opens a stream that did not resume, as the first stream of a page.
+  // Its revision matches EventSourceContext.test.tsx: the provider keeps the
+  // first revision it sees for the whole test process.
+  open() {
+    this.onopen?.(new Event("open"));
+    this.dispatchEvent(
+      new MessageEvent("server", {
+        data: JSON.stringify({ revision: "rev-a", heartbeat_interval: 30, change_id: "c0", resumed: false }),
+      }),
+    );
+  }
   resync() {
     this.dispatchEvent(
       new window.MessageEvent("message", {
@@ -605,10 +616,10 @@ describe("EditorContext", () => {
       navigate("/w/workspace/two");
       await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
       firstTitle = "Fresh active page";
-      if (openBeforeReturn) FakeEventSource.current.onopen?.(new Event("open"));
+      if (openBeforeReturn) FakeEventSource.current.open();
       navigate("/w/workspace/one");
       await waitFor(() => expect(currentPath).toBe("/w/workspace/one"));
-      if (!openBeforeReturn) FakeEventSource.current.onopen?.(new Event("open"));
+      if (!openBeforeReturn) FakeEventSource.current.open();
       await waitFor(() => expect(editor.title()).toBe("Fresh active page"));
       destination.resolve(wireResponse(node("two", "Canceled destination", firstRevision)));
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -636,7 +647,7 @@ describe("EditorContext", () => {
     nodeResponse = destination.promise;
     mount();
     await waitFor(() => expect(editor.title()).toBe("Original"));
-    FakeEventSource.current.onopen?.(new Event("open"));
+    FakeEventSource.current.open();
     await waitFor(() => expect(workspace.loadingNodeId()).toBe("one"));
     navigate("/w/workspace/two");
     await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
@@ -665,7 +676,7 @@ describe("EditorContext", () => {
       await waitFor(() => expect(editor.title()).toBe("Original"));
       navigate("/w/workspace/two");
       await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
-      FakeEventSource.current.onopen?.(new Event("open"));
+      FakeEventSource.current.open();
       if (replacement === "destination") {
         destination.resolve(wireResponse(node("two", "Other", firstRevision)));
         await waitFor(() => expect(editor.title()).toBe("Other"));
@@ -699,7 +710,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(editor.title()).toBe("Original"));
     navigate("/w/workspace/two");
     await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
-    FakeEventSource.current.onopen?.(new Event("open"));
+    FakeEventSource.current.open();
     navigate("/w/workspace/one");
     await waitFor(() => expect(reads).toBe(2));
     editor.handleContentChange("Private returned draft");
@@ -720,7 +731,7 @@ describe("EditorContext", () => {
     const switched = workspace.switchWorkspace("other");
     await waitFor(() => expect(workspace.switchingWorkspace()).toBe(true));
     firstTitle = "Fresh after failed switch";
-    FakeEventSource.current.onopen?.(new Event("open"));
+    FakeEventSource.current.open();
     switching.reject(new TypeError("Switch connection lost"));
     await expect(switched).rejects.toThrow("Switch connection lost");
     await waitFor(() => expect(editor.title()).toBe("Fresh after failed switch"));
@@ -835,7 +846,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(workspace.breadcrumbPath()).toHaveLength(2));
     editor.handleContentChange("Private body");
     refreshing = true;
-    FakeEventSource.current.onopen?.(new Event("open"));
+    FakeEventSource.current.open();
     await waitFor(() => expect(parentReads).toBe(2));
     failing.reject(new TypeError("Ancestor connection lost"));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("Breadcrumb refresh failed", expect.any(TypeError)));
@@ -869,7 +880,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(editor.title()).toBe("Original"));
     navigate("/w/workspace/two");
     await waitFor(() => expect(workspace.loadingNodeId()).toBe("two"));
-    FakeEventSource.current.onopen?.(new Event("open"));
+    FakeEventSource.current.open();
     expect(editor.editingLocked()).toBe(true);
     destination.resolve(wireResponse(node("two", "Other", firstRevision)));
     await waitFor(() => expect(editor.title()).toBe("Other"));
@@ -934,7 +945,7 @@ describe("EditorContext", () => {
       }
       if (dirty) editor.handleContentChange("Private body");
       moved = true;
-      FakeEventSource.current.onopen?.(new Event("open"));
+      FakeEventSource.current.open();
       top.resolve(wireResponse(node("top", "Old top", firstRevision)));
       await waitFor(() =>
         expect(workspace.breadcrumbPath().map((entry) => entry.title)).toEqual(["Renamed middle", "Original"]),

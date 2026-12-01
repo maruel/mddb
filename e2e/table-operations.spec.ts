@@ -385,6 +385,18 @@ test.describe("Table Creation and Basic Operations", () => {
             await ws.deleteTable(tableId);
           }
           if (delivery === "reconnect") {
+            // A resumed stream replays the change, and a column event does not
+            // reload the document. Drop the cursor so this reconnect cannot
+            // resume and resyncs through both canonical reads.
+            await page.route(
+              (url) => url.pathname.endsWith("/events"),
+              async (route) => {
+                const url = new URL(route.request().url());
+                url.searchParams.delete("cursor");
+                const { "last-event-id": _, ...headers } = route.request().headers();
+                await route.continue({ url: url.toString(), headers });
+              },
+            );
             holdDocument = true;
             holdSchema = true;
             await page.context().setOffline(false);

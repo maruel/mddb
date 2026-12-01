@@ -173,7 +173,7 @@ func TestChildrenResources(t *testing.T) {
 
 	for _, retirement := range []string{"Release", "Eviction"} {
 		t.Run("SuccessfulReadSurvives"+retirement, func(t *testing.T) {
-			reg := &workspaceRegistry{svc: env.services, user: user, wsID: ws, role: identityv1.WSRoleAdmin, focus: newVoiceFocusState()}
+			reg := &workspaceRegistry{svc: env.services, user: user, wsID: ws, access: workspaceAdmission(t, env.services, user, ws), focus: newVoiceFocusState()}
 			key := voiceFocusKey{user: user.ID, login: login.ID, session: conversationSession(ctx)}
 			changes, unsubscribe := reg.focus.subscribe(ctx, key)
 			t.Cleanup(unsubscribe)
@@ -248,7 +248,7 @@ func TestChildrenResources(t *testing.T) {
 	}
 
 	t.Run("CanceledRegistrationCannotComplete", func(t *testing.T) {
-		reg := &workspaceRegistry{svc: env.services, user: user, wsID: ws, role: identityv1.WSRoleAdmin, focus: newVoiceFocusState()}
+		reg := &workspaceRegistry{svc: env.services, user: user, wsID: ws, access: workspaceAdmission(t, env.services, user, ws), focus: newVoiceFocusState()}
 		query := childrenResource{workspace: ws, parent: parent}
 		read, err := reg.beginResourceRead(ctx, query.uri(), parent, 0, watchChildren)
 		if err != nil {
@@ -286,7 +286,7 @@ func TestChildrenResources(t *testing.T) {
 	})
 
 	t.Run("PreReadReconciliation", func(t *testing.T) {
-		reg := &workspaceRegistry{svc: env.services, nodeH: &handlers.NodeHandler{Svc: env.services}, user: user, wsID: ws, role: identityv1.WSRoleAdmin, focus: newVoiceFocusState()}
+		reg := &workspaceRegistry{svc: env.services, nodeH: &handlers.NodeHandler{Svc: env.services}, user: user, wsID: ws, access: workspaceAdmission(t, env.services, user, ws), focus: newVoiceFocusState()}
 		query := childrenResource{workspace: ws, parent: parent}
 		ticket, err := reg.beginResourceRead(ctx, query.uri(), parent, 0, watchChildren)
 		if err != nil {

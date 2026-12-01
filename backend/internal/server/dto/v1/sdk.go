@@ -107,7 +107,7 @@ var SDKAPI = apispec.Config[ErrorCode]{
 		{Name: "search", Method: "POST", Path: "/api/v1/workspaces/{wsID}/search", Req: reflect.TypeFor[SearchRequest](), Resp: reflect.TypeFor[SearchResponse]()},
 		{
 			Name:   "workspaceEvents",
-			Doc:    "Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting.",
+			Doc:    "Streams workspace changes. The server event opens every stream, announces the heartbeat period, and reports whether the stream resumed after the cursor of the Last-Event-ID header or the cursor query; refresh over REST when it did not. Heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity and reconnect without a cursor.",
 			Method: "GET",
 			Path:   "/api/v1/workspaces/{wsID}/events",
 			Query:  reflect.TypeFor[WorkspaceEventsRequest](),

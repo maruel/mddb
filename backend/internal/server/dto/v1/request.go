@@ -1642,6 +1642,10 @@ type WorkspaceEventsRequest struct {
 	// SessionID, when set, must name the login session of the credential, so a
 	// stream never outlives a session change in another tab.
 	SessionID ksid.ID `query:"session_id" json:"session_id,omitzero"`
+	// Cursor resumes a stream that the client reopens itself after the latest
+	// change_id it handled. A Last-Event-ID header, which a native EventSource
+	// reconnect sends, overrides it.
+	Cursor string `query:"cursor" json:"cursor,omitempty"`
 }
 
 // --- Notification Requests ---

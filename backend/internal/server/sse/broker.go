@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -22,15 +25,26 @@ const (
 	subscriberBufSize = 64
 	// maxConnsPerUser is the maximum concurrent SSE connections per user per workspace.
 	maxConnsPerUser = 5
+	// replayLimit bounds the recent changes each workspace keeps for resumption.
+	// A replay must fit the empty buffer of a new subscriber, and a live
+	// subscriber that falls further behind receives a resync anyway, so a longer
+	// history would not let more streams resume.
+	replayLimit = subscriberBufSize
+	// replayRetention keeps the recent changes of a workspace after its last
+	// subscriber leaves. It covers a native reconnect, a watchdog replacement
+	// after three missed 30 s heartbeats, and a short network outage. A client
+	// away for longer refreshes over REST.
+	replayRetention = 5 * time.Minute
 )
 
 // Change is an immutable workspace invalidation shared by all interested readers.
 // WorkspaceEvent and the frame returned by SSE must not be modified. ChangeID
-// identifies invalidation delivery within this process, not resource revisions.
+// is the stream cursor after this change, not a resource revision.
 type Change struct {
 	dto.WorkspaceEvent
 
 	id        int64
+	published time.Time
 	frameOnce sync.Once
 	frame     []byte
 	frameErr  error
@@ -49,7 +63,7 @@ func (c *Change) SSE() ([]byte, error) {
 			c.frameErr = err
 			return
 		}
-		c.frame = fmt.Appendf(nil, "id: %d\ndata: %s\n\n", c.id, data)
+		c.frame = fmt.Appendf(nil, "id: %s\ndata: %s\n\n", c.ChangeID, data)
 	})
 	return c.frame, c.frameErr
 }
@@ -104,6 +118,12 @@ func RecordResourceChanged(event *dto.WorkspaceEvent, id, record ksid.ID) bool {
 type Feed struct {
 	Events <-chan *Change
 	Wake   <-chan struct{}
+	// Cursor is the position Events starts after: the requested cursor when
+	// Resumed, otherwise the publication position at registration.
+	Cursor string
+	// Resumed reports that Events first replays every interesting change after
+	// the requested cursor. Otherwise the reader has missed an unknown set.
+	Resumed bool
 
 	broker *Broker
 	sub    *subscriber
@@ -149,33 +169,59 @@ func NodeResourceChanged(event *dto.WorkspaceEvent, id ksid.ID) bool {
 }
 
 // Broker fans out typed workspace invalidations without blocking publishers.
+//
+// Cursors have the form "<epoch>:<workspace>:<sequence>". The per-process
+// epoch keeps a restarted server from reading a cursor of its predecessor,
+// whose sequences restart at zero.
 type Broker struct {
 	mu         sync.Mutex
-	workspaces map[ksid.ID]map[*subscriber]struct{}
-	// epoch prevents watermarks from comparing equal across process lifetimes.
+	workspaces map[ksid.ID]*workspaceFeed
+	// idle lists workspaces in the order their last subscriber left. Every
+	// registration, departure and publication forgets those idle for
+	// replayRetention, so the history needs no timer.
+	idle    []idleWorkspace
 	epoch   string
 	eventID int64
 }
 
 // NewBroker creates a ready-to-use Broker.
 func NewBroker() *Broker {
-	return &Broker{workspaces: make(map[ksid.ID]map[*subscriber]struct{}), epoch: ksid.NewID().String()}
+	return &Broker{workspaces: make(map[ksid.ID]*workspaceFeed), epoch: ksid.NewID().String()}
 }
 
 // Subscribe registers before returning and closes the feed when ctx ends. A
 // nonzero screenUser applies the per-user screen connection limit; internal MCP
 // streams use zero and retain their transport-owned session admission. Overflow discards queued effects
 // and delivers a scope-local resync without actor, request or target identities.
-func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, interest *EventInterest) (*Feed, error) {
+//
+// A non-nil resume continues the feed when its cursor comes from this process
+// and workspace, the retained history still covers it, and the reader has had
+// access since the cursor's position: that position was reached strictly
+// after resume.AccessSince, at the millisecond precision of stored
+// memberships, so a tie fails. The position's time is the publication of the
+// latest retained change at or before it, or the start of the history: a lower
+// bound, so the check errs toward refusing. A resumed feed's Events then
+// receives, under the publisher lock, the retained changes after the cursor
+// that interest selects, then every later publication, without a gap or a
+// duplicate. Otherwise the feed is not Resumed and the reader must resync.
+func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, interest *EventInterest, resume *Resume) (*Feed, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	subs := b.workspaces[wsID]
+	b.forgetIdleLocked()
+	w := b.workspaces[wsID]
+	if w == nil {
+		// A new history starts at a position of its own, so a cursor issued for
+		// a forgotten history of this workspace is older than its floor.
+		b.eventID++
+		w = &workspaceFeed{subs: make(map[*subscriber]struct{}), floor: b.eventID, floorTime: time.Now()}
+		b.workspaces[wsID] = w
+	}
 	if screenUser != 0 {
 		var count int
-		for sub := range subs {
+		for sub := range w.subs {
 			if sub.userID == screenUser {
 				count++
 			}
@@ -184,24 +230,34 @@ func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, intere
 			return nil, fmt.Errorf("%w (max %d per user per workspace)", ErrTooManyConnections, maxConnsPerUser)
 		}
 	}
-	if subs == nil {
-		subs = make(map[*subscriber]struct{})
-		b.workspaces[wsID] = subs
-	}
 	sub := &subscriber{userID: screenUser, ch: make(chan *Change, subscriberBufSize), wake: make(chan struct{}, 1)}
 	sub.setInterest(interest)
-	subs[sub] = struct{}{}
+	feed := &Feed{Events: sub.ch, Wake: sub.wake, Cursor: b.cursorLocked(wsID, b.eventID), broker: b, sub: sub, ctx: ctx}
+	if resume != nil {
+		if after, ok := b.parseCursorLocked(wsID, resume.Cursor); ok && after >= w.floor && w.reachedAt(after).UnixMilli() > resume.AccessSince.UnixMilli() {
+			for _, c := range w.recent {
+				if c.id > after && sub.matches(&c.WorkspaceEvent) {
+					sub.ch <- c
+				}
+			}
+			feed.Cursor = resume.Cursor
+			feed.Resumed = true
+		}
+	}
+	w.subs[sub] = struct{}{}
 	context.AfterFunc(ctx, func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		delete(subs, sub)
-		if len(subs) == 0 {
-			delete(b.workspaces, wsID)
+		delete(w.subs, sub)
+		if len(w.subs) == 0 {
+			w.idleSince = time.Now()
+			b.idle = append(b.idle, idleWorkspace{id: wsID, since: w.idleSince})
 		}
+		b.forgetIdleLocked()
 		close(sub.ch)
 		close(sub.wake)
 	})
-	return &Feed{Events: sub.ch, Wake: sub.wake, broker: b, sub: sub, ctx: ctx}, nil
+	return feed, nil
 }
 
 // Publish shares one immutable typed change and one lazy screen encoding across
@@ -210,13 +266,20 @@ func (b *Broker) Publish(wsID ksid.ID, event *dto.WorkspaceEvent) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.eventID++
-	change := &Change{WorkspaceEvent: *event, id: b.eventID}
+	b.forgetIdleLocked()
+	w := b.workspaces[wsID]
+	if w == nil {
+		// Nobody receives this change, and a later history starts after it.
+		return
+	}
+	change := &Change{WorkspaceEvent: *event, id: b.eventID, published: time.Now()}
 	change.Aspects = slices.Clone(event.Aspects)
 	change.AffectedIDs = slices.Clone(event.AffectedIDs)
 	change.SummaryParents = slices.Clone(event.SummaryParents)
-	change.ChangeID = fmt.Sprintf("%s:%d", b.epoch, b.eventID)
+	change.ChangeID = b.cursorLocked(wsID, b.eventID)
+	w.record(change)
 	var gap *Change
-	for sub := range b.workspaces[wsID] {
+	for sub := range w.subs {
 		if !sub.matches(event) {
 			continue
 		}
@@ -234,6 +297,94 @@ func (b *Broker) Publish(wsID ksid.ID, event *dto.WorkspaceEvent) {
 		default:
 		}
 	}
+}
+
+// forgetIdleLocked deletes the workspaces whose last subscriber left at least
+// replayRetention ago and that nobody subscribed to since.
+func (b *Broker) forgetIdleLocked() {
+	now := time.Now()
+	n := 0
+	for _, e := range b.idle {
+		if now.Sub(e.since) < replayRetention {
+			break
+		}
+		n++
+		if w := b.workspaces[e.id]; w != nil && len(w.subs) == 0 && w.idleSince.Equal(e.since) {
+			delete(b.workspaces, e.id)
+		}
+	}
+	b.idle = slices.Delete(b.idle, 0, n)
+}
+
+func (b *Broker) cursorLocked(wsID ksid.ID, seq int64) string {
+	return b.epoch + ":" + wsID.String() + ":" + strconv.FormatInt(seq, 10)
+}
+
+// parseCursorLocked returns the sequence of a canonical cursor that this broker
+// issued for wsID.
+func (b *Broker) parseCursorLocked(wsID ksid.ID, cursor string) (int64, bool) {
+	epoch, rest, _ := strings.Cut(cursor, ":")
+	ws, digits, _ := strings.Cut(rest, ":")
+	if epoch != b.epoch || ws != wsID.String() {
+		return 0, false
+	}
+	seq, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || seq < 0 || seq > b.eventID || strconv.FormatInt(seq, 10) != digits {
+		return 0, false
+	}
+	return seq, true
+}
+
+// Resume asks Subscribe to continue a reader's feed after Cursor.
+type Resume struct {
+	// Cursor is the latest change_id the reader handled.
+	Cursor string
+	// AccessSince is when the reader's current, uninterrupted access to the
+	// workspace began, from the admission that the caller performed.
+	AccessSince time.Time
+}
+
+// workspaceFeed holds the subscribers of a workspace and its recent changes.
+type workspaceFeed struct {
+	subs map[*subscriber]struct{}
+	// recent holds the latest changes, oldest first. It holds every change of
+	// the workspace published after floor. floorTime is when the history
+	// reached floor: its creation, or the publication of the evicted change.
+	recent    []*Change
+	floor     int64
+	floorTime time.Time
+	// idleSince is when the latest departure left subs empty.
+	idleSince time.Time
+}
+
+func (w *workspaceFeed) record(c *Change) {
+	if len(w.recent) < replayLimit {
+		w.recent = append(w.recent, c)
+		return
+	}
+	w.floor = w.recent[0].id
+	w.floorTime = w.recent[0].published
+	copy(w.recent, w.recent[1:])
+	w.recent[len(w.recent)-1] = c
+}
+
+// reachedAt returns a lower bound of when the history reached position after,
+// which must be at least floor.
+func (w *workspaceFeed) reachedAt(after int64) time.Time {
+	t := w.floorTime
+	for _, c := range w.recent {
+		if c.id > after {
+			break
+		}
+		t = c.published
+	}
+	return t
+}
+
+// idleWorkspace records the departure of the last subscriber of a workspace.
+type idleWorkspace struct {
+	id    ksid.ID
+	since time.Time
 }
 
 func drain[T any](ch <-chan T) {

@@ -4,6 +4,7 @@
 
 - Go Mode glasses can jump between headings on a displayed page. A Yes gesture advances and a No gesture goes back when the connected glasses support it. Swipe to scroll the text one line at a time.
 - Guests: someone outside the organization who accepts a workspace invitation joins as a guest instead of an organization member. A guest uses only the workspaces it was invited to, as an editor or viewer, and does not see the organization's settings. Guests count against a separate organization limit, `Max Guests (Org)`, not the member limit. An organization can let only its administrators invite guests. An organization administrator can make a guest a member, and an organization invitation does the same. Organization owners and administrators are notified when a guest joins a workspace.
+- An open page that loses its connection for a few minutes or less catches up on the changes it missed when it reconnects, instead of reloading the workspace tree and the open document.
 
 ## Fixes
 
@@ -40,6 +41,7 @@
 - The `server` event that opens each workspace event stream now carries the required `heartbeat_interval`, the heartbeat period in seconds. The browser replaces a stream that stays silent for three periods. Read the period from this field instead of assuming 30 seconds.
 - The first start discards the IP-origin cache that `server.allow_origins` uses and fetches the IP ranges again.
 - The workspace event stream `GET /api/v1/workspaces/{wsID}/events` sends workspace changes as unnamed SSE messages instead of `event: workspace` frames. An `EventSource` client receives them through `onmessage` or the `message` listener; the `server`, `heartbeat`, and `access` events keep their names. The TypeScript SDK's `ws(wsID).workspaceEvents(query, handlers)` opens the stream and validates every payload.
+- Each workspace event stream opens with `retry: 1000`, and each change's `id` is an opaque cursor. To resume after a dropped connection, reconnect with the `Last-Event-ID` header or the `cursor` query parameter set to the latest `change_id`. The `server` event now carries the required `change_id`, the cursor the stream starts after, and `resumed`. When `resumed` is false, refresh over REST: the server restarted, the cursor is older than the last 64 changes of the workspace, nobody watched the workspace for 5 minutes, or the user's organization membership or organization role, or a member's or guest's workspace membership, is newer than the cursor. Removing and re-adding a member, or changing a member's organization role, also ends that member's open streams with `access`, and withdraws and ends their MCP resource subscriptions as a role change does. Organization memberships record the time of their latest role change in `role_since`; rows from earlier releases have none, so mddb dates their role from `created`. A client that refreshed on every open of the stream must refresh only when `resumed` is false.
 
 ## Documentation updates
 

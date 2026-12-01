@@ -174,11 +174,11 @@ func checkWSMembership(
 	svc *handlers.Services,
 	requiredRole identityv1.WorkspaceRole,
 ) *dto.APIError {
-	role, err := svc.EffectiveWorkspaceRole(user, wsID)
+	access, err := svc.WorkspaceAccess(user, wsID)
 	if err != nil {
 		return err
 	}
-	if !hasWSPermission(role, requiredRole) {
+	if !hasWSPermission(access.Role, requiredRole) {
 		return dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: insufficient permissions")
 	}
 	return nil

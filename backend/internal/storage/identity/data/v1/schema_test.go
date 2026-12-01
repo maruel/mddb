@@ -35,6 +35,7 @@ func TestRows(t *testing.T) {
 		"OrganizationInvitation":      &OrganizationInvitation{ID: 2, OrganizationID: 4, Email: "a@example.com", Role: OrgRoleAdmin, Token: "t", InvitedBy: 6, ExpiresAt: at, Created: at, ClaimedBy: 8, AcceptedAt: at},
 		"OrganizationInvitation/open": &OrganizationInvitation{ID: 2, OrganizationID: 4, Role: OrgRoleMember, Token: "t", InvitedBy: 6, ExpiresAt: at, Created: at},
 		"OrganizationMembership":      &OrganizationMembership{ID: 2, UserID: 4, OrganizationID: 6, Role: OrgRoleOwner, Created: at},
+		"OrganizationMembership/role": &OrganizationMembership{ID: 2, UserID: 4, OrganizationID: 6, Role: OrgRoleAdmin, Created: at, RoleSince: at},
 		"PushSubscription/legacy":     &PushSubscription{ID: 2, UserID: 4, Endpoint: "https://push.example.com", P256dh: "p", Auth: "a", Created: at},
 		"PushSubscription/registered": &PushSubscription{ID: 2, UserID: 4, Endpoint: "https://push.example.com", P256dh: "p", Auth: "a", Created: at, SessionID: 6},
 		"Session":                     &Session{ID: 2, UserID: 4, TokenHash: "h", DeviceInfo: "d", IPAddress: "203.0.113.5", CountryCode: "CA", Created: at, LastUsed: at, ExpiresAt: at, RevokedAt: at},

@@ -192,7 +192,10 @@ test("hybrid page removal refreshes another client's tree without discarding its
   await observer.close();
 });
 
-test("network recovery refreshes remote changes and retains an unsaved draft", async ({ page, request }) => {
+test("network recovery resumes the stream with remote changes and retains an unsaved draft", async ({
+  page,
+  request,
+}) => {
   const { token } = await registerUser(request, "network-recovery");
   const client = createClient(request, token);
   await gotoWithSession(page, token);
@@ -211,9 +214,18 @@ test("network recovery refreshes remote changes and retains an unsaved draft", a
     title: "Changed while offline",
     content: "Fresh remote content",
   });
+  // The reopened stream resumes after the last cursor and replays the edit, so
+  // the page does not refresh the workspace tree.
+  const rootReads: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/nodes/0/children")) rootReads.push(r.url());
+  });
+  const reopened = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/events"));
   await page.context().setOffline(false);
+  expect(new URL((await reopened).url()).searchParams.get("cursor")).toBeTruthy();
   await expect(page.getByTestId("connection-status")).toHaveText("Connected");
   await expect(title).toHaveValue("Changed while offline");
+  expect(rootReads).toEqual([]);
   await title.fill("Keep this unsaved draft");
   await page.context().setOffline(true);
   await expect(page.getByTestId("connection-status")).toHaveText("Reconnecting");

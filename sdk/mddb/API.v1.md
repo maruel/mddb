@@ -99,7 +99,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/v1/workspaces/{wsID}/nodes/{id}/assets` |  |  | `ListNodeAssetsResponse` |
 | POST | `/api/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete` |  |  | `OkResponse` |
 | POST | `/api/v1/workspaces/{wsID}/search` |  | `SearchRequest` | `SearchResponse` |
-| GET | `/api/v1/workspaces/{wsID}/events` | Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. | Query: `WorkspaceEventsRequestQuery` | `WorkspaceEvent` SSE<br>Named events: `server` (`ServerEvent`), `heartbeat`, `access` |
+| GET | `/api/v1/workspaces/{wsID}/events` | Streams workspace changes. The server event opens every stream, announces the heartbeat period, and reports whether the stream resumed after the cursor of the Last-Event-ID header or the cursor query; refresh over REST when it did not. Heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity and reconnect without a cursor. | Query: `WorkspaceEventsRequestQuery` | `WorkspaceEvent` SSE<br>Named events: `server` (`ServerEvent`), `heartbeat`, `access` |
 | GET | `/api/v1/notifications` |  | Query: `ListNotificationsRequestQuery` | `ListNotificationsResponse` |
 | GET | `/api/v1/notifications/unread-count` |  |  | `UnreadCountResponse` |
 | POST | `/api/v1/notifications/{id}/read` |  |  | `OkResponse` |
@@ -150,6 +150,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | Parameter | Type | Required |
 |-----------|------|----------|
 | `session_id` | `string` |  |
+| `cursor` | `string` |  |
 
 ### ListNotificationsRequestQuery parameters
 
@@ -1776,6 +1777,7 @@ WorkspaceEventsRequest holds the query of the workspace event stream.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `session_id` | `string` | SessionID, when set, must name the login session of the credential, so a stream never outlives a session change in another tab.<br>Query parameter: `session_id`. |  |
+| `cursor` | `string` | Cursor resumes a stream that the client reopens itself after the latest change_id it handled. A Last-Event-ID header, which a native EventSource reconnect sends, overrides it.<br>Query parameter: `cursor`. |  |
 
 ### WorkspaceEvent
 
@@ -1786,7 +1788,7 @@ real-time workspace update.
 |-------|------|-------------|----------|
 | `summary_parents` | `string[]` | SummaryParents identifies at most two listings whose returned child summaries may change HasChildren after a committed hierarchy mutation. |  |
 | `revision` | `string` | Revision identifies canonical title/body CAS, not full resource freshness. |  |
-| `change_id` | `string` | ChangeID is an opaque process-epoch invalidation watermark, not a read snapshot revision. Reconnection or a delivery gap requires resynchronization. |  |
+| `change_id` | `string` | ChangeID is the opaque stream cursor after this change, not a read snapshot revision. A client that reopens the stream passes the latest one as the cursor query parameter to resume. A delivery gap requires resynchronization. |  |
 | `aspects` | `EventAspect[]` |  |  |
 | `parent_id` | `string` |  |  |
 | `affected_ids` | `string[]` |  |  |
@@ -1806,6 +1808,8 @@ ServerEvent is the "server" event that opens every workspace event stream.
 |-------|------|-------------|----------|
 | `revision` | `string` | Revision identifies the server binary; a changed value on reconnect means the server was upgraded and the client should reload. | yes |
 | `heartbeat_interval` | `duration (seconds)` | HeartbeatInterval is the period of the stream's heartbeat events. A client that hears nothing for several periods can replace the stream. | yes |
+| `change_id` | `string` | ChangeID is the opaque cursor the stream starts after. Until a workspace event brings a later one, a reopened stream resumes from it. | yes |
+| `resumed` | `boolean` | Resumed reports that the stream replays every change after the requested cursor. When false, the client may have missed changes and must refresh its state over REST; a stream opened without a cursor is never resumed. | yes |
 
 ### ListNotificationsRequest
 

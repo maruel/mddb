@@ -386,10 +386,11 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     listNodeAssets: (id: string, signal?: AbortSignal): Promise<ListNodeAssetsResponse> => request<ListNodeAssetsResponse>("GET", `/api/v1/workspaces/${encodeURIComponent(wsID)}/nodes/${encodeURIComponent(id)}/assets`, undefined, undefined, signal, decodeListNodeAssetsResponse),
     deleteNodeAsset: (id: string, name: string, signal?: AbortSignal): Promise<OkResponse> => request<OkResponse>("POST", `/api/v1/workspaces/${encodeURIComponent(wsID)}/nodes/${encodeURIComponent(id)}/assets/${encodeURIComponent(name)}/delete`, undefined, undefined, signal),
     search: (req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> => request<SearchResponse>("POST", `/api/v1/workspaces/${encodeURIComponent(wsID)}/search`, req, undefined, signal, decodeSearchResponse),
-    /** Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting. */
-    workspaceEvents: (query: Omit<WorkspaceEventsRequest, "session_id"> & Partial<Pick<WorkspaceEventsRequest, "session_id">>, handlers: WorkspaceEventsHandlers): EventSource => {
+    /** Streams workspace changes. The server event opens every stream, announces the heartbeat period, and reports whether the stream resumed after the cursor of the Last-Event-ID header or the cursor query; refresh over REST when it did not. Heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity and reconnect without a cursor. */
+    workspaceEvents: (query: Omit<WorkspaceEventsRequest, "session_id" | "cursor"> & Partial<Pick<WorkspaceEventsRequest, "session_id" | "cursor">>, handlers: WorkspaceEventsHandlers): EventSource => {
       const search = new URLSearchParams();
       if (query["session_id"] !== undefined && query["session_id"] !== null) search.set("session_id", String(query["session_id"]));
+      if (query["cursor"] !== undefined && query["cursor"] !== null) search.set("cursor", String(query["cursor"]));
       const es = new EventSource(`/api/v1/workspaces/${encodeURIComponent(wsID)}/events` + (search.size ? `?${search}` : ""));
       es.addEventListener("message", (e) => {
         try {

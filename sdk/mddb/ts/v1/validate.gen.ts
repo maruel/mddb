@@ -33,6 +33,13 @@ function asNumber(v: ValidatorInput, path: string): number {
   return v;
 }
 
+function asBoolean(v: ValidatorInput, path: string): boolean {
+  if (typeof v !== "boolean") {
+    throw new TypeError(path + ": expected boolean, got " + typeof v);
+  }
+  return v;
+}
+
 function validateArray<T>(v: ValidatorInput, path: string, elemValidator: ValueValidator<T>): T[] {
   if (!Array.isArray(v)) {
     throw new TypeError(path + ": expected array, got " + (v === null ? "null" : typeof v));
@@ -72,8 +79,12 @@ export function validateServerEvent(raw: ValidatorInput): ServerEvent {
   const obj = asObject(raw, "ServerEvent");
   if (!Object.prototype.hasOwnProperty.call(obj, "revision")) throw new TypeError("missing required field: ServerEvent.revision");
   if (!Object.prototype.hasOwnProperty.call(obj, "heartbeat_interval")) throw new TypeError("missing required field: ServerEvent.heartbeat_interval");
+  if (!Object.prototype.hasOwnProperty.call(obj, "change_id")) throw new TypeError("missing required field: ServerEvent.change_id");
+  if (!Object.prototype.hasOwnProperty.call(obj, "resumed")) throw new TypeError("missing required field: ServerEvent.resumed");
   return {
     revision: asString(obj["revision"], "ServerEvent.revision"),
     heartbeat_interval: asNumber(obj["heartbeat_interval"], "ServerEvent.heartbeat_interval"),
+    change_id: asString(obj["change_id"], "ServerEvent.change_id"),
+    resumed: asBoolean(obj["resumed"], "ServerEvent.resumed"),
   };
 }

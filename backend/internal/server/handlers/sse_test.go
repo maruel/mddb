@@ -7,7 +7,9 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +56,7 @@ func TestSSEHandler(t *testing.T) {
 		t.Run("connection cap asks to retry after a keep-alive", func(t *testing.T) {
 			f := newSSEFixture(t)
 			for {
-				if _, err := f.svc.Broker.Subscribe(t.Context(), f.wsID, f.user.ID, &sse.EventInterest{All: true}); err != nil {
+				if _, err := f.svc.Broker.Subscribe(t.Context(), f.wsID, f.user.ID, &sse.EventInterest{All: true}, nil); err != nil {
 					break
 				}
 			}
@@ -80,7 +82,7 @@ func TestSSEHandler(t *testing.T) {
 		t.Run("streams event", func(t *testing.T) {
 			f := newSSEFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
-			w, done := f.serve(t, ctx)
+			w, done := f.serve(t, f.request(ctx))
 			f.waitFlush(t, w, "initial server frame")
 			want := dto.WorkspaceEvent{
 				Type:     dto.EventNodeUpdated,
@@ -94,21 +96,25 @@ func TestSSEHandler(t *testing.T) {
 			waitDone(t, done)
 
 			// A client disconnect writes no access frame: the stream holds the
-			// server event, then the workspace change as an unnamed message.
-			frames := strings.Split(strings.TrimSuffix(w.Body(), "\n\n"), "\n\n")
-			if len(frames) != 2 || frames[0] != "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}" {
-				t.Fatalf("frames = %q, want the server event and one message", frames)
+			// retry field, the server event, then the workspace change as an
+			// unnamed message whose id is its cursor.
+			frames := parseFrames(t, w.Body())
+			if got := frameNames(frames); !slices.Equal(got, []string{"retry", "server", "message"}) {
+				t.Fatalf("frames = %q, want retry, server and one message", got)
 			}
-			id, data, ok := strings.Cut(frames[1], "\ndata: ")
-			if !ok || !strings.HasPrefix(id, "id: ") || strings.Contains(id, "\n") {
-				t.Fatalf("message frame = %q, want an id and data only", frames[1])
+			if frames[0].retry != "1000" {
+				t.Fatalf("retry = %q, want 1000", frames[0].retry)
+			}
+			server := decodeServer(t, frames[1])
+			if server.Revision != "test-revision" || server.HeartbeatInterval.AsDuration() != heartbeatInterval || server.Resumed {
+				t.Fatalf("server event = %+v", server)
 			}
 			var got dto.WorkspaceEvent
-			if err := json.Unmarshal([]byte(data), &got); err != nil {
+			if err := json.Unmarshal([]byte(frames[2].data), &got); err != nil {
 				t.Fatal(err)
 			}
-			if got.Type != want.Type || got.NodeID != want.NodeID || got.ActorID != want.ActorID {
-				t.Fatalf("event = %+v, want %+v", got, want)
+			if got.Type != want.Type || got.NodeID != want.NodeID || got.ActorID != want.ActorID || got.ChangeID != frames[2].id || got.ChangeID == server.ChangeID {
+				t.Fatalf("event = %+v with id %q, want %+v", got, frames[2].id, want)
 			}
 			ct := w.Header().Get("Content-Type")
 			if ct != "text/event-stream" {
@@ -120,23 +126,23 @@ func TestSSEHandler(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newSSEFixture(t)
 				ctx, cancel := context.WithCancel(t.Context())
-				w, done := f.serve(t, ctx)
+				w, done := f.serve(t, f.request(ctx))
 				synctest.Wait()
 				time.Sleep(30 * time.Second)
 				synctest.Wait()
 				cancel()
 				<-done
 				synctest.Wait()
-				want := "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}\n\nevent: heartbeat\ndata: {}\n\n"
-				if got := w.Body(); got != want {
-					t.Fatalf("frames = %q, want %q", got, want)
+				frames := parseFrames(t, w.Body())
+				if got := frameNames(frames); !slices.Equal(got, []string{"retry", "server", "heartbeat"}) || frames[2].data != "{}" {
+					t.Fatalf("frames = %+v, want retry, server and one heartbeat", frames)
 				}
 				// Reclaim every screen admission slot before cleanup cancels the
 				// replacement feeds. A retained heartbeat subscription consumes one.
 				admission, stop := context.WithCancel(t.Context())
 				t.Cleanup(stop)
 				for range 5 {
-					if _, err := f.svc.Broker.Subscribe(admission, f.wsID, f.user.ID, &sse.EventInterest{All: true}); err != nil {
+					if _, err := f.svc.Broker.Subscribe(admission, f.wsID, f.user.ID, &sse.EventInterest{All: true}, nil); err != nil {
 						t.Fatalf("heartbeat retained screen admission: %v", err)
 					}
 				}
@@ -145,7 +151,7 @@ func TestSSEHandler(t *testing.T) {
 
 		t.Run("revocation", func(t *testing.T) {
 			// Each change ends the stream with an access frame and no later event.
-			for _, change := range []string{"workspace membership", "organization membership", "role", "session"} {
+			for _, change := range []string{"workspace membership", "organization membership", "re-admission", "role", "session"} {
 				t.Run(change, func(t *testing.T) {
 					for _, idle := range []bool{false, true} {
 						name := "event"
@@ -155,7 +161,7 @@ func TestSSEHandler(t *testing.T) {
 						t.Run(name, func(t *testing.T) {
 							synctest.Test(t, func(t *testing.T) {
 								f := newSSEFixture(t)
-								w, done := f.serve(t, t.Context())
+								w, done := f.serve(t, f.request(t.Context()))
 								synctest.Wait()
 								f.change(t, change)
 								synctest.Wait()
@@ -167,9 +173,9 @@ func TestSSEHandler(t *testing.T) {
 									time.Sleep(heartbeatInterval)
 								}
 								<-done
-								want := "event: server\ndata: {\"revision\":\"test-revision\",\"heartbeat_interval\":30}\n\nevent: access\ndata: {}\n\n"
-								if got := w.Body(); got != want {
-									t.Fatalf("frames = %q, want %q", got, want)
+								frames := parseFrames(t, w.Body())
+								if got := frameNames(frames); !slices.Equal(got, []string{"retry", "server", "access"}) || frames[2].data != "{}" {
+									t.Fatalf("frames = %+v, want retry, server and access", frames)
 								}
 							})
 						})
@@ -184,24 +190,226 @@ func TestSSEHandler(t *testing.T) {
 				// expires, then ends with access.
 				f := newSSEFixture(t)
 				life := time.Until(f.session.ExpiresAt.AsTime())
-				w, done := f.serve(t, t.Context())
+				w, done := f.serve(t, f.request(t.Context()))
 				time.Sleep(life)
 				<-done
-				var events []string
-				for frame := range strings.SplitSeq(strings.TrimSuffix(w.Body(), "\n\n"), "\n\n") {
-					name, _, _ := strings.Cut(frame, "\n")
-					events = append(events, strings.TrimPrefix(name, "event: "))
-				}
+				events := frameNames(parseFrames(t, w.Body()))
 				// A tick that ties with the expiry instant may not be written.
 				heartbeats := int(life/heartbeatInterval) - 1
-				if len(events) < heartbeats+2 || events[0] != "server" || events[len(events)-1] != "access" {
-					t.Fatalf("events = %q, want server, at least %d heartbeats, then access", events, heartbeats)
+				if len(events) < heartbeats+3 || events[0] != "retry" || events[1] != "server" || events[len(events)-1] != "access" {
+					t.Fatalf("events = %q, want retry, server, at least %d heartbeats, then access", events, heartbeats)
 				}
-				for i, name := range events[1 : len(events)-1] {
+				for i, name := range events[2 : len(events)-1] {
 					if name != "heartbeat" {
-						t.Fatalf("event %d = %q, want heartbeat", i+1, name)
+						t.Fatalf("event %d = %q, want heartbeat", i+2, name)
 					}
 				}
+			})
+		})
+
+		t.Run("resumption", func(t *testing.T) {
+			// member returns a fixture whose viewer was admitted before any
+			// stream position: synctest time stands still otherwise, and a
+			// position at the admission instant cannot resume.
+			member := func(t *testing.T) *sseFixture {
+				f := newSSEFixture(t)
+				time.Sleep(time.Millisecond)
+				return f
+			}
+			publish := func(f *sseFixture, n int) []string {
+				nodes := make([]string, 0, n)
+				for range n {
+					id := ksid.NewID()
+					f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: id, Modified: apitime.Now()})
+					nodes = append(nodes, id.String())
+				}
+				return nodes
+			}
+			t.Run("replays the missed changes, then continues live", func(t *testing.T) {
+				for _, via := range []string{"Last-Event-ID", "cursor", "Last-Event-ID over cursor"} {
+					t.Run(via, func(t *testing.T) {
+						synctest.Test(t, func(t *testing.T) {
+							f := member(t)
+							first := f.open(t, "", "")
+							seen := publish(f, 2)
+							if got, _ := first.read(t); !slices.Equal(got, seen) {
+								t.Fatalf("live = %q, want %q", got, seen)
+							}
+							_, cursor := first.read(t)
+							first.stop()
+							synctest.Wait()
+							missed := publish(f, 3)
+							header, query := "", ""
+							switch via {
+							case "Last-Event-ID":
+								header = cursor
+							case "cursor":
+								query = cursor
+							default:
+								header, query = cursor, "garbage"
+							}
+							next := f.open(t, header, query)
+							if !next.server.Resumed || next.server.ChangeID != cursor {
+								t.Fatalf("server event = %+v, want resumed after %q", next.server, cursor)
+							}
+							live := publish(f, 1)
+							if got, _ := next.read(t); !slices.Equal(got, append(missed, live...)) {
+								t.Fatalf("changes = %q, want %q then %q", got, missed, live)
+							}
+						})
+					})
+				}
+			})
+			t.Run("a native reconnect before any change resumes", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					f := member(t)
+					first := f.open(t, "", "")
+					first.stop()
+					synctest.Wait()
+					missed := publish(f, 1)
+					next := f.open(t, first.server.ChangeID, "")
+					if got, _ := next.read(t); !next.server.Resumed || !slices.Equal(got, missed) {
+						t.Fatalf("server event = %+v, changes %q, want resumed with %q", next.server, got, missed)
+					}
+				})
+			})
+			t.Run("a stream that cannot resume replays nothing", func(t *testing.T) {
+				for _, name := range []string{"none", "garbage", "another process", "older than the history", "another workspace"} {
+					t.Run(name, func(t *testing.T) {
+						synctest.Test(t, func(t *testing.T) {
+							f := member(t)
+							first := f.open(t, "", "")
+							cursor := first.server.ChangeID
+							first.stop()
+							synctest.Wait()
+							epoch, rest, _ := strings.Cut(cursor, ":")
+							_, seq, _ := strings.Cut(rest, ":")
+							switch name {
+							case "none":
+								cursor = ""
+							case "garbage":
+								cursor = "garbage"
+							case "another process":
+								// A restarted server draws another epoch and restarts its
+								// sequences, so the same position is foreign.
+								f.svc.Broker = sse.NewBroker()
+							case "older than the history":
+								publish(f, 65)
+							case "another workspace":
+								cursor = epoch + ":" + ksid.NewID().String() + ":" + seq
+							}
+							publish(f, 1)
+							next := f.open(t, cursor, "")
+							if next.server.Resumed || next.server.ChangeID == cursor {
+								t.Fatalf("server event = %+v, want a fresh stream", next.server)
+							}
+							if got, _ := next.read(t); len(got) != 0 {
+								t.Fatalf("replayed %q", got)
+							}
+						})
+					})
+				}
+			})
+			t.Run("a cursor resumes only within the current admission", func(t *testing.T) {
+				// Each case replaces the membership that admits the viewer after
+				// the cursor, so a live stream would not have delivered the
+				// change published in between.
+				for _, change := range []string{"workspace membership", "organization membership", "new member", "promotion to admin"} {
+					t.Run(change, func(t *testing.T) {
+						synctest.Test(t, func(t *testing.T) {
+							f := member(t)
+							first := f.open(t, "", "")
+							first.stop()
+							synctest.Wait()
+							publish(f, 1)
+							time.Sleep(time.Millisecond)
+							switch change {
+							case "new member":
+								f.admitUser(t, "newcomer@example.com")
+							case "promotion to admin":
+								// Without a workspace membership, only the organization
+								// role admits the viewer, from its promotion on.
+								f.dropWorkspaceMembership(t)
+								f.setOrgRole(t, identityv1.OrgRoleAdmin)
+							default:
+								f.readmit(t, change)
+							}
+							time.Sleep(time.Millisecond)
+							publish(f, 1)
+							next := f.open(t, first.server.ChangeID, "")
+							if got, _ := next.read(t); next.server.Resumed || len(got) != 0 {
+								t.Fatalf("server event = %+v, replayed %q", next.server, got)
+							}
+						})
+					})
+				}
+			})
+			t.Run("an admin's access dates from the organization membership only", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					// A role set at creation leaves RoleSince zero, as in rows
+					// released binaries wrote; Created dates the access.
+					f := newSSEFixture(t)
+					ws, err := f.svc.Workspace.Get(f.wsID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					f.admitUser(t, "admin@example.com")
+					m, err := f.svc.OrgMembership.Get(f.user.ID, ws.OrganizationID)
+					if err == nil {
+						err = f.svc.OrgMembership.Delete(m.ID)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if m, err = f.svc.OrgMembership.Create(f.user.ID, ws.OrganizationID, identityv1.OrgRoleAdmin); err != nil {
+						t.Fatal(err)
+					}
+					f.dropWorkspaceMembership(t)
+					want := WorkspaceAccess{Role: identityv1.WSRoleAdmin, Since: m.Created.AsTime()}
+					if access, apiErr := f.svc.WorkspaceAccess(f.user, f.wsID); apiErr != nil || m.RoleSince.UnixMilli() != 0 || access != want {
+						t.Fatalf("access %+v, %v; membership %+v", access, apiErr, m)
+					}
+					time.Sleep(time.Millisecond)
+					first := f.open(t, "", "")
+					// A workspace membership does not admit an admin: adding one
+					// neither moves Since nor ends the open stream.
+					time.Sleep(time.Millisecond)
+					if _, err := f.svc.WSMembership.Create(f.user.ID, f.wsID, identityv1.WSRoleViewer); err != nil {
+						t.Fatal(err)
+					}
+					if access, apiErr := f.svc.WorkspaceAccess(f.user, f.wsID); apiErr != nil || access != want {
+						t.Fatalf("access %+v, %v, want %+v", access, apiErr, want)
+					}
+					live := publish(f, 1)
+					got, cursor := first.read(t)
+					if !slices.Equal(got, live) {
+						t.Fatalf("live = %q, want %q", got, live)
+					}
+					first.stop()
+					synctest.Wait()
+					missed := publish(f, 1)
+					next := f.open(t, cursor, "")
+					if got, _ := next.read(t); !next.server.Resumed || !slices.Equal(got, missed) {
+						t.Fatalf("server event = %+v, changes %q, want resumed with %q", next.server, got, missed)
+					}
+				})
+			})
+			t.Run("a cursor does not bypass admission", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					f := member(t)
+					first := f.open(t, "", "")
+					first.stop()
+					synctest.Wait()
+					publish(f, 1)
+					f.change(t, "organization membership")
+					w := httptest.NewRecorder()
+					r := f.request(t.Context())
+					r.Header.Set("Last-Event-ID", first.server.ChangeID)
+					f.handler.ServeHTTP(w, r)
+					if w.Code != http.StatusForbidden && w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "data:") {
+						t.Fatalf("status %d, body %q", w.Code, w.Body.String())
+					}
+				})
 			})
 		})
 
@@ -309,11 +517,10 @@ func (f *sseFixture) request(ctx context.Context) *http.Request {
 	return r.WithContext(reqctx.WithSession(reqctx.WithUser(ctx, f.user), f.session))
 }
 
-// serve runs the stream until ctx ends or the server ends it; done closes
-// when the handler returns.
-func (f *sseFixture) serve(t *testing.T, ctx context.Context) (w *flushRecorder, done <-chan struct{}) {
+// serve runs the stream of r until its context ends or the server ends it;
+// done closes when the handler returns.
+func (f *sseFixture) serve(t *testing.T, r *http.Request) (w *flushRecorder, done <-chan struct{}) {
 	w = newFlushRecorder()
-	r := f.request(ctx)
 	returned := make(chan struct{})
 	var wg sync.WaitGroup
 	t.Cleanup(wg.Wait)
@@ -332,7 +539,8 @@ func (f *sseFixture) waitFlush(t *testing.T, w *flushRecorder, frame string) {
 	}
 }
 
-// change removes the access named by change, or downgrades the role.
+// change removes the access named by change, replaces it, or downgrades the
+// role.
 func (f *sseFixture) change(t *testing.T, change string) {
 	ws, err := f.svc.Workspace.Get(f.wsID)
 	if err != nil {
@@ -363,6 +571,10 @@ func (f *sseFixture) change(t *testing.T, change string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	case "re-admission":
+		// Memberships record their creation in milliseconds.
+		time.Sleep(time.Millisecond)
+		f.readmit(t, "workspace membership")
 	case "session":
 		if err := f.svc.Session.Revoke(f.session.ID); err != nil {
 			t.Fatal(err)
@@ -370,6 +582,109 @@ func (f *sseFixture) change(t *testing.T, change string) {
 	default:
 		t.Fatalf("unknown change %q", change)
 	}
+}
+
+// readmit removes the membership named by change and creates it again with
+// its role, as a removal followed by a new invitation does.
+func (f *sseFixture) readmit(t *testing.T, change string) {
+	ws, err := f.svc.Workspace.Get(f.wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch change {
+	case "workspace membership":
+		m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
+		if err == nil {
+			err = f.svc.WSMembership.Delete(m.ID)
+		}
+		if err == nil {
+			_, err = f.svc.WSMembership.Create(f.user.ID, f.wsID, m.Role)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	case "organization membership":
+		m, err := f.svc.OrgMembership.Get(f.user.ID, ws.OrganizationID)
+		if err == nil {
+			err = f.svc.OrgMembership.Delete(m.ID)
+		}
+		if err == nil {
+			_, err = f.svc.OrgMembership.Create(f.user.ID, ws.OrganizationID, m.Role)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("unknown change %q", change)
+	}
+}
+
+// dropWorkspaceMembership removes the viewer's workspace membership.
+func (f *sseFixture) dropWorkspaceMembership(t *testing.T) {
+	m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
+	if err == nil {
+		err = f.svc.WSMembership.Delete(m.ID)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setOrgRole changes the viewer's organization role.
+func (f *sseFixture) setOrgRole(t *testing.T, role identityv1.OrganizationRole) {
+	ws, err := f.svc.Workspace.Get(f.wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.svc.OrgMembership.Get(f.user.ID, ws.OrganizationID)
+	if err == nil {
+		_, err = f.svc.OrgMembership.SetRole(m.ID, role)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// admitUser makes the fixture's streams belong to a new viewer of the
+// workspace, admitted now, with its own login session.
+func (f *sseFixture) admitUser(t *testing.T, email string) {
+	ws, err := f.svc.Workspace.Get(f.wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := f.svc.User.Create(email, "Pass1234", "Newcomer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.OrgMembership.Create(user.ID, ws.OrganizationID, identityv1.OrgRoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.WSMembership.Create(user.ID, f.wsID, identityv1.WSRoleViewer); err != nil {
+		t.Fatal(err)
+	}
+	session, err := f.svc.Session.Create(user.ID, "newcomer-token-hash", "test", "127.0.0.1", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.user, f.session = user, session
+}
+
+// open starts a stream with the given Last-Event-ID header and cursor query,
+// waits for its opening frames, and decodes its server event.
+func (f *sseFixture) open(t *testing.T, header, cursor string) *sseStream {
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	r := f.request(ctx)
+	if header != "" {
+		r.Header.Set("Last-Event-ID", header)
+	}
+	if cursor != "" {
+		r.URL.RawQuery = url.Values{"cursor": {cursor}}.Encode()
+	}
+	w, _ := f.serve(t, r)
+	s := &sseStream{stop: stop, w: w}
+	s.read(t)
+	return s
 }
 
 func waitDone(t *testing.T, done <-chan struct{}) {
@@ -432,4 +747,94 @@ func (f *flushRecorder) Body() string {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	return f.ResponseRecorder.Body.String()
+}
+
+// sseStream is an open stream of a synctest bubble.
+type sseStream struct {
+	server dto.ServerEvent
+	stop   context.CancelFunc
+	w      *flushRecorder
+}
+
+// read waits for the stream to write what is pending and returns the nodes of
+// its workspace changes and the last frame id.
+func (s *sseStream) read(t *testing.T) (nodes []string, last string) {
+	synctest.Wait()
+	frames := parseFrames(t, s.w.Body())
+	if names := frameNames(frames); len(names) < 2 || names[0] != "retry" || names[1] != "server" {
+		t.Fatalf("frames = %q, want retry and server first", names)
+	}
+	s.server = decodeServer(t, frames[1])
+	if frames[1].id != s.server.ChangeID {
+		t.Fatalf("server id %q, change_id %q", frames[1].id, s.server.ChangeID)
+	}
+	for _, fr := range frames[2:] {
+		var event dto.WorkspaceEvent
+		if err := json.Unmarshal([]byte(fr.data), &event); err != nil {
+			t.Fatal(err)
+		}
+		if fr.event != "" || fr.id != event.ChangeID {
+			t.Fatalf("frame %+v", fr)
+		}
+		nodes = append(nodes, event.NodeID.String())
+	}
+	return nodes, frames[len(frames)-1].id
+}
+
+// sseFrame holds the fields of one SSE frame.
+type sseFrame struct {
+	retry, id, event, data string
+}
+
+// parseFrames splits a stream body into frames of single-line fields.
+func parseFrames(t *testing.T, body string) []sseFrame {
+	var frames []sseFrame
+	for block := range strings.SplitSeq(strings.TrimSuffix(body, "\n\n"), "\n\n") {
+		var fr sseFrame
+		for line := range strings.SplitSeq(block, "\n") {
+			name, value, ok := strings.Cut(line, ": ")
+			if !ok {
+				t.Fatalf("line %q of %q", line, body)
+			}
+			switch name {
+			case "retry":
+				fr.retry = value
+			case "id":
+				fr.id = value
+			case "event":
+				fr.event = value
+			case "data":
+				fr.data = value
+			default:
+				t.Fatalf("field %q of %q", name, body)
+			}
+		}
+		frames = append(frames, fr)
+	}
+	return frames
+}
+
+// frameNames names each frame by its event, "message" for an unnamed event,
+// or "retry" for a frame that only sets the reconnection delay.
+func frameNames(frames []sseFrame) []string {
+	names := make([]string, 0, len(frames))
+	for _, fr := range frames {
+		switch {
+		case fr.event != "":
+			names = append(names, fr.event)
+		case fr.retry != "" && fr.data == "":
+			names = append(names, "retry")
+		default:
+			names = append(names, "message")
+		}
+	}
+	return names
+}
+
+func decodeServer(t *testing.T, fr sseFrame) dto.ServerEvent {
+	var server dto.ServerEvent
+	if err := json.Unmarshal([]byte(fr.data), &server); err != nil {
+		t.Fatal(err)
+	}
+	return server
 }

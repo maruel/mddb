@@ -1312,6 +1312,12 @@ export interface WorkspaceEventsRequest {
    * stream never outlives a session change in another tab.
    */
   session_id?: string;
+  /**
+   * Cursor resumes a stream that the client reopens itself after the latest
+   * change_id it handled. A Last-Event-ID header, which a native EventSource
+   * reconnect sends, overrides it.
+   */
+  cursor?: string;
 }
 
 /**
@@ -1327,8 +1333,10 @@ export interface WorkspaceEvent {
   /** Revision identifies canonical title/body CAS, not full resource freshness. */
   revision?: string;
   /**
-   * ChangeID is an opaque process-epoch invalidation watermark, not a read
-   * snapshot revision. Reconnection or a delivery gap requires resynchronization.
+   * ChangeID is the opaque stream cursor after this change, not a read
+   * snapshot revision. A client that reopens the stream passes the latest one
+   * as the cursor query parameter to resume. A delivery gap requires
+   * resynchronization.
    */
   change_id?: string;
   aspects?: EventAspect[];
@@ -1356,6 +1364,17 @@ export interface ServerEvent {
    * client that hears nothing for several periods can replace the stream.
    */
   heartbeat_interval: number /* seconds */;
+  /**
+   * ChangeID is the opaque cursor the stream starts after. Until a workspace
+   * event brings a later one, a reopened stream resumes from it.
+   */
+  change_id: string;
+  /**
+   * Resumed reports that the stream replays every change after the requested
+   * cursor. When false, the client may have missed changes and must refresh
+   * its state over REST; a stream opened without a cursor is never resumed.
+   */
+  resumed: boolean;
 }
 
 /** ListNotificationsRequest is a request to list notifications for the authenticated user. */

@@ -59,6 +59,7 @@ for (const key of [
   "EventTarget",
   "CustomEvent",
   "KeyboardEvent",
+  "MessageEvent",
   "MouseEvent",
   "getComputedStyle",
   "requestAnimationFrame",

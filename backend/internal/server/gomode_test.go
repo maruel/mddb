@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maruel/mddb/backend/internal/server/handlers"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 	"github.com/maruel/mddb/backend/internal/testlog"
@@ -615,6 +616,16 @@ func setupGoModeWorkspace(t testing.TB, env *testEnv, email string) (string, ksi
 	return auth.Token, ws.ID
 }
 
+// workspaceAdmission returns the access a registry binds at admission; streams
+// end when the current access differs from it.
+func workspaceAdmission(t testing.TB, svc *handlers.Services, u *identityv1.User, wsID ksid.ID) handlers.WorkspaceAccess {
+	access, err := svc.WorkspaceAccess(u, wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return access
+}
+
 // TestGoModeMCPWriteTools verifies that an editor can create, append to, and
 // replace a page and create a table through MCP, and that the edits persist for reads.
 func TestGoModeMCPWriteTools(t *testing.T) {
@@ -873,7 +884,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 	env := setupTestEnv(t)
 	_, wsID := setupGoModeWorkspace(t, env, "gomode-viewer@example.com")
 
-	viewer := &workspaceRegistry{svc: env.services, wsID: wsID, role: identityv1.WSRoleViewer}
+	viewer := &workspaceRegistry{svc: env.services, wsID: wsID, access: handlers.WorkspaceAccess{Role: identityv1.WSRoleViewer}}
 	tools, err := viewer.Tools(t.Context())
 	if err != nil {
 		t.Fatalf("Tools() error: %v", err)
@@ -891,7 +902,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 		}
 	}
 
-	editor := &workspaceRegistry{svc: env.services, wsID: wsID, role: identityv1.WSRoleEditor}
+	editor := &workspaceRegistry{svc: env.services, wsID: wsID, access: handlers.WorkspaceAccess{Role: identityv1.WSRoleEditor}}
 	tools, err = editor.Tools(t.Context())
 	if err != nil {
 		t.Fatalf("Tools() error: %v", err)

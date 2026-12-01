@@ -386,6 +386,13 @@ func TestOrganizationMembershipService(t *testing.T) {
 		if modified.Role != identityv1.OrgRoleAdmin {
 			t.Errorf("Expected role %s, got %s", identityv1.OrgRoleAdmin, modified.Role)
 		}
+		// The role change is dated; repeating the role keeps the date.
+		if mem.RoleSince.UnixMilli() != 0 || modified.RoleSince.UnixMilli() < mem.Created.UnixMilli() {
+			t.Errorf("RoleSince %v before change, %v after; created %v", mem.RoleSince, modified.RoleSince, mem.Created)
+		}
+		if again, err := service.SetRole(mem.ID, identityv1.OrgRoleAdmin); err != nil || again.RoleSince != modified.RoleSince {
+			t.Errorf("unchanged role moved RoleSince to %v: %v", again.RoleSince, err)
+		}
 		if _, err := service.SetRole(mem.ID, "org:invalid"); !errors.Is(err, identityv1.ErrInvalidOrgRole) {
 			t.Errorf("invalid role: %v", err)
 		}

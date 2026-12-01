@@ -18,8 +18,19 @@ import (
 	workspacefeed "github.com/maruel/mddb/backend/internal/server/sse"
 )
 
-// heartbeatInterval is the heartbeat period that the server event announces.
-const heartbeatInterval = 30 * time.Second
+const (
+	// heartbeatInterval is the heartbeat period that the server event announces.
+	heartbeatInterval = 30 * time.Second
+	// reconnectDelay is the retry field of every stream: the delay before a
+	// native EventSource reconnects after a dropped connection. Browsers default
+	// to about 3 s. A drop that resumes costs only the replay of the missed
+	// changes, so the stream recovers sooner. It does not apply to deliberate
+	// ends: the client closes a stream ended with "access", and a refused
+	// connection stays closed. heartbeatInterval, not this delay, is the
+	// Retry-After of a refused connection, because a slot frees when a write to
+	// a departed client fails.
+	reconnectDelay = time.Second
+)
 
 // SSEHandler serves the Server-Sent Events endpoint for workspace events.
 type SSEHandler struct {
@@ -31,18 +42,31 @@ type SSEHandler struct {
 // Browser EventSource authenticates with the host session cookie; API clients
 // may supply an Authorization header. Credentials never travel in query strings.
 //
-// Frames follow the workspaceEvents route of dto.SDKAPI. "server" opens the
-// stream and announces heartbeatInterval, the period at which
-// "heartbeat" repeats, and "access" is the last frame of a stream the server
-// ended.
+// Frames follow the workspaceEvents route of dto.SDKAPI. A retry field and
+// "server" open the stream; "server" announces heartbeatInterval, the period at
+// which "heartbeat" repeats, and whether the stream resumed. "access" is the
+// last frame of a stream the server ended.
+//
+// Resumption. Each workspace change carries its cursor as the SSE id. A
+// reconnect resumes after the cursor in the Last-Event-ID header, which a
+// native EventSource reconnect sends, or else in the cursor query parameter,
+// which a client that opens a new EventSource passes. A resumed stream first
+// replays the changes after the cursor that the broker still retains, then
+// continues live. A missing, malformed, foreign or expired cursor starts a
+// stream that is not resumed: the client must refresh over REST. So does a
+// cursor whose position predates the memberships that admit the user now, as
+// after a removal and re-admission: a live stream would not have delivered
+// the changes in between. The server
+// event's id is the position the stream starts after, so a native reconnect
+// before the first change still resumes.
 //
 // Revocation contract. Admission binds a stream to its login session, its
 // workspace and the user's effective role there; switching the account's
 // active workspace or signing in again never retargets it. Login revocation,
 // expiry, row removal or credential replacement ends the stream at once
 // through SessionService.Context. Removing the workspace or organization
-// membership, or changing the effective role, takes effect at the stream's next
-// delivery: before it writes each workspace event and each heartbeat, the stream
+// membership, recreating one, or changing the effective role, takes effect at
+// the stream's next delivery: before it writes each workspace event and each heartbeat, the stream
 // rereads the memberships, and after a read that observes the change it writes
 // no workspace event. An event whose read completed before a concurrent change
 // can still be written, so at most that frame follows the change; an idle
@@ -67,14 +91,14 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid workspace ID", http.StatusBadRequest)
 		return
 	}
-	role, apiErr := h.Svc.EffectiveWorkspaceRole(user, wsID)
+	access, apiErr := h.Svc.WorkspaceAccess(user, wsID)
 	if apiErr != nil {
 		http.Error(w, apiErr.Error(), apiErr.StatusCode())
 		return
 	}
 	authorized := func() bool {
-		current, err := h.Svc.EffectiveWorkspaceRole(user, wsID)
-		return err == nil && current == role
+		current, err := h.Svc.WorkspaceAccess(user, wsID)
+		return err == nil && current == access
 	}
 
 	ctx, release, err := h.Svc.Session.Context(r.Context(), session)
@@ -83,7 +107,11 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	events, err := h.Svc.Broker.Subscribe(ctx, wsID, user.ID, &workspacefeed.EventInterest{All: true})
+	resume := &workspacefeed.Resume{Cursor: r.Header.Get("Last-Event-ID"), AccessSince: access.Since}
+	if resume.Cursor == "" {
+		resume.Cursor = r.URL.Query().Get("cursor")
+	}
+	events, err := h.Svc.Broker.Subscribe(ctx, wsID, user.ID, &workspacefeed.EventInterest{All: true}, resume)
 	if errors.Is(err, workspacefeed.ErrTooManyConnections) {
 		slog.WarnContext(r.Context(), "SSE subscribe failed", "ws", wsID, "user", user.ID, "err", err)
 		// A connection whose client left frees its slot when the next keep-alive write fails.
@@ -109,14 +137,20 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The server event carries the revision so clients detect binary upgrades,
-	// and the heartbeat period so they detect a silent stream. It goes out in
-	// the same flush as the response headers.
-	server, err := json.Marshal(&dto.ServerEvent{Revision: h.Cfg.Revision, HeartbeatInterval: apitime.FromDuration(heartbeatInterval)})
+	// the heartbeat period so they detect a silent stream, and the resumption
+	// outcome so they know whether to refresh. It goes out with the retry field
+	// in the same flush as the response headers. Replayed changes follow it.
+	server, err := json.Marshal(&dto.ServerEvent{
+		Revision:          h.Cfg.Revision,
+		HeartbeatInterval: apitime.FromDuration(heartbeatInterval),
+		ChangeID:          events.Cursor,
+		Resumed:           events.Resumed,
+	})
 	if err != nil {
 		slog.ErrorContext(ctx, "encode server event", "err", err)
 		return
 	}
-	if err := stream.Writef("event: server\ndata: %s\n\n", server); err != nil {
+	if err := stream.Writef("retry: %d\n\nid: %s\nevent: server\ndata: %s\n\n", reconnectDelay.Milliseconds(), events.Cursor, server); err != nil {
 		return
 	}
 	if err := stream.Flush(); err != nil {

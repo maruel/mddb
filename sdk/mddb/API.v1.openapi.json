@@ -1593,7 +1593,7 @@
     "/api/v1/workspaces/{wsID}/events": {
       "get": {
         "operationId": "workspaceEvents",
-        "description": "Streams workspace changes. The server event opens every stream and announces the heartbeat period, heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity before reconnecting.",
+        "description": "Streams workspace changes. The server event opens every stream, announces the heartbeat period, and reports whether the stream resumed after the cursor of the Last-Event-ID header or the cursor query; refresh over REST when it did not. Heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity and reconnect without a cursor.",
         "parameters": [
           {
             "name": "wsID",
@@ -1609,6 +1609,14 @@
             "description": "SessionID, when set, must name the login session of the credential, so a\nstream never outlives a session change in another tab.",
             "schema": {
               "description": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor resumes a stream that the client reopens itself after the latest\nchange_id it handled. A Last-Event-ID header, which a native EventSource\nreconnect sends, overrides it.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -6145,6 +6153,10 @@
         "type": "object",
         "description": "ServerEvent is the \"server\" event that opens every workspace event stream.",
         "properties": {
+          "change_id": {
+            "type": "string",
+            "description": "ChangeID is the opaque cursor the stream starts after. Until a workspace\nevent brings a later one, a reopened stream resumes from it."
+          },
           "heartbeat_interval": {
             "description": "HeartbeatInterval is the period of the stream's heartbeat events. A\nclient that hears nothing for several periods can replace the stream.",
             "allOf": [
@@ -6154,6 +6166,10 @@
               }
             ]
           },
+          "resumed": {
+            "type": "boolean",
+            "description": "Resumed reports that the stream replays every change after the requested\ncursor. When false, the client may have missed changes and must refresh\nits state over REST; a stream opened without a cursor is never resumed."
+          },
           "revision": {
             "type": "string",
             "description": "Revision identifies the server binary; a changed value on reconnect means\nthe server was upgraded and the client should reload."
@@ -6161,7 +6177,9 @@
         },
         "required": [
           "revision",
-          "heartbeat_interval"
+          "heartbeat_interval",
+          "change_id",
+          "resumed"
         ]
       },
       "SessionResponse": {
@@ -7141,7 +7159,7 @@
           },
           "change_id": {
             "type": "string",
-            "description": "ChangeID is an opaque process-epoch invalidation watermark, not a read\nsnapshot revision. Reconnection or a delivery gap requires resynchronization."
+            "description": "ChangeID is the opaque stream cursor after this change, not a read\nsnapshot revision. A client that reopens the stream passes the latest one\nas the cursor query parameter to resume. A delivery gap requires\nresynchronization."
           },
           "modified": {
             "type": "number",
@@ -7189,6 +7207,10 @@
         "type": "object",
         "description": "WorkspaceEventsRequest holds the query of the workspace event stream.",
         "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "Cursor resumes a stream that the client reopens itself after the latest\nchange_id it handled. A Last-Event-ID header, which a native EventSource\nreconnect sends, overrides it."
+          },
           "session_id": {
             "description": "SessionID, when set, must name the login session of the credential, so a\nstream never outlives a session change in another tab.",
             "allOf": [

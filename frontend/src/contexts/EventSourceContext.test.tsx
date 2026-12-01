@@ -5,7 +5,7 @@ import { expect, vi } from "@tests/expect";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
 import { EventSourceProvider, useEventSource } from "./EventSourceContext";
-import type { UserResponse } from "@sdk/types.gen";
+import type { ServerEvent, UserResponse } from "@sdk/types.gen";
 import { createApi, localWriteHeaders } from "../useApi";
 
 const testUser: UserResponse = {
@@ -43,6 +43,8 @@ const authValue: AuthContextValue = {
 // The provider keeps the first server revision in module state for the whole
 // process. Every server event sends this revision except in the reload test.
 const revision = "rev-a";
+// A server event that opens a stream which did not resume.
+const fresh: ServerEvent = { revision, heartbeat_interval: 30, change_id: "c0", resumed: false };
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -69,7 +71,19 @@ class MockEventSource {
     });
   }
 
-  server(payload: { revision: string; heartbeat_interval: number }) {
+  // change delivers a workspace change whose cursor is changeId.
+  change(changeId: string, actorId: string, source: string | null) {
+    this.message({
+      type: "node_updated",
+      node_id: "node-1",
+      actor_id: actorId,
+      modified: 1,
+      change_id: changeId,
+      request_id: source ?? undefined,
+    });
+  }
+
+  server(payload: ServerEvent) {
     this.listeners.get("server")?.(new MessageEvent("server", { data: JSON.stringify(payload) }));
   }
 
@@ -145,6 +159,7 @@ describe("EventSourceProvider", () => {
     expect(first.close).toHaveBeenCalledOnce();
     const next = MockEventSource.instances[1]!;
     next.open();
+    next.server(fresh);
     expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
     first.fail();
     first.workspace("retired", null);
@@ -179,7 +194,7 @@ describe("EventSourceProvider", () => {
     // The watchdog waits for the period the server event announces.
     await vi.advanceTimersByTimeAsync(300_000);
     expect(MockEventSource.instances).toHaveLength(1);
-    first.server({ revision, heartbeat_interval: 10 });
+    first.server({ ...fresh, heartbeat_interval: 10 });
     for (let i = 0; i < 4; i++) {
       await vi.advanceTimersByTimeAsync(10_000);
       first.heartbeat();
@@ -190,6 +205,7 @@ describe("EventSourceProvider", () => {
     expect(first.close).toHaveBeenCalledOnce();
     expect(MockEventSource.instances).toHaveLength(2);
     MockEventSource.instances[1]!.open();
+    MockEventSource.instances[1]!.server(fresh);
     expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
   });
 
@@ -205,7 +221,7 @@ describe("EventSourceProvider", () => {
     ));
     const first = MockEventSource.instances[0]!;
     first.open();
-    first.server({ revision, heartbeat_interval: 30 });
+    first.server(fresh);
     first.fail();
     await vi.advanceTimersByTimeAsync(180_000);
     expect(MockEventSource.instances).toHaveLength(1);
@@ -234,6 +250,7 @@ describe("EventSourceProvider", () => {
         window.dispatchEvent(new Event("online"));
       } else MockEventSource.instances[0]!.fail();
       MockEventSource.instances.at(-1)!.open();
+      MockEventSource.instances.at(-1)!.server(fresh);
       expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
     });
   }
@@ -252,6 +269,7 @@ describe("EventSourceProvider", () => {
     ));
     const revoked = MockEventSource.instances[0]!;
     revoked.open();
+    revoked.server(fresh);
     revoked.listeners.get("access")?.(new MessageEvent("access", { data: "{}" }));
     expect(revoked.close).toHaveBeenCalledOnce();
     expect(refreshUser).toHaveBeenCalledOnce();
@@ -335,16 +353,16 @@ describe("EventSourceProvider", () => {
       </AuthContext.Provider>
     ));
     const source = MockEventSource.instances[0]!;
-    source.server({ revision, heartbeat_interval: 30 });
-    source.server({ revision, heartbeat_interval: 30 });
+    source.server(fresh);
+    source.server(fresh);
     expect(logged.mock.callCount()).toBe(0);
-    source.server({ revision: "rev-b", heartbeat_interval: 30 });
+    source.server({ ...fresh, revision: "rev-b" });
     expect(logged.mock.calls.map((c) => String(c.arguments[0]))).toEqual([
       "Not implemented: navigation to another Document",
     ]);
   });
 
-  it("resynchronizes initial REST state on the first open and after recovery", () => {
+  it("resynchronizes only when a stream did not resume", () => {
     vi.stubGlobal("EventSource", MockEventSource);
 
     render(() => (
@@ -357,22 +375,88 @@ describe("EventSourceProvider", () => {
     ));
 
     expect(MockEventSource.instances).toHaveLength(1);
-    const eventSource = MockEventSource.instances[0];
-    if (!eventSource) {
-      throw new Error("EventSourceProvider did not create an event source");
-    }
+    const eventSource = MockEventSource.instances[0]!;
+    // The first stream of a page carries no cursor, so it cannot resume.
     expect(eventSource.url).toBe("/api/v1/workspaces/workspace-1/events");
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Reconnecting");
 
     eventSource.open();
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Connected");
+    expect(screen.getByTestId("latest-type")).toHaveTextContent("");
+    eventSource.server(fresh);
     expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
 
+    eventSource.change("c1", "user-2", null);
+    expect(screen.getByTestId("latest-type")).toHaveTextContent("node_updated");
+    // A native reconnect that resumed replays the missed changes instead.
     eventSource.fail();
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Reconnecting");
-
     eventSource.open();
+    eventSource.server({ ...fresh, change_id: "c1", resumed: true });
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Connected");
+    expect(screen.getByTestId("latest-type")).toHaveTextContent("node_updated");
+
+    // One that could not resume, such as after a server restart, resyncs.
+    eventSource.fail();
+    eventSource.open();
+    eventSource.server(fresh);
+    expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
+  });
+
+  it("passes the latest cursor to a stream it reopens itself", async (t) => {
+    vi.useFakeTimers();
+    t.mock.getter(navigator, "onLine", () => true);
+    const network = Object.assign(new EventTarget(), { type: "wifi" });
+    Object.defineProperty(navigator, "connection", { configurable: true, value: network });
+    t.after(() => Reflect.deleteProperty(navigator, "connection"));
+    vi.stubGlobal("EventSource", MockEventSource);
+    render(() => (
+      <AuthContext.Provider value={authValue}>
+        <EventSourceProvider>
+          <LatestEventType />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    const first = MockEventSource.instances[0]!;
+    first.open();
+    first.server(fresh);
+    // A network change reopens the stream after the server event's cursor.
+    network.type = "cellular";
+    network.dispatchEvent(new Event("change"));
+    const second = MockEventSource.instances[1]!;
+    expect(new URL(second.url, "http://host").searchParams.get("cursor")).toBe("c0");
+    second.open();
+    second.server({ ...fresh, resumed: true });
+    second.change("c1", "user-2", null);
+    // An own write the page suppresses still advances the cursor.
+    second.change("c2", testUser.id, localWriteHeaders(undefined).get("X-Request-ID"));
+    expect(screen.getByTestId("latest-type")).toHaveTextContent("node_updated");
+    // The watchdog reopens a silent stream after the latest change.
+    await vi.advanceTimersByTimeAsync(90_000);
+    const third = MockEventSource.instances[2]!;
+    expect(new URL(third.url, "http://host").searchParams.get("cursor")).toBe("c2");
+  });
+
+  it("reconnects without a cursor after an access change, so the page resyncs", async () => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    render(() => (
+      <AuthContext.Provider value={authValue}>
+        <EventSourceProvider>
+          <LatestEventType />
+        </EventSourceProvider>
+      </AuthContext.Provider>
+    ));
+    const revoked = MockEventSource.instances[0]!;
+    revoked.open();
+    revoked.server(fresh);
+    revoked.change("c1", "user-2", null);
+    revoked.listeners.get("access")?.(new MessageEvent("access", { data: "{}" }));
+    await Promise.resolve();
+    await Promise.resolve();
+    const next = MockEventSource.instances[1]!;
+    expect(next.url).toBe("/api/v1/workspaces/workspace-1/events");
+    next.open();
+    next.server(fresh);
     expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");
   });
 });

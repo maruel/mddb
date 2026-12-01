@@ -51,7 +51,7 @@ func TestVoiceContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := &workspaceRegistry{svc: env.services, nodeH: &handlers.NodeHandler{Svc: env.services}, user: user, wsID: ws, role: identityv1.WSRoleAdmin, focus: newVoiceFocusState()}
+	reg := &workspaceRegistry{svc: env.services, nodeH: &handlers.NodeHandler{Svc: env.services}, user: user, wsID: ws, access: workspaceAdmission(t, env.services, user, ws), focus: newVoiceFocusState()}
 	ctx := reqctx.WithSession(reqctx.WithSessionID(t.Context(), login.ID), login)
 	ctx = context.WithValue(ctx, voiceSessionKey{}, "conversation")
 	uri := reg.nodeURI(page.ID)

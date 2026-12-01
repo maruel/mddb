@@ -96,7 +96,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 			return
 		}
 		var wsID ksid.ID
-		var role identityv1.WorkspaceRole
+		var access handlers.WorkspaceAccess
 		if raw := r.URL.Query().Get("workspaceId"); raw != "" {
 			var err error
 			wsID, err = ksid.Parse(raw)
@@ -104,11 +104,12 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 				writeMCPError(w, http.StatusBadRequest, "Invalid workspaceId")
 				return
 			}
-			var apiErr *dto.APIError
-			if role, apiErr = svc.EffectiveWorkspaceRole(u, wsID); apiErr != nil {
+			a, apiErr := svc.WorkspaceAccess(u, wsID)
+			if apiErr != nil {
 				writeMCPError(w, apiErr.StatusCode(), apiErr.Error())
 				return
 			}
+			access = a
 		}
 		ctx := context.WithValue(r.Context(), goModeWorkspaceKey{}, wsID)
 		// Correlation is generated after authentication, never trusted from an
@@ -130,7 +131,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 			defer cancel()
 			ctx = bound
 		}
-		registry := &workspaceRegistry{svc: svc, nodeH: nodeH, user: u, wsID: wsID, role: role, focus: focus, writes: writes, released: r.Method != http.MethodPost || r.Header.Get("Mcp-Method") == ""}
+		registry := &workspaceRegistry{svc: svc, nodeH: nodeH, user: u, wsID: wsID, access: access, focus: focus, writes: writes, released: r.Method != http.MethodPost || r.Header.Get("Mcp-Method") == ""}
 		h := &mcp.Handler{Log: log, Registry: registry, Sessions: sessions, ServerInfo: mcp.Implementation{Name: "mddb", Version: cfg.Version}}
 		h.HandleMCP(w, r.WithContext(ctx))
 	}
@@ -179,8 +180,9 @@ type workspaceRegistry struct {
 	nodeH *handlers.NodeHandler
 	user  *identityv1.User
 	wsID  ksid.ID
-	role  identityv1.WorkspaceRole
-	focus *voiceFocusState
+	// access is the admission bound to wsID; a stream ends when it changes.
+	access handlers.WorkspaceAccess
+	focus  *voiceFocusState
 	// writes is the user-scoped write-rate tier that HTTP mutations share.
 	writes *ratetier.Tier
 	// Released GET carries no per-POST conversation metadata.
@@ -247,7 +249,7 @@ func (m *workspaceRegistry) allSpecs() []mcp.ToolSpec {
 }
 
 func (m *workspaceRegistry) visibleSpecs() []mcp.ToolSpec {
-	canEdit := m.role.CanEdit()
+	canEdit := m.access.Role.CanEdit()
 	if m.wsID == 0 && m.user != nil {
 		for _, ws := range m.accessibleWorkspaces() {
 			if ws.Role == string(identityv1.WSRoleEditor) || ws.Role == string(identityv1.WSRoleAdmin) {
@@ -293,7 +295,7 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 	}
 	if params.Name != "workspaces_list" && params.Name != "workspace_select" {
 		for _, spec := range m.writeSpecs() {
-			if spec.Name == params.Name && m.wsID != 0 && !m.role.CanEdit() {
+			if spec.Name == params.Name && m.wsID != 0 && !m.access.Role.CanEdit() {
 				return mcp.RawToolResult{}, mcp.ErrInvalidParams("tool %s requires editor access", params.Name)
 			}
 		}
@@ -310,7 +312,7 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 	}
 	for _, s := range m.writeSpecs() {
 		if s.Name == params.Name {
-			if !m.role.CanEdit() {
+			if !m.access.Role.CanEdit() {
 				return mcp.RawToolResult{}, mcp.ErrInvalidParams("tool %s requires editor access to the active workspace", params.Name)
 			}
 			// Refused before the tool runs, as HTTP refuses before its handler:
@@ -705,8 +707,8 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 		return nil, mcp.ErrInvalidParams("too many resource subscriptions")
 	}
 	base := m
-	// A scoped request retains its admission role so setup cannot absorb a
-	// concurrent role change before the stream's authorization checks start.
+	// A scoped request retains its admission so setup cannot absorb a
+	// concurrent role change or re-admission before the stream's authorization checks start.
 	if base.wsID == 0 {
 		if bound, e := base.bindWorkspace(ctx); e == nil {
 			m = bound
@@ -759,7 +761,7 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 		interest.Nodes = append(interest.Nodes, id)
 	}
 	feedCtx, unsubscribe := context.WithCancel(ctx)
-	events, err := m.svc.Broker.Subscribe(feedCtx, m.wsID, 0, &interest)
+	events, err := m.svc.Broker.Subscribe(feedCtx, m.wsID, 0, &interest, nil)
 	if err != nil {
 		unsubscribe()
 		return nil, err
@@ -817,7 +819,7 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 				if e != nil {
 					bound = base
 				}
-				if bound.wsID == m.wsID && bound.role != m.role {
+				if bound.wsID == m.wsID && bound.access != m.access {
 					yield(withdraw(), nil)
 					return
 				}
@@ -832,7 +834,7 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 					unsubscribe()
 					m = bound
 					feedCtx, unsubscribe = context.WithCancel(ctx)
-					events, err = m.svc.Broker.Subscribe(feedCtx, m.wsID, 0, &sse.EventInterest{Catalog: filter.ResourcesListChanged, Summary: interest.Summary})
+					events, err = m.svc.Broker.Subscribe(feedCtx, m.wsID, 0, &sse.EventInterest{Catalog: filter.ResourcesListChanged, Summary: interest.Summary}, nil)
 					if err != nil {
 						mu.Unlock()
 						return
@@ -917,15 +919,17 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 	}, nil
 }
 
-// streamAuthorized rechecks current workspace memberships and role before every
-// workspace event and heartbeat, including otherwise idle streams.
+// streamAuthorized rechecks the workspace access before every workspace event
+// and heartbeat, including otherwise idle streams. A role change or a
+// re-admission, even with the same role, ends the stream: events published
+// between removal and re-admission were never delivered to it.
 // Login revocation and expiry cancel the owning request independently.
 func (m *workspaceRegistry) streamAuthorized() bool {
 	if m.wsID == 0 {
 		return true
 	}
-	role, err := m.svc.EffectiveWorkspaceRole(m.user, m.wsID)
-	return err == nil && role == m.role
+	access, err := m.svc.WorkspaceAccess(m.user, m.wsID)
+	return err == nil && access == m.access
 }
 
 func (m *workspaceRegistry) resource(n *content.Node) mcp.ResourceDescriptor {
@@ -935,8 +939,8 @@ func (m *workspaceRegistry) resource(n *content.Node) mcp.ResourceDescriptor {
 func (m *workspaceRegistry) accessibleWorkspaces() []mcpschema.WorkspaceSummary {
 	out := []mcpschema.WorkspaceSummary{}
 	for ws := range m.svc.Workspace.Iter(0) {
-		if role, err := m.svc.EffectiveWorkspaceRole(m.user, ws.ID); err == nil {
-			out = append(out, mcpschema.WorkspaceSummary{ID: ws.ID.String(), Title: ws.Name, Role: string(role)})
+		if access, err := m.svc.WorkspaceAccess(m.user, ws.ID); err == nil {
+			out = append(out, mcpschema.WorkspaceSummary{ID: ws.ID.String(), Title: ws.Name, Role: string(access.Role)})
 		}
 	}
 	return out
@@ -956,13 +960,13 @@ func (m *workspaceRegistry) bindWorkspace(ctx context.Context) (*workspaceRegist
 			id, _ = ksid.Parse(workspaces[0].ID)
 		}
 	}
-	role, apiErr := m.svc.EffectiveWorkspaceRole(m.user, id)
+	access, apiErr := m.svc.WorkspaceAccess(m.user, id)
 	if apiErr != nil {
 		return nil, mcp.ErrInvalidParams("%s", apiErr.Error())
 	}
 	bound := *m
 	bound.wsID = id
-	bound.role = role
+	bound.access = access
 	return &bound, nil
 }
 
@@ -983,7 +987,7 @@ func (m *workspaceRegistry) selectWorkspace(ctx context.Context, req *mcp.ToolRe
 	if m.wsID != 0 && id != m.wsID {
 		return mcp.ToolError[mcpschema.WorkspaceSelectOutput]("workspace is outside this connection's scope")
 	}
-	role, apiErr := m.svc.EffectiveWorkspaceRole(m.user, id)
+	access, apiErr := m.svc.WorkspaceAccess(m.user, id)
 	if apiErr != nil {
 		return mcp.ToolError[mcpschema.WorkspaceSelectOutput](apiErr.Error())
 	}
@@ -996,7 +1000,7 @@ func (m *workspaceRegistry) selectWorkspace(ctx context.Context, req *mcp.ToolRe
 	} else if !applied {
 		return mcp.ToolError[mcpschema.WorkspaceSelectOutput]("browser selection owns this conversation's focus")
 	}
-	return mcp.TypedToolResult(mcpschema.WorkspaceSelectOutput{Workspace: mcpschema.WorkspaceSummary{ID: id.String(), Title: ws.Name, Role: string(role)}})
+	return mcp.TypedToolResult(mcpschema.WorkspaceSelectOutput{Workspace: mcpschema.WorkspaceSummary{ID: id.String(), Title: ws.Name, Role: string(access.Role)}})
 }
 
 func (m *workspaceRegistry) publishNode(ctx context.Context, id ksid.ID) {
@@ -1155,7 +1159,7 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 		if err != nil {
 			return resourceRead{}, err
 		}
-		feed, err := m.svc.Broker.Subscribe(lifetime, m.wsID, 0, &sse.EventInterest{})
+		feed, err := m.svc.Broker.Subscribe(lifetime, m.wsID, 0, &sse.EventInterest{}, nil)
 		if err != nil {
 			release()
 			return resourceRead{}, err

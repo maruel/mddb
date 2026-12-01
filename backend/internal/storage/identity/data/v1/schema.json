@@ -465,6 +465,18 @@
             }
           ]
         },
+        "role_since": {
+          "description": "RoleSince is when Role last changed. It is zero until the first change,\nand rows written before the field existed never hold it: for both, Role\ndates from Created.",
+          "allOf": [
+            {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Seconds since the Unix epoch, with millisecond precision."
+            }
+          ]
+        },
         "user_id": {
           "type": [
             "string",

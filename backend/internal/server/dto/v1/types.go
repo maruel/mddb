@@ -374,8 +374,10 @@ type WorkspaceEvent struct {
 
 	// Revision identifies canonical title/body CAS, not full resource freshness.
 	Revision string `json:"revision,omitempty"`
-	// ChangeID is an opaque process-epoch invalidation watermark, not a read
-	// snapshot revision. Reconnection or a delivery gap requires resynchronization.
+	// ChangeID is the opaque stream cursor after this change, not a read
+	// snapshot revision. A client that reopens the stream passes the latest one
+	// as the cursor query parameter to resume. A delivery gap requires
+	// resynchronization.
 	ChangeID    string        `json:"change_id,omitempty"`
 	Aspects     []EventAspect `json:"aspects,omitempty"`
 	ParentID    ksid.ID       `json:"parent_id,omitzero"`
@@ -398,6 +400,13 @@ type ServerEvent struct {
 	// HeartbeatInterval is the period of the stream's heartbeat events. A
 	// client that hears nothing for several periods can replace the stream.
 	HeartbeatInterval apitime.Duration `json:"heartbeat_interval"`
+	// ChangeID is the opaque cursor the stream starts after. Until a workspace
+	// event brings a later one, a reopened stream resumes from it.
+	ChangeID string `json:"change_id"`
+	// Resumed reports that the stream replays every change after the requested
+	// cursor. When false, the client may have missed changes and must refresh
+	// its state over REST; a stream opened without a cursor is never resumed.
+	Resumed bool `json:"resumed"`
 }
 
 // --- Notification Types ---

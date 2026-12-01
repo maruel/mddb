@@ -58,14 +58,25 @@ let i18n!: ReturnType<typeof useI18n>;
 let auth!: ReturnType<typeof useAuth>;
 let product!: ReturnType<typeof useGoMode>;
 let navigate!: ReturnType<typeof useNavigate>;
-class InitialEventSource {
+class InitialEventSource extends EventTarget {
   static latest: InitialEventSource;
   onopen: ((event: Event) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
-  addEventListener = vi.fn();
   close = vi.fn();
   constructor() {
+    super();
     InitialEventSource.latest = this;
+  }
+  // open opens a stream that did not resume, as the first stream of a page.
+  // Its revision matches EventSourceContext.test.tsx: the provider keeps the
+  // first revision it sees for the whole test process.
+  open() {
+    this.onopen?.(new Event("open"));
+    this.dispatchEvent(
+      new MessageEvent("server", {
+        data: JSON.stringify({ revision: "rev-a", heartbeat_interval: 30, change_id: "c0", resumed: false }),
+      }),
+    );
   }
 }
 let rootResponses: Array<Promise<Response> | Response>;
@@ -241,13 +252,13 @@ describe("WorkspaceDataContext", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(product.preparation()?.ready()).toBe(false);
     expect(data.ready()).toBe(false);
-    InitialEventSource.latest.onopen?.(new Event("open"));
+    InitialEventSource.latest.open();
     expect(rootRequests).toHaveLength(1);
     expect(data.ready()).toBe(false);
     expect(product.preparation()?.ready()).toBe(false);
     welcome.resolve(wireResponse({ id: "welcome" }));
     await waitFor(() => expect(rootRequests).toHaveLength(2));
-    InitialEventSource.latest.onopen?.(new Event("open"));
+    InitialEventSource.latest.open();
     final.resolve(empty());
     await waitFor(() => expect(rootRequests).toHaveLength(3));
     expect(product.preparation()?.ready()).toBe(false);
@@ -642,7 +653,7 @@ describe("WorkspaceDataContext", () => {
     rootResponses.push(initial.promise, wireResponse({ nodes: [node("fresh")] }));
     mount("/w/@workspace", true);
     await waitFor(() => expect(rootRequests).toHaveLength(1));
-    InitialEventSource.latest.onopen?.(new Event("open"));
+    InitialEventSource.latest.open();
     initial.resolve(wireResponse({ nodes: [node("obsolete")] }));
     await waitFor(() => expect(data.nodes.map((value) => value.id)).toEqual(["fresh"]));
     expect(rootRequests).toHaveLength(2);
@@ -682,7 +693,7 @@ describe("WorkspaceDataContext", () => {
     await waitFor(() => expect(data.ready()).toBe(true));
     const loading = workspace.loadNode("page", { refresh: false });
     await waitFor(() => expect(pageReads).toBe(1));
-    InitialEventSource.latest.onopen?.(new Event("open"));
+    InitialEventSource.latest.open();
     initial.resolve(wireResponse({ ...node("page"), title: "Obsolete page" }));
     await loading;
     expect(workspace.selectedNodeData()?.title).toBe("Fresh page");
@@ -706,7 +717,7 @@ describe("WorkspaceDataContext", () => {
     await waitFor(() => expect(data.ready()).toBe(true));
     const loading = workspace.fetchNodeChildren("parent");
     await waitFor(() => expect(childReads).toBe(1));
-    InitialEventSource.latest.onopen?.(new Event("open"));
+    InitialEventSource.latest.open();
     await waitFor(() => {
       expect(rootRequests).toHaveLength(2);
       expect(data.loadingNodes()).toBe(false);

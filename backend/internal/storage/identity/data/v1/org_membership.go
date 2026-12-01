@@ -39,6 +39,10 @@ type OrganizationMembership struct {
 	OrganizationID ksid.ID          `json:"organization_id" jsonschema:"description=Organization ID the user is a member of"`
 	Role           OrganizationRole `json:"role" jsonschema:"description=User role within the organization (owner/admin/member/guest)"`
 	Created        apitime.Time     `json:"created" jsonschema:"description=Membership creation timestamp"`
+	// RoleSince is when Role last changed. It is zero until the first change,
+	// and rows written before the field existed never hold it: for both, Role
+	// dates from Created.
+	RoleSince apitime.Time `json:"role_since,omitzero"`
 }
 
 // Clone returns a copy of the OrganizationMembership.
