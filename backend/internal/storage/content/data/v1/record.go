@@ -12,17 +12,17 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/apisdkgen/apispec"
-	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
 // DataRecord represents a record in a table.
 type DataRecord struct {
-	ID       ksid.ID      `json:"id" jsonschema:"description=Unique record identifier"`
-	Data     RecordData   `json:"data" jsonschema:"description=Record field values keyed by property name"`
-	Created  apitime.Time `json:"created" jsonschema:"description=Record creation timestamp"`
-	Modified apitime.Time `json:"modified" jsonschema:"description=Last modification timestamp"`
+	ID       ksid.ID     `json:"id" jsonschema:"description=Unique record identifier"`
+	Data     RecordData  `json:"data" jsonschema:"description=Record field values keyed by property name"`
+	Created  apidto.Time `json:"created" jsonschema:"description=Record creation timestamp"`
+	Modified apidto.Time `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // Clone returns a deep copy of the DataRecord.

@@ -9,7 +9,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/utils"
@@ -54,13 +54,13 @@ func (s *EmailVerificationService) Create(userID ksid.ID, email string) (*identi
 		return nil, err
 	}
 
-	now := apitime.Now()
+	now := apidto.Now()
 	verification := &identityv1.EmailVerification{
 		ID:        ksid.NewID(),
 		UserID:    userID,
 		Email:     email,
 		Token:     token,
-		ExpiresAt: apitime.FromTime(time.Now().Add(24 * time.Hour)),
+		ExpiresAt: apidto.FromTime(time.Now().Add(24 * time.Hour)),
 		Created:   now,
 	}
 
@@ -124,7 +124,7 @@ func (s *EmailVerificationService) DeleteByUserID(userID ksid.ID) error {
 
 // IsExpired checks if a verification token has expired.
 func (s *EmailVerificationService) IsExpired(verification *identityv1.EmailVerification) bool {
-	return verification.ExpiresAt.UnixMilli() < apitime.Now().UnixMilli()
+	return verification.ExpiresAt.UnixMilli() < apidto.Now().UnixMilli()
 }
 
 // Iter iterates over all verifications.

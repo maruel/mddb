@@ -11,7 +11,7 @@ import (
 
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
 	"github.com/gomodedev/gomode/sse"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -93,7 +93,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	access, apiErr := h.Svc.WorkspaceAccess(user, wsID)
 	if apiErr != nil {
-		http.Error(w, apiErr.Error(), apiErr.StatusCode())
+		http.Error(w, apiErr.Error(), apiErr.Status)
 		return
 	}
 	authorized := func() bool {
@@ -142,7 +142,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// in the same flush as the response headers. Replayed changes follow it.
 	server, err := json.Marshal(&dto.ServerEvent{
 		Revision:          h.Cfg.Revision,
-		HeartbeatInterval: apitime.FromDuration(heartbeatInterval),
+		HeartbeatInterval: apidto.FromDuration(heartbeatInterval),
 		ChangeID:          events.Cursor,
 		Resumed:           events.Resumed,
 	})

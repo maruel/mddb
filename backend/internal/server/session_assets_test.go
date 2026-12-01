@@ -14,7 +14,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -116,7 +116,7 @@ func TestSessionAssets(t *testing.T) {
 			t.Fatal("credential survived revoke", status)
 		}
 	}
-	expired, err := env.services.Session.Create(user.ID, "expired-hash", "Browser", "", "", apitime.FromTime(time.Now().Add(-time.Hour)), 0)
+	expired, err := env.services.Session.Create(user.ID, "expired-hash", "Browser", "", "", apidto.FromTime(time.Now().Add(-time.Hour)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

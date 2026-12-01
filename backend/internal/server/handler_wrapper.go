@@ -116,22 +116,7 @@ func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *ht
 // writeJSONResponse writes a JSON response or error response.
 func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, output *Out, err error) {
 	if err != nil {
-		err = handlers.StorageError(err)
-		statusCode := http.StatusInternalServerError
-		errorCode := dto.ErrorCodeInternal
-		details := make(map[string]any)
-
-		var ewsErr dto.ErrorWithStatus
-		if errors.As(err, &ewsErr) {
-			statusCode = ewsErr.StatusCode()
-			errorCode = ewsErr.Code()
-			if d := ewsErr.Details(); d != nil {
-				details = d
-			}
-		}
-
-		slog.ErrorContext(ctx, "Handler error", "err", err, "statusCode", statusCode, "code", errorCode)
-		writeErrorResponseWithCode(w, statusCode, errorCode, err.Error(), details)
+		writeHandlerError(ctx, w, "Handler error", handlers.StorageError(err), http.StatusInternalServerError, dto.ErrorCodeInternal)
 		return
 	}
 
@@ -173,13 +158,13 @@ func checkWSMembership(
 	wsID ksid.ID,
 	svc *handlers.Services,
 	requiredRole identityv1.WorkspaceRole,
-) *dto.APIError {
+) *dto.Error {
 	access, err := svc.WorkspaceAccess(user, wsID)
 	if err != nil {
 		return err
 	}
 	if !hasWSPermission(access.Role, requiredRole) {
-		return dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: insufficient permissions")
+		return dto.Forbidden("Forbidden: insufficient permissions")
 	}
 	return nil
 }
@@ -291,7 +276,7 @@ func WrapAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusUnauthorized, dto.ErrorCodeUnauthorized, err.Error()))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
@@ -386,7 +371,7 @@ func WrapOrgAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusUnauthorized, dto.ErrorCodeUnauthorized, err.Error()))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
@@ -405,18 +390,18 @@ func WrapOrgAuth[In any, PtrIn interface {
 		}
 		orgID, err := ksid.Parse(orgIDStr)
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusBadRequest, dto.ErrorCodeInvalidFormat, "Invalid organization ID format"))
+			writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid organization ID format"})
 			return
 		}
 
 		// Check organization membership and role
 		membership, err := svc.OrgMembership.Get(auth.user.ID, orgID)
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: not a member of this organization"))
+			writeAPIError(w, dto.Forbidden("Forbidden: not a member of this organization"))
 			return
 		}
 		if !hasOrgPermission(membership.Role, requiredRole) {
-			writeAPIError(w, dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: insufficient permissions"))
+			writeAPIError(w, dto.Forbidden("Forbidden: insufficient permissions"))
 			return
 		}
 
@@ -461,7 +446,7 @@ func WrapWSAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusUnauthorized, dto.ErrorCodeUnauthorized, err.Error()))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
@@ -478,7 +463,7 @@ func WrapWSAuth[In any, PtrIn interface {
 		if wsIDStr != "" {
 			wsID, err = ksid.Parse(wsIDStr)
 			if err != nil {
-				writeAPIError(w, dto.NewAPIError(http.StatusBadRequest, dto.ErrorCodeInvalidFormat, "Invalid workspace ID format"))
+				writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
 				return
 			}
 
@@ -557,7 +542,7 @@ func wrapAuthRaw(
 			user = auth.user
 		}
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusUnauthorized, dto.ErrorCodeUnauthorized, err.Error()))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
@@ -575,7 +560,7 @@ func wrapAuthRaw(
 			var err error
 			wsID, err = ksid.Parse(wsIDStr)
 			if err != nil {
-				writeAPIError(w, dto.NewAPIError(http.StatusBadRequest, dto.ErrorCodeInvalidFormat, "Invalid workspace ID format"))
+				writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
 				return
 			}
 
@@ -629,12 +614,12 @@ func WrapGlobalAdmin[In any, PtrIn interface {
 			user = auth.user
 		}
 		if err != nil {
-			writeAPIError(w, dto.NewAPIError(http.StatusUnauthorized, dto.ErrorCodeUnauthorized, err.Error()))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		if !user.IsGlobalAdmin {
-			writeAPIError(w, dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: global admin required"))
+			writeAPIError(w, dto.Forbidden("Forbidden: global admin required"))
 			return
 		}
 
@@ -843,56 +828,47 @@ func populateQueryParams(r *http.Request, input any) {
 
 // handleValidationError handles a validation error from a request's Validate method.
 func handleValidationError(ctx context.Context, w http.ResponseWriter, err error) {
-	statusCode := http.StatusBadRequest
-	errorCode := dto.ErrorCodeValidationFailed
-	details := make(map[string]any)
-
-	var ewsErr dto.ErrorWithStatus
-	if errors.As(err, &ewsErr) {
-		statusCode = ewsErr.StatusCode()
-		errorCode = ewsErr.Code()
-		if d := ewsErr.Details(); d != nil {
-			details = d
-		}
-	}
-
-	slog.ErrorContext(ctx, "Validation error", "err", err, "statusCode", statusCode, "code", errorCode)
-	writeErrorResponseWithCode(w, statusCode, errorCode, err.Error(), details)
+	writeHandlerError(ctx, w, "Validation error", err, http.StatusBadRequest, dto.ErrorCodeBadRequest)
 }
 
 // invalidBody reports a request body that cannot be read or decoded.
-func invalidBody(message string) *dto.APIError {
-	return dto.NewAPIError(http.StatusBadRequest, dto.ErrorCodeInvalidFormat, message)
+func invalidBody(message string) *dto.Error {
+	return &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: message}
 }
 
-// writeErrorResponseWithCode writes a detailed error response as JSON with code and details.
-func writeErrorResponseWithCode(w http.ResponseWriter, statusCode int, code dto.ErrorCode, message string, details map[string]any) {
+// writeErrorBody writes body as a JSON error response with status.
+func writeErrorBody(w http.ResponseWriter, status int, body dto.ErrorResponse) {
 	w.Header().Set("Content-Type", "application/json")
 	// Every rate limit rejection carries its wait both in the body and as Retry-After.
-	if seconds, ok := details["retry_after_seconds"].(int); ok && statusCode == http.StatusTooManyRequests {
+	if seconds, ok := body.Details["retry_after_seconds"].(int); ok && status == http.StatusTooManyRequests {
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	}
-	w.WriteHeader(statusCode)
-
-	response := dto.ErrorResponse{
-		Error: dto.ErrorDetails{
-			Code:    code,
-			Message: message,
-		},
-		Details: details,
-	}
-
-	if err := json.MarshalWrite(w, response); err != nil {
+	w.WriteHeader(status)
+	if err := json.MarshalWrite(w, body); err != nil {
 		slog.Error("Failed to encode error response", "error", err)
 	}
 }
 
+// writeHandlerError logs err under msg and writes it with the message of err.
+// The status, code, and details come from the *dto.Error that err wraps or is,
+// else status and code.
+func writeHandlerError(ctx context.Context, w http.ResponseWriter, msg string, err error, status int, code dto.ErrorCode) {
+	e, ok := errors.AsType[*dto.Error](err)
+	if !ok {
+		e = &dto.Error{Status: status, Code: code}
+	}
+	slog.ErrorContext(ctx, msg, "err", err, "statusCode", e.Status, "code", e.Code)
+	body := e.Response()
+	body.Error.Message = err.Error()
+	writeErrorBody(w, e.Status, body)
+}
+
 // writeRateLimitError writes a 429 rate limit error response.
 func writeRateLimitError(w http.ResponseWriter, result ratelimit.Result) {
-	writeAPIError(w, dto.RateLimitExceeded(ratelimit.RetryAfterSeconds(result.RetryAfter)))
+	writeAPIError(w, dto.RateLimited(ratelimit.RetryAfterSeconds(result.RetryAfter)))
 }
 
 // writeAPIError writes e as the JSON error body that SDK clients decode.
-func writeAPIError(w http.ResponseWriter, e *dto.APIError) {
-	writeErrorResponseWithCode(w, e.StatusCode(), e.Code(), e.Error(), e.Details())
+func writeAPIError(w http.ResponseWriter, e *dto.Error) {
+	writeErrorBody(w, e.Status, e.Response())
 }

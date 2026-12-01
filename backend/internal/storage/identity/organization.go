@@ -10,7 +10,7 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -68,7 +68,7 @@ func (s *OrganizationService) Create(_ context.Context, name, billingEmail strin
 		Settings: identityv1.OrganizationSettings{
 			DefaultWorkspaceQuotas: DefaultWorkspaceQuotas(),
 		},
-		Created: apitime.Now(),
+		Created: apidto.Now(),
 	}
 	if err := s.table.Append(org); err != nil {
 		return nil, err

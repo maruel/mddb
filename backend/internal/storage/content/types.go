@@ -10,7 +10,7 @@ import (
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -26,8 +26,8 @@ type Node struct {
 	Content        string               `json:"content,omitempty" jsonschema:"description=Markdown content (Page part)"`
 	Properties     []contentv1.Property `json:"properties,omitempty" jsonschema:"description=Schema definition (Table part)"`
 	Views          []contentv1.View     `json:"views,omitempty" jsonschema:"description=Saved view configurations (Table part)"`
-	Created        apitime.Time         `json:"created" jsonschema:"description=Node creation timestamp"`
-	Modified       apitime.Time         `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Created        apidto.Time          `json:"created" jsonschema:"description=Node creation timestamp"`
+	Modified       apidto.Time          `json:"modified" jsonschema:"description=Last modification timestamp"`
 	Tags           []string             `json:"tags,omitempty" jsonschema:"description=Node tags for categorization"`
 	FaviconURL     string               `json:"favicon_url,omitempty" jsonschema:"description=Custom favicon URL"`
 	Icon           string               `json:"icon,omitempty" jsonschema:"description=Node icon (emoji or local asset path)"`
@@ -121,12 +121,12 @@ func RecordRevision(record *contentv1.DataRecord) (string, error) {
 // Asset represents an uploaded file/image associated with a node.
 // Asset IDs are filenames, not generated IDs, hence the string type.
 type Asset struct {
-	ID       string       `json:"id" jsonschema:"description=Asset identifier (filename)"`
-	Name     string       `json:"name" jsonschema:"description=Original filename"`
-	MimeType string       `json:"mime_type" jsonschema:"description=MIME type of the asset"`
-	Size     int64        `json:"size" jsonschema:"description=File size in bytes"`
-	Created  apitime.Time `json:"created" jsonschema:"description=Upload timestamp"`
-	Path     string       `json:"path" jsonschema:"description=Storage path on disk"`
+	ID       string      `json:"id" jsonschema:"description=Asset identifier (filename)"`
+	Name     string      `json:"name" jsonschema:"description=Original filename"`
+	MimeType string      `json:"mime_type" jsonschema:"description=MIME type of the asset"`
+	Size     int64       `json:"size" jsonschema:"description=File size in bytes"`
+	Created  apidto.Time `json:"created" jsonschema:"description=Upload timestamp"`
+	Path     string      `json:"path" jsonschema:"description=Storage path on disk"`
 }
 
 // SearchResult represents a single search result.
@@ -138,7 +138,7 @@ type SearchResult struct {
 	Snippet  string            `json:"snippet" jsonschema:"description=Text snippet with match context"`
 	Score    float64           `json:"score" jsonschema:"description=Relevance score"`
 	Matches  map[string]string `json:"matches" jsonschema:"description=Matched fields and their values"`
-	Modified apitime.Time      `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Modified apidto.Time       `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // SearchOptions defines parameters for a search.

@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -46,7 +46,7 @@ type Notification struct {
 	ResourceID string           `json:"resource_id,omitempty"`
 	ActorID    ksid.ID          `json:"actor_id,omitzero"`
 	Read       bool             `json:"read"`
-	Created    apitime.Time     `json:"created"`
+	Created    apidto.Time      `json:"created"`
 }
 
 // Clone returns a deep copy.

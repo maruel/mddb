@@ -9,14 +9,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
 func TestRows(t *testing.T) {
 	t.Parallel()
-	at := apitime.UnixMilli(1_763_844_580_123)
+	at := apidto.UnixMilli(1_763_844_580_123)
 	quotas := storagev1.ResourceQuotas{MaxPages: -1, MaxStorageBytes: 1 << 30, MaxRecordsPerTable: 10, MaxAssetSizeBytes: 0, MaxTablesPerWorkspace: 5, MaxColumnsPerTable: 7}
 	user := User{
 		ID: ksid.ID(2), Email: "a@example.com", EmailVerified: true, Name: "A", IsGlobalAdmin: true,

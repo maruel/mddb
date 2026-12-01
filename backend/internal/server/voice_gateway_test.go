@@ -25,7 +25,7 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
@@ -117,7 +117,7 @@ func newTestVoiceGateway(t *testing.T, bridge voicegateway.MediaBridge) *voiceGa
 
 // voiceLogin returns a request context authenticated by a new login of owner.
 func voiceLogin(t *testing.T, g *voiceGateway, owner ksid.ID) context.Context {
-	login, err := g.logins.Create(owner, ksid.NewID().String(), "test", "", "", apitime.FromTime(time.Now().Add(24*time.Hour)), 0)
+	login, err := g.logins.Create(owner, ksid.NewID().String(), "test", "", "", apidto.FromTime(time.Now().Add(24*time.Hour)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

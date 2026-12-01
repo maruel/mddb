@@ -21,7 +21,7 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 
 	"github.com/gomodedev/gomode/autoupdate"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -36,7 +36,7 @@ func TestRunNotificationCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	user := ksid.NewID()
-	if err := table.Append(&identityv1.Notification{ID: ksid.NewID(), UserID: user, Type: identityv1.NotifOrgInvite, Title: "Retained", Created: apitime.FromTime(time.Now().AddDate(-1, 0, 0))}); err != nil {
+	if err := table.Append(&identityv1.Notification{ID: ksid.NewID(), UserID: user, Type: identityv1.NotifOrgInvite, Title: "Retained", Created: apidto.FromTime(time.Now().AddDate(-1, 0, 0))}); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := identity.NewNotificationService(path, nil)
@@ -168,7 +168,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 			t.Fatal(err)
 		}
 		create := func(id ksid.ID, expires time.Duration) {
-			if _, err := s.CreateWithID(id, user, "hash", "Browser", "", "", apitime.FromTime(time.Now().Add(expires)), 0); err != nil {
+			if _, err := s.CreateWithID(id, user, "hash", "Browser", "", "", apidto.FromTime(time.Now().Add(expires)), 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -182,7 +182,7 @@ func TestRunSessionMaintenance(t *testing.T) {
 			_, err := s.Get(id)
 			return err == nil
 		}
-		lastUsed := func() apitime.Time {
+		lastUsed := func() apidto.Time {
 			got, err := s.Get(current)
 			if err != nil {
 				t.Fatal(err)

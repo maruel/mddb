@@ -3,18 +3,18 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
 // EmailVerification represents a pending email verification.
 type EmailVerification struct {
-	ID        ksid.ID      `json:"id" jsonschema:"description=Unique verification identifier"`
-	UserID    ksid.ID      `json:"user_id" jsonschema:"description=User who requested verification"`
-	Email     string       `json:"email" jsonschema:"description=Email address being verified"`
-	Token     string       `json:"token" jsonschema:"description=64-char hex verification token"`
-	ExpiresAt apitime.Time `json:"expires_at" jsonschema:"description=Token expiration timestamp (24h from creation)"`
-	Created   apitime.Time `json:"created" jsonschema:"description=Verification creation timestamp"`
+	ID        ksid.ID     `json:"id" jsonschema:"description=Unique verification identifier"`
+	UserID    ksid.ID     `json:"user_id" jsonschema:"description=User who requested verification"`
+	Email     string      `json:"email" jsonschema:"description=Email address being verified"`
+	Token     string      `json:"token" jsonschema:"description=64-char hex verification token"`
+	ExpiresAt apidto.Time `json:"expires_at" jsonschema:"description=Token expiration timestamp (24h from creation)"`
+	Created   apidto.Time `json:"created" jsonschema:"description=Verification creation timestamp"`
 }
 
 // Clone returns a deep copy of the email verification.

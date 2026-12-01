@@ -852,7 +852,7 @@ func TestGoModeMCPWriteRate(t *testing.T) {
 			// Reads in the same session as the write are not charged as writes.
 			reads(t, a)
 			code, httpErr := httpWrite(t, a, "refused")
-			if code != http.StatusTooManyRequests || httpErr.Error.Code != dto.ErrorCodeRateLimitExceeded {
+			if code != http.StatusTooManyRequests || httpErr.Error.Code != dto.ErrorCodeRateLimited {
 				t.Fatalf("HTTP write over the rate = %d %+v", code, httpErr)
 			}
 			expectMCPRefusal(t, env, a.token, "page_create", map[string]any{"title": "refused", "content": "Body"}, httpErr)

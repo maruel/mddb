@@ -8,7 +8,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -84,7 +84,7 @@ func (s *OrganizationMembershipService) Create(userID, orgID ksid.ID, role ident
 		UserID:         userID,
 		OrganizationID: orgID,
 		Role:           role,
-		Created:        apitime.Now(),
+		Created:        apidto.Now(),
 	}
 	if err := s.table.Append(membership); err != nil {
 		return nil, err
@@ -175,7 +175,7 @@ func (s *OrganizationMembershipService) SetRole(id ksid.ID, role identityv1.Orga
 	return s.table.Modify(id, func(m *identityv1.OrganizationMembership) error {
 		if m.Role != role {
 			m.Role = role
-			m.RoleSince = apitime.Now()
+			m.RoleSince = apidto.Now()
 		}
 		return nil
 	})

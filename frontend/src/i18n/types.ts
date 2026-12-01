@@ -531,7 +531,7 @@ export interface Dictionary {
   };
 
   errors: {
-    VALIDATION_FAILED: string;
+    BAD_REQUEST: string;
     MISSING_FIELD: string;
     INVALID_FORMAT: string;
     NOT_FOUND: string;
@@ -554,7 +554,7 @@ export interface Dictionary {
     PROVIDER_ALREADY_LINKED: string;
     PROVIDER_NOT_LINKED: string;
     QUOTA_EXCEEDED: string;
-    RATE_LIMIT_EXCEEDED: string;
+    RATE_LIMITED: string;
     unknown: string;
     sessionExpired: string;
     titleRequired: string;

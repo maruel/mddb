@@ -114,7 +114,7 @@ func (h *ServerHandler) UpdateConfig(ctx context.Context, _ *identityv1.User, re
 		}
 	})
 	if err != nil {
-		if _, ok := errors.AsType[*dto.APIError](err); ok {
+		if _, ok := errors.AsType[*dto.Error](err); ok {
 			return nil, err
 		}
 		return nil, dto.Internal(fmt.Sprintf("failed to save config: %v", err))

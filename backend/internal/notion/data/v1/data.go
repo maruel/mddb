@@ -5,7 +5,7 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 )
@@ -30,12 +30,12 @@ type TableMetadata struct {
 
 // NodeEntry is a manifest entry for a node (stored in nodes.jsonl).
 type NodeEntry struct {
-	ID       ksid.ID      `json:"id"`
-	ParentID ksid.ID      `json:"parent_id,omitzero"`
-	Title    string       `json:"title"`
-	Type     string       `json:"type"`
-	Icon     string       `json:"icon,omitempty"`
-	Cover    string       `json:"cover,omitempty"`
-	Created  apitime.Time `json:"created"`
-	Modified apitime.Time `json:"modified"`
+	ID       ksid.ID     `json:"id"`
+	ParentID ksid.ID     `json:"parent_id,omitzero"`
+	Title    string      `json:"title"`
+	Type     string      `json:"type"`
+	Icon     string      `json:"icon,omitempty"`
+	Cover    string      `json:"cover,omitempty"`
+	Created  apidto.Time `json:"created"`
+	Modified apidto.Time `json:"modified"`
 }

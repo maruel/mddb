@@ -5,7 +5,7 @@ package v2
 
 import (
 	"github.com/gomodedev/gomode/devicelogin"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // DeviceLoginAudit is one device-login-audit.jsonl line: a pairing request and the
@@ -19,6 +19,6 @@ type DeviceLoginAudit struct {
 	Approved    bool                  `json:"approved"`
 	IP          string                `json:"ip"`
 	UserAgent   string                `json:"user_agent"`
-	RequestedAt apitime.Time          `json:"requested_at"`
-	DecidedAt   apitime.Time          `json:"decided_at"`
+	RequestedAt apidto.Time           `json:"requested_at"`
+	DecidedAt   apidto.Time           `json:"decided_at"`
 }

@@ -686,7 +686,7 @@ for (const asset of ["body", "cover"] as const) {
           else
             await route.fulfill({
               status: 400,
-              json: { error: { code: "VALIDATION_FAILED", message: "Deletion rejected" } },
+              json: { error: { code: "BAD_REQUEST", message: "Deletion rejected" } },
             });
         },
       );
@@ -757,7 +757,7 @@ test("an upload failure keeps the source draft and blocks its waiting departure"
     await reply.promise;
     await route.fulfill({
       status: 400,
-      json: { error: { code: "VALIDATION_FAILED", message: "Choose a smaller image and upload again" } },
+      json: { error: { code: "BAD_REQUEST", message: "Choose a smaller image and upload again" } },
     });
   });
   try {

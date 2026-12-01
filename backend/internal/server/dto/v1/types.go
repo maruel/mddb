@@ -5,7 +5,7 @@ package dto
 import (
 	"errors"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -116,7 +116,7 @@ type OAuthIdentity struct {
 	ProviderID string        `json:"provider_id" jsonschema:"description=User ID at the OAuth provider"`
 	Email      string        `json:"email" jsonschema:"description=Email address from OAuth provider"`
 	AvatarURL  string        `json:"avatar_url,omitempty" jsonschema:"description=Profile picture URL from OAuth provider"`
-	LastLogin  apitime.Time  `json:"last_login" jsonschema:"description=Last login Unix timestamp via this provider"`
+	LastLogin  apidto.Time   `json:"last_login" jsonschema:"description=Last login Unix timestamp via this provider"`
 }
 
 // WorkspaceMembershipSettings represents user preferences within a specific workspace.
@@ -190,11 +190,11 @@ type WorkspaceSettings struct {
 
 // Commit represents a commit in git history.
 type Commit struct {
-	Hash        string       `json:"hash"`
-	Message     string       `json:"message"`
-	AuthorName  string       `json:"author_name"`
-	AuthorEmail string       `json:"author_email"`
-	Timestamp   apitime.Time `json:"timestamp"`
+	Hash        string      `json:"hash"`
+	Message     string      `json:"message"`
+	AuthorName  string      `json:"author_name"`
+	AuthorEmail string      `json:"author_email"`
+	Timestamp   apidto.Time `json:"timestamp"`
 }
 
 // SearchResult represents a single search result.
@@ -206,7 +206,7 @@ type SearchResult struct {
 	Snippet  string            `json:"snippet"`
 	Score    float64           `json:"score"`
 	Matches  map[string]string `json:"matches"`
-	Modified apitime.Time      `json:"modified"`
+	Modified apidto.Time       `json:"modified"`
 }
 
 // --- View Types ---
@@ -387,7 +387,7 @@ type WorkspaceEvent struct {
 	NodeID      ksid.ID       `json:"node_id"`
 	RecordID    ksid.ID       `json:"record_id,omitzero"`
 	ActorID     ksid.ID       `json:"actor_id"`
-	Modified    apitime.Time  `json:"modified"`
+	Modified    apidto.Time   `json:"modified"`
 	// RequestID correlates a change with an individual HTTP write, not authorization.
 	RequestID string `json:"request_id,omitempty"`
 }
@@ -399,7 +399,7 @@ type ServerEvent struct {
 	Revision string `json:"revision"`
 	// HeartbeatInterval is the period of the stream's heartbeat events. A
 	// client that hears nothing for several periods can replace the stream.
-	HeartbeatInterval apitime.Duration `json:"heartbeat_interval"`
+	HeartbeatInterval apidto.Duration `json:"heartbeat_interval"`
 	// ChangeID is the opaque cursor the stream starts after. Until a workspace
 	// event brings a later one, a reopened stream resumes from it.
 	ChangeID string `json:"change_id"`
@@ -413,15 +413,15 @@ type ServerEvent struct {
 
 // NotificationDTO is the API representation of a notification.
 type NotificationDTO struct {
-	ID         ksid.ID      `json:"id" jsonschema:"description=Unique notification identifier"`
-	Type       string       `json:"type" jsonschema:"description=Notification type (org_invite, ws_invite, member_joined, member_removed, page_mention, page_edited)"`
-	Title      string       `json:"title" jsonschema:"description=Human-readable summary"`
-	Body       string       `json:"body,omitempty" jsonschema:"description=Optional detail text"`
-	ResourceID string       `json:"resource_id,omitempty" jsonschema:"description=Related resource identifier"`
-	ActorID    ksid.ID      `json:"actor_id,omitzero" jsonschema:"description=User who triggered the notification"`
-	ActorName  string       `json:"actor_name,omitempty" jsonschema:"description=Display name of actor"`
-	Read       bool         `json:"read" jsonschema:"description=Whether the notification has been read"`
-	CreatedAt  apitime.Time `json:"created_at" jsonschema:"description=Creation timestamp"`
+	ID         ksid.ID     `json:"id" jsonschema:"description=Unique notification identifier"`
+	Type       string      `json:"type" jsonschema:"description=Notification type (org_invite, ws_invite, member_joined, member_removed, page_mention, page_edited)"`
+	Title      string      `json:"title" jsonschema:"description=Human-readable summary"`
+	Body       string      `json:"body,omitempty" jsonschema:"description=Optional detail text"`
+	ResourceID string      `json:"resource_id,omitempty" jsonschema:"description=Related resource identifier"`
+	ActorID    ksid.ID     `json:"actor_id,omitzero" jsonschema:"description=User who triggered the notification"`
+	ActorName  string      `json:"actor_name,omitempty" jsonschema:"description=Display name of actor"`
+	Read       bool        `json:"read" jsonschema:"description=Whether the notification has been read"`
+	CreatedAt  apidto.Time `json:"created_at" jsonschema:"description=Creation timestamp"`
 }
 
 // ChannelSetDTO indicates which delivery channels are enabled.

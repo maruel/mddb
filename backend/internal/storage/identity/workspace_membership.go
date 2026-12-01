@@ -8,7 +8,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -83,7 +83,7 @@ func (s *WorkspaceMembershipService) Create(userID, wsID ksid.ID, role identityv
 		UserID:      userID,
 		WorkspaceID: wsID,
 		Role:        role,
-		Created:     apitime.Now(),
+		Created:     apidto.Now(),
 	}
 	if err := s.table.Append(membership); err != nil {
 		return nil, err

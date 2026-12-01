@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -291,7 +292,7 @@ func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.MarshalWrite(w, voiceapi.ErrorResponse{
-		Error: voiceapi.ErrorDetails{Code: code, Message: message},
+		Error: apidto.ErrorDetails[voiceapi.ErrorCode]{Code: code, Message: message},
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "encode voice error", "err", err)
 	}

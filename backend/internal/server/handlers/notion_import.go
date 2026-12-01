@@ -11,7 +11,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/content"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/notion"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -157,9 +157,9 @@ func (h *NotionImportHandler) GetStatus(_ context.Context, orgID ksid.ID, _ *ide
 		resp.Records = state.stats.Records
 		resp.Assets = state.stats.Assets
 		resp.Errors = state.stats.Errors
-		resp.Duration = apitime.FromDuration(state.stats.Duration)
+		resp.Duration = apidto.FromDuration(state.stats.Duration)
 	} else if state.status == "running" {
-		resp.Duration = apitime.FromDuration(time.Since(state.startTime))
+		resp.Duration = apidto.FromDuration(time.Since(state.startTime))
 	}
 
 	return resp, nil

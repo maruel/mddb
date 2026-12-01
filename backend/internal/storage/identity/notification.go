@@ -9,7 +9,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -81,7 +81,7 @@ func (s *NotificationService) Create(userID ksid.ID, notifType identityv1.Notifi
 		Body:       body,
 		ResourceID: resourceID,
 		ActorID:    actorID,
-		Created:    apitime.Now(),
+		Created:    apidto.Now(),
 	}
 	if err := s.table.Append(n); err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ func (s *NotificationService) Delete(id, userID ksid.ID) error {
 }
 
 // DeleteOlderThan deletes notifications created before cutoff. Returns count deleted.
-func (s *NotificationService) DeleteOlderThan(cutoff apitime.Time) (int, error) {
+func (s *NotificationService) DeleteOlderThan(cutoff apidto.Time) (int, error) {
 	deleted, err := s.table.DeleteFunc(func(n *identityv1.Notification) bool { return n.Created.UnixMilli() < cutoff.UnixMilli() })
 	return len(deleted), err
 }

@@ -13,7 +13,7 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
@@ -32,7 +32,7 @@ func TestAssetHandler(t *testing.T) {
 		nodeID := ksid.ID(456)
 		name := "test-image.png"
 
-		url := cfg.GenerateSignedAssetURL(reqctx.WithSession(t.Context(), &identityv1.Session{ID: ksid.ID(789), ExpiresAt: apitime.FromTime(time.Now().Add(time.Hour))}), wsID, nodeID, name)
+		url := cfg.GenerateSignedAssetURL(reqctx.WithSession(t.Context(), &identityv1.Session{ID: ksid.ID(789), ExpiresAt: apidto.FromTime(time.Now().Add(time.Hour))}), wsID, nodeID, name)
 
 		// Verify URL format (rooted path, no hostname)
 		if !strings.HasPrefix(url, "/assets/") {

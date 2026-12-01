@@ -21,7 +21,7 @@ type HealthHandler struct {
 // GetHealth handles health check requests.
 func (h *HealthHandler) GetHealth(ctx context.Context, req *dto.HealthRequest) (*dto.HealthResponse, error) {
 	if h.RootRepo.HasPendingDBChanges() || h.FileStore.HasPendingHistory() {
-		return nil, dto.NewAPIError(http.StatusServiceUnavailable, dto.ErrorCodeStorageError, "Storage history is pending recovery")
+		return nil, &dto.Error{Status: http.StatusServiceUnavailable, Code: dto.ErrorCodeStorageError, Message: "Storage history is pending recovery"}
 	}
 	return &dto.HealthResponse{
 		Status:    "ok",

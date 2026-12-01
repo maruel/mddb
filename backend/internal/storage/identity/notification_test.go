@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -261,7 +261,7 @@ func TestNotificationService(t *testing.T) {
 		}
 
 		// Delete everything before "now + 1 minute" (should delete all).
-		cutoff := apitime.FromTime(time.Now().Add(time.Minute))
+		cutoff := apidto.FromTime(time.Now().Add(time.Minute))
 		count, err := svc2.DeleteOlderThan(cutoff)
 		if err != nil {
 			t.Fatalf("DeleteOlderThan failed: %v", err)

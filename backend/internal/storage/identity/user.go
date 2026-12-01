@@ -16,7 +16,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"golang.org/x/crypto/bcrypt"
@@ -100,7 +100,7 @@ func (s *UserService) Create(email, password, name string, maxUsers int) (*ident
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
 	}
-	now := apitime.Now()
+	now := apidto.Now()
 	stored := &identityv1.StoredUser{
 		User: identityv1.User{
 			ID:            ksid.NewID(),
@@ -256,7 +256,7 @@ func (s *UserService) SetPassword(id ksid.ID, currentPassword, newPassword strin
 	// Update password in storage
 	_, err = s.table.Modify(id, func(row *identityv1.StoredUser) error {
 		row.PasswordHash = string(hash)
-		row.Modified = apitime.Now()
+		row.Modified = apidto.Now()
 		return nil
 	})
 	return err

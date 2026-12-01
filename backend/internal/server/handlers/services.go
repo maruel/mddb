@@ -25,7 +25,7 @@ import (
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gomodedev/gomode/devicelogin"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/email"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -160,7 +160,7 @@ func (s *Services) publishWorkspaceEvent(ctx context.Context, wsID, actorID ksid
 	if event.Type != dto.EventResync {
 		event.ActorID, event.RequestID = actorID, reqctx.RequestID(ctx)
 		if event.Modified.IsZero() {
-			event.Modified = apitime.Now()
+			event.Modified = apidto.Now()
 		}
 	}
 	if slices.Contains(event.Aspects, dto.EventAspectHierarchy) {
@@ -245,7 +245,7 @@ func (s *Services) PublishRecordEvent(ctx context.Context, wsID, nodeID, recordI
 		NodeID:    nodeID,
 		RecordID:  recordID,
 		ActorID:   actorID,
-		Modified:  apitime.Now(),
+		Modified:  apidto.Now(),
 		RequestID: reqctx.RequestID(ctx),
 	})
 }
@@ -350,15 +350,15 @@ type WorkspaceAccess struct {
 
 // WorkspaceAccess applies current workspace membership and the organization owner/admin override.
 // It returns NOT_FOUND for an unknown workspace and FORBIDDEN without membership.
-func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (WorkspaceAccess, *dto.APIError) {
+func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (WorkspaceAccess, *dto.Error) { //nolint:gocritic // unnamedResult reads the dto.Error alias as unnamed; the result types differ.
 	ws, err := svc.Workspace.Get(wsID)
 	if err != nil {
-		return WorkspaceAccess{}, dto.NewAPIError(http.StatusNotFound, dto.ErrorCodeNotFound, "Workspace not found")
+		return WorkspaceAccess{}, dto.NotFound("Workspace")
 	}
 
 	orgMem, err := svc.OrgMembership.Get(user.ID, ws.OrganizationID)
 	if err != nil {
-		return WorkspaceAccess{}, dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: not a member of this organization")
+		return WorkspaceAccess{}, dto.Forbidden("Forbidden: not a member of this organization")
 	}
 	// RoleSince is zero until the first role change and in rows released
 	// binaries wrote; Created then dates the role, and the maximum keeps it.
@@ -372,7 +372,7 @@ func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (Works
 	}
 	wsMem, err := svc.WSMembership.Get(user.ID, wsID)
 	if err != nil {
-		return WorkspaceAccess{}, dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeForbidden, "Forbidden: not a member of this workspace")
+		return WorkspaceAccess{}, dto.Forbidden("Forbidden: not a member of this workspace")
 	}
 	if t := wsMem.Created.AsTime(); t.After(access.Since) {
 		access.Since = t
@@ -509,7 +509,7 @@ func (c *Config) IssueToken(sessionSvc *identity.SessionService, user *identityv
 
 	// Create session with the pre-generated ID and token hash
 	deviceInfo := devicelogin.UserAgent(userAgent)
-	if created, err := sessionSvc.CreateWithID(sessionID, user.ID, utils.HashToken(tokenString), deviceInfo, clientIP, countryCode, apitime.FromTime(expiresAt), cfg.Quotas.MaxSessionsPerUser); err != nil {
+	if created, err := sessionSvc.CreateWithID(sessionID, user.ID, utils.HashToken(tokenString), deviceInfo, clientIP, countryCode, apidto.FromTime(expiresAt), cfg.Quotas.MaxSessionsPerUser); err != nil {
 		err = dto.InternalWithError("session_creation", err)
 		if created != nil {
 			return tokenString, sessionID, err

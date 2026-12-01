@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
@@ -17,7 +17,7 @@ type Workspace struct {
 	Quotas         storagev1.ResourceQuotas `json:"quotas" jsonschema:"description=Resource limits for the workspace"`
 	Settings       WorkspaceSettings        `json:"settings" jsonschema:"description=Workspace-wide configuration"`
 	GitRemote      GitRemote                `json:"git_remote,omitzero" jsonschema:"description=Git remote repository configuration"`
-	Created        apitime.Time             `json:"created" jsonschema:"description=Workspace creation timestamp"`
+	Created        apidto.Time              `json:"created" jsonschema:"description=Workspace creation timestamp"`
 }
 
 // Clone returns a deep copy of the Workspace.

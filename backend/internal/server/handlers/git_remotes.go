@@ -9,7 +9,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -48,7 +48,7 @@ func (h *GitRemoteHandler) UpdateGitRemote(ctx context.Context, wsID ksid.ID, _ 
 		created := ws.GitRemote.Created
 		lastSync := ws.GitRemote.LastSync
 		if ws.GitRemote.IsZero() {
-			created = apitime.Now()
+			created = apidto.Now()
 		}
 		ws.GitRemote = identityv1.GitRemote{
 			URL:      req.URL,
@@ -119,7 +119,7 @@ func (h *GitRemoteHandler) PushGit(ctx context.Context, wsID ksid.ID, _ *identit
 	}
 
 	if _, err := h.Svc.Workspace.Modify(wsID, func(ws *identityv1.Workspace) error {
-		ws.GitRemote.LastSync = apitime.Now()
+		ws.GitRemote.LastSync = apidto.Now()
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("failed to update last sync time: %w", err)
@@ -167,7 +167,7 @@ func (h *GitRemoteHandler) SetupGitHubAppRemote(ctx context.Context, wsID ksid.I
 	ws, err := h.Svc.Workspace.Modify(wsID, func(ws *identityv1.Workspace) error {
 		created := ws.GitRemote.Created
 		if ws.GitRemote.IsZero() {
-			created = apitime.Now()
+			created = apidto.Now()
 		}
 		ws.GitRemote = identityv1.GitRemote{
 			URL:            fmt.Sprintf("https://github.com/%s/%s.git", req.RepoOwner, req.RepoName),

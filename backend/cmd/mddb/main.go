@@ -36,7 +36,7 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 	"github.com/lmittmann/tint"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/email"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/server"
@@ -691,7 +691,7 @@ func runNotificationCleanup(ctx context.Context, notifSvc *identity.Notification
 
 		maxPerUser := quotas.MaxNotificationsPerUser
 
-		cutoff := apitime.FromTime(time.Now().AddDate(0, 0, -retentionDays))
+		cutoff := apidto.FromTime(time.Now().AddDate(0, 0, -retentionDays))
 		var totalDeleted int
 
 		if retentionDays > 0 {

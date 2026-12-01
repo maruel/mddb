@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -17,8 +17,8 @@ type User struct {
 	OAuthIdentities []OAuthIdentity `json:"oauth_identities,omitempty" jsonschema:"description=Linked OAuth provider accounts"`
 	Quotas          UserQuota       `json:"quotas" jsonschema:"description=Resource limits for the user"`
 	Settings        UserSettings    `json:"settings" jsonschema:"description=Global user preferences"`
-	Created         apitime.Time    `json:"created" jsonschema:"description=Account creation timestamp"`
-	Modified        apitime.Time    `json:"modified" jsonschema:"description=Last modification timestamp"`
+	Created         apidto.Time     `json:"created" jsonschema:"description=Account creation timestamp"`
+	Modified        apidto.Time     `json:"modified" jsonschema:"description=Last modification timestamp"`
 }
 
 // GetID returns the User's ID.
@@ -66,7 +66,7 @@ type OAuthIdentity struct {
 	ProviderID string        `json:"provider_id" jsonschema:"description=User ID at the OAuth provider"`
 	Email      string        `json:"email" jsonschema:"description=Email address from OAuth provider"`
 	AvatarURL  string        `json:"avatar_url,omitempty" jsonschema:"description=Profile picture URL from OAuth provider"`
-	LastLogin  apitime.Time  `json:"last_login" jsonschema:"description=Last login timestamp via this provider"`
+	LastLogin  apidto.Time   `json:"last_login" jsonschema:"description=Last login timestamp via this provider"`
 }
 
 // StoredUser is a users.jsonl row: the user and its password hash.

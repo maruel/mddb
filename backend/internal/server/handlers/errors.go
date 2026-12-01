@@ -20,43 +20,25 @@ import (
 // retain their meaning.
 func StorageError(err error) error {
 	if quota, ok := errors.AsType[*content.QuotaError](err); ok {
-		return dto.QuotaExceededInt64(quota.Resource, quota.Limit)
+		return dto.QuotaExceeded(quota.Resource, quota.Limit)
 	}
 	if quota, ok := errors.AsType[*identity.QuotaError](err); ok {
-		return dto.QuotaExceeded(string(quota.Resource), quota.Limit)
+		return dto.QuotaExceeded(string(quota.Resource), int64(quota.Limit))
 	}
 	return err
 }
 
-// writeErrorResponse writes an APIError as a JSON response.
+// writeErrorResponse writes err as a JSON error response. An error that is not
+// an *apidto.Error is a 500 INTERNAL_ERROR whose text stays out of the body.
 // Use this in raw http.HandlerFunc handlers that don't use server.Wrap.
 func writeErrorResponse(w http.ResponseWriter, err error) {
-	err = StorageError(err)
-	statusCode := http.StatusInternalServerError
-	errorCode := dto.ErrorCodeInternal
-	message := "internal error"
-	var details map[string]any
-
-	var ewsErr dto.ErrorWithStatus
-	if errors.As(err, &ewsErr) {
-		statusCode = ewsErr.StatusCode()
-		errorCode = ewsErr.Code()
-		message = ewsErr.Error()
-		details = ewsErr.Details()
+	e, ok := errors.AsType[*dto.Error](StorageError(err))
+	if !ok {
+		e = dto.Internal("internal error")
 	}
-
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-
-	response := dto.ErrorResponse{
-		Error: dto.ErrorDetails{
-			Code:    errorCode,
-			Message: message,
-		},
-		Details: details,
-	}
-
-	if err := json.MarshalWrite(w, response); err != nil {
+	w.WriteHeader(e.Status)
+	if err := json.MarshalWrite(w, e.Response()); err != nil {
 		slog.Error("Failed to encode error response", "error", err)
 	}
 }

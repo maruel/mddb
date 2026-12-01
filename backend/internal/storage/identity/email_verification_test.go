@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -129,7 +129,7 @@ func TestEmailVerificationService(t *testing.T) {
 			UserID:    userID,
 			Email:     email,
 			Token:     verification.Token,
-			ExpiresAt: apitime.FromTime(time.Now().Add(-1 * time.Hour)),
+			ExpiresAt: apidto.FromTime(time.Now().Add(-1 * time.Hour)),
 			Created:   verification.Created,
 		}
 

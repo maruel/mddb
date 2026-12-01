@@ -8,7 +8,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 )
 
@@ -84,8 +84,8 @@ func (h *AdminHandler) GetServerDetail(ctx context.Context, _ *identityv1.User, 
 		startTime := h.ServerStartTime()
 		auth, write, readAuth, readUnauth := h.RateLimitCounts()
 		metrics = dto.AdminRequestMetrics{
-			ServerStartTime: apitime.FromTime(startTime),
-			Uptime:          apitime.FromDuration(time.Since(startTime)),
+			ServerStartTime: apidto.FromTime(startTime),
+			Uptime:          apidto.FromDuration(time.Since(startTime)),
 			AuthCount:       auth,
 			WriteCount:      write,
 			ReadAuthCount:   readAuth,

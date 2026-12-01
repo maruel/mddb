@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 )
@@ -29,7 +29,7 @@ func TestIDMapping(t *testing.T) {
 func TestNodeEntry(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]NodeEntry{
-		"child": {ID: ksid.ID(4), ParentID: ksid.ID(2), Title: "Page", Type: "document", Icon: "📄", Cover: "cover.png", Created: apitime.UnixMilli(1_763_844_580_100), Modified: apitime.UnixMilli(1_763_844_580_123)},
+		"child": {ID: ksid.ID(4), ParentID: ksid.ID(2), Title: "Page", Type: "document", Icon: "📄", Cover: "cover.png", Created: apidto.UnixMilli(1_763_844_580_100), Modified: apidto.UnixMilli(1_763_844_580_123)},
 		"root":  {ID: ksid.ID(2), Title: "Root", Type: "table"},
 	} {
 		t.Run(name, func(t *testing.T) {

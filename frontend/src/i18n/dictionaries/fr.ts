@@ -549,7 +549,7 @@ export const dict: Dictionary = {
   },
 
   errors: {
-    VALIDATION_FAILED: "Les données fournies sont invalides",
+    BAD_REQUEST: "Les données fournies sont invalides",
     MISSING_FIELD: "Un champ obligatoire est manquant",
     INVALID_FORMAT: "Le format des données est invalide",
     NOT_FOUND: "La ressource demandée est introuvable",
@@ -573,7 +573,7 @@ export const dict: Dictionary = {
     PROVIDER_ALREADY_LINKED: "Ce fournisseur est déjà associé à votre compte.",
     PROVIDER_NOT_LINKED: "Ce fournisseur n'est pas associé à votre compte.",
     QUOTA_EXCEEDED: "Une limite d'utilisation a été atteinte.",
-    RATE_LIMIT_EXCEEDED: "Trop de tentatives. Patientez un instant, puis réessayez.",
+    RATE_LIMITED: "Trop de tentatives. Patientez un instant, puis réessayez.",
     unknown: "Une erreur inattendue s'est produite",
     sessionExpired: "Session expirée",
     titleRequired: "Le titre est obligatoire",

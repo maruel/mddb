@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -204,7 +204,7 @@ func commitsToDTO(commits []*git.Commit) []dto.Commit {
 			Message:     c.Message,
 			AuthorName:  c.Author,
 			AuthorEmail: c.AuthorEmail,
-			Timestamp:   apitime.FromTime(c.CommitDate),
+			Timestamp:   apidto.FromTime(c.CommitDate),
 		}
 	}
 	return result

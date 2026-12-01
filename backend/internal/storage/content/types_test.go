@@ -8,7 +8,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
@@ -72,8 +72,8 @@ func TestDataRecord(t *testing.T) {
 			original := &contentv1.DataRecord{
 				ID:       ksid.ID(1),
 				Data:     map[string]any{"name": "test", "count": 42},
-				Created:  apitime.Now(),
-				Modified: apitime.Now(),
+				Created:  apidto.Now(),
+				Modified: apidto.Now(),
 			}
 			clone := original.Clone()
 			if clone.ID != original.ID {

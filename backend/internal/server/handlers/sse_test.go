@@ -21,7 +21,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -88,7 +88,7 @@ func TestSSEHandler(t *testing.T) {
 				Type:     dto.EventNodeUpdated,
 				NodeID:   ksid.NewID(),
 				ActorID:  ksid.NewID(),
-				Modified: apitime.Now(),
+				Modified: apidto.Now(),
 			}
 			f.svc.Broker.Publish(f.wsID, &want)
 			f.waitFlush(t, w, "workspace frame")
@@ -166,7 +166,7 @@ func TestSSEHandler(t *testing.T) {
 								f.change(t, change)
 								synctest.Wait()
 								if !idle {
-									f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: ksid.NewID(), Modified: apitime.Now()})
+									f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: ksid.NewID(), Modified: apidto.Now()})
 								}
 								// A session ends at once; memberships at the next delivery.
 								if change != "session" && idle {
@@ -220,7 +220,7 @@ func TestSSEHandler(t *testing.T) {
 				nodes := make([]string, 0, n)
 				for range n {
 					id := ksid.NewID()
-					f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: id, Modified: apitime.Now()})
+					f.svc.Broker.Publish(f.wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: id, Modified: apidto.Now()})
 					nodes = append(nodes, id.String())
 				}
 				return nodes
@@ -501,7 +501,7 @@ func newSSEFixture(t *testing.T) *sseFixture {
 	if _, err := wsMembers.Create(user.ID, ws.ID, identityv1.WSRoleViewer); err != nil {
 		t.Fatal(err)
 	}
-	session, err := sessions.Create(user.ID, "token-hash", "test", "127.0.0.1", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
+	session, err := sessions.Create(user.ID, "token-hash", "test", "127.0.0.1", "", apidto.FromTime(time.Now().Add(time.Hour)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,7 +662,7 @@ func (f *sseFixture) admitUser(t *testing.T, email string) {
 	if _, err := f.svc.WSMembership.Create(user.ID, f.wsID, identityv1.WSRoleViewer); err != nil {
 		t.Fatal(err)
 	}
-	session, err := f.svc.Session.Create(user.ID, "newcomer-token-hash", "test", "127.0.0.1", "", apitime.FromTime(time.Now().Add(time.Hour)), 0)
+	session, err := f.svc.Session.Create(user.ID, "newcomer-token-hash", "test", "127.0.0.1", "", apidto.FromTime(time.Now().Add(time.Hour)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

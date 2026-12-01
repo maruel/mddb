@@ -23,7 +23,7 @@ import (
 	"github.com/gomodedev/gomode/oauth/oauthserver"
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
@@ -127,7 +127,7 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 	} else {
 		token, err = gomode.IssueServiceScopedToken(&gomode.ScopedTokenClaims{
 			ServiceKind: "mddb", ServiceInstanceID: c.InstanceID, BackendOrigin: c.Issuer,
-			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: apitime.FromTime(time.Now().Add(5 * time.Minute)),
+			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: apidto.FromTime(time.Now().Add(5 * time.Minute)),
 		}, c.key)
 	}
 	if err != nil {

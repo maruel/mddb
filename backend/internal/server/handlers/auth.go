@@ -47,7 +47,7 @@ func (h *AuthHandler) Login(ctx context.Context, req *dto.LoginRequest) (*dto.Au
 
 	user, err := h.svc.User.Authenticate(req.Email, req.Password)
 	if err != nil {
-		return nil, dto.NewAPIError(401, dto.ErrorCodeUnauthorized, "Invalid credentials")
+		return nil, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: "Invalid credentials"}
 	}
 
 	response, sid, err := h.IssueSession(ctx, user)
@@ -90,7 +90,7 @@ func (h *AuthHandler) Register(ctx context.Context, req *dto.RegisterRequest) (*
 
 	user, err := h.svc.User.Create(req.Email, req.Password, req.Name, h.cfg.Snapshot().Quotas.MaxUsers)
 	if errors.Is(err, identity.ErrUserExists) {
-		return nil, dto.NewAPIError(http.StatusConflict, dto.ErrorCodeEmailInUse, "User already exists")
+		return nil, &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeEmailInUse, Message: "User already exists"}
 	}
 	if err != nil {
 		return nil, dto.InternalWithError("Failed to create user", err)
@@ -207,10 +207,10 @@ func (h *AuthHandler) RevokeSession(ctx context.Context, user *identityv1.User, 
 	// Verify the session belongs to the user
 	session, err := h.svc.Session.Get(req.SessionID)
 	if err != nil {
-		return nil, dto.NewAPIError(404, dto.ErrorCodeNotFound, "Session not found")
+		return nil, dto.NotFound("Session")
 	}
 	if session.UserID != user.ID {
-		return nil, dto.NewAPIError(403, dto.ErrorCodeForbidden, "Cannot revoke another user's session")
+		return nil, dto.Forbidden("Cannot revoke another user's session")
 	}
 
 	if err := h.svc.Session.Revoke(req.SessionID); err != nil {
@@ -247,7 +247,7 @@ func (h *AuthHandler) RevokeAllSessions(ctx context.Context, user *identityv1.Us
 func (h *AuthHandler) ChangeEmail(ctx context.Context, user *identityv1.User, req *dto.ChangeEmailRequest) (*dto.ChangeEmailResponse, error) {
 	// Verify password
 	if !h.svc.User.VerifyPassword(user.ID, req.Password) {
-		return nil, dto.NewAPIError(401, dto.ErrorCodeUnauthorized, "Invalid password")
+		return nil, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: "Invalid password"}
 	}
 
 	// Check if new email is same as current
@@ -291,10 +291,10 @@ func (h *AuthHandler) ChangeEmail(ctx context.Context, user *identityv1.User, re
 func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv1.User, _ *dto.SendVerificationEmailRequest) (*dto.SendVerificationEmailResponse, error) {
 	// Check if SMTP is configured
 	if h.svc.Email == nil {
-		return nil, dto.NewAPIError(501, dto.ErrorCodeNotImplemented, "Email service not configured")
+		return nil, &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email service not configured"}
 	}
 	if h.svc.EmailVerif == nil {
-		return nil, dto.NewAPIError(501, dto.ErrorCodeNotImplemented, "Email verification service not configured")
+		return nil, &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email verification service not configured"}
 	}
 
 	// Check if email is already verified
@@ -306,7 +306,7 @@ func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv
 	}
 
 	if result := h.verifyRateLimit.Allow(user.ID.String()); !result.Allowed {
-		return nil, dto.RateLimitExceeded(ratelimit.RetryAfterSeconds(result.RetryAfter))
+		return nil, dto.RateLimited(ratelimit.RetryAfterSeconds(result.RetryAfter))
 	}
 
 	// Create verification token
@@ -337,27 +337,27 @@ func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv
 // This is a public endpoint (no auth required) that redirects to the frontend.
 func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailRequest) error {
 	if h.svc.EmailVerif == nil {
-		return dto.NewAPIError(501, dto.ErrorCodeNotImplemented, "Email verification service not configured")
+		return &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email verification service not configured"}
 	}
 
 	// Get verification by token
 	verification, err := h.svc.EmailVerif.GetByToken(req.Token)
 	if err != nil {
-		return dto.NewAPIError(400, dto.ErrorCodeValidationFailed, "Invalid or expired verification token")
+		return dto.BadRequest("Invalid or expired verification token")
 	}
 
 	// Check if expired
 	if h.svc.EmailVerif.IsExpired(verification) {
 		// Delete expired token
 		_ = h.svc.EmailVerif.Delete(verification.ID)
-		return dto.NewAPIError(400, dto.ErrorCodeValidationFailed, "Verification token has expired")
+		return dto.BadRequest("Verification token has expired")
 	}
 
 	// Update user's EmailVerified status
 	_, err = h.svc.User.Modify(verification.UserID, func(u *identityv1.User) error {
 		// Only verify if the email matches (user might have changed email since token was created)
 		if u.Email != verification.Email {
-			return dto.NewAPIError(400, dto.ErrorCodeValidationFailed, "Email address has changed since verification was requested")
+			return dto.BadRequest("Email address has changed since verification was requested")
 		}
 		u.EmailVerified = true
 		return nil
@@ -411,7 +411,7 @@ func (h *AuthHandler) SetPassword(_ context.Context, user *identityv1.User, req 
 	if err := h.svc.User.SetPassword(user.ID, req.CurrentPassword, req.NewPassword); err != nil {
 		// Check for invalid credentials error (wrong current password)
 		if err.Error() == "invalid credentials" {
-			return nil, dto.NewAPIError(401, dto.ErrorCodeUnauthorized, "Invalid current password")
+			return nil, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: "Invalid current password"}
 		}
 		return nil, dto.InternalWithError("Failed to set password", err)
 	}

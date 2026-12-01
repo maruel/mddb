@@ -8,11 +8,12 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"net/http"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -40,7 +41,7 @@ func (h *ViewHandler) CreateView(ctx context.Context, wsID ksid.ID, user *identi
 
 	node, err := ws.MutateTable(ctx, req.NodeID, GitAuthor(user), func(node *content.Node) error {
 		node.Views = append(node.Views, view)
-		node.Modified = apitime.Now()
+		node.Modified = apidto.Now()
 		return nil
 	})
 	if err != nil {
@@ -88,7 +89,7 @@ func (h *ViewHandler) UpdateView(ctx context.Context, wsID ksid.ID, user *identi
 			if req.Groups != nil {
 				node.Views[i].Groups = groupsToEntity(req.Groups)
 			}
-			node.Modified = apitime.Now()
+			node.Modified = apidto.Now()
 			return nil
 		}
 		return dto.NotFound("view")
@@ -97,7 +98,7 @@ func (h *ViewHandler) UpdateView(ctx context.Context, wsID ksid.ID, user *identi
 		if errors.Is(err, content.ErrTableNotFound) {
 			return nil, dto.NotFound("table")
 		}
-		if apiErr, ok := errors.AsType[*dto.APIError](err); ok {
+		if apiErr, ok := errors.AsType[*dto.Error](err); ok {
 			return nil, apiErr
 		}
 		return nil, dto.InternalWithError("Failed to update view", err)
@@ -137,7 +138,7 @@ func (h *ViewHandler) DeleteView(ctx context.Context, wsID ksid.ID, user *identi
 		}
 
 		node.Views = newViews
-		node.Modified = apitime.Now()
+		node.Modified = apidto.Now()
 
 		return nil
 	})
@@ -145,7 +146,7 @@ func (h *ViewHandler) DeleteView(ctx context.Context, wsID ksid.ID, user *identi
 		if errors.Is(err, content.ErrTableNotFound) {
 			return nil, dto.NotFound("table")
 		}
-		if apiErr, ok := errors.AsType[*dto.APIError](err); ok {
+		if apiErr, ok := errors.AsType[*dto.Error](err); ok {
 			return nil, apiErr
 		}
 		return nil, dto.InternalWithError("Failed to delete view", err)
@@ -195,7 +196,7 @@ func viewRevision(v *contentv1.View) string {
 func checkViewRevision(v *contentv1.View, expected string) error {
 	current := viewRevision(v)
 	if expected == "" || expected != current {
-		return dto.NewAPIError(409, dto.ErrorCodeConflict, "View changed; read the current view before writing again").WithDetail("recovery", "read_current").WithDetail("current_revision", current)
+		return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "View changed; read the current view before writing again", Details: map[string]any{"recovery": "read_current", "current_revision": current}}
 	}
 	return nil
 }

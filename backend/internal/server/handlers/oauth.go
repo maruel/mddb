@@ -23,7 +23,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gomodedev/gomode/httpserver"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -423,7 +423,7 @@ func getProviderJSON(ctx context.Context, client *http.Client, apiURL string, v 
 func (h *OAuthHandler) link(ctx context.Context, userID ksid.ID, provider identityv1.OAuthProvider, info oauthUserInfo) error {
 	if existing, _ := h.svc.User.GetByOAuth(provider, info.ID); existing != nil && existing.ID != userID {
 		slog.WarnContext(ctx, "OAuth linking: identity already claimed", "oauthID", info.ID, "existingUser", existing.ID)
-		return dto.NewAPIError(http.StatusConflict, dto.ErrorCodeConflict, "identity linked to another account")
+		return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "identity linked to another account"}
 	}
 	user, err := h.svc.User.Get(userID)
 	if err != nil {
@@ -449,7 +449,7 @@ func (h *OAuthHandler) link(ctx context.Context, userID ksid.ID, provider identi
 			ProviderID: info.ID,
 			Email:      email,
 			AvatarURL:  info.AvatarURL,
-			LastLogin:  apitime.Now(),
+			LastLogin:  apidto.Now(),
 		})
 		return nil
 	}); err != nil {
@@ -476,8 +476,8 @@ const (
 // defaults to dto.ErrorCodeInternal; err itself only reaches the log.
 func redirectOAuthError(w http.ResponseWriter, r *http.Request, dest string, err error) {
 	code := dto.ErrorCodeInternal
-	if e, ok := errors.AsType[dto.ErrorWithStatus](err); ok {
-		code = e.Code()
+	if e, ok := errors.AsType[*dto.Error](err); ok {
+		code = e.Code
 	}
 	slog.WarnContext(r.Context(), "OAuth: sign-in failed", "err", err, "code", code)
 	u, perr := url.Parse(dest)
@@ -593,7 +593,7 @@ func (h *OAuthHandler) verifyState(r *http.Request) (string, error) {
 }
 
 func oauthStateError(message string) error {
-	return dto.NewAPIError(http.StatusBadRequest, dto.ErrorCodeExpired, message)
+	return &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeExpired, Message: message}
 }
 
 // stateCookie returns the state cookie with the given value and max age.
@@ -662,8 +662,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 		// Resolve the collision by verifying that account's email, or moving its
 		// claimed address before retrying provider login.
 		if err == nil && !user.EmailVerified {
-			return dto.NewAPIError(http.StatusConflict, dto.ErrorCodeEmailInUse,
-				"An account already claims this email. Verify its email before linking, or change its email and retry provider sign-in.")
+			return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeEmailInUse, Message: "An account already claims this email. Verify its email before linking, or change its email and retry provider sign-in."}
 		}
 		created := err != nil
 		if err != nil {
@@ -691,7 +690,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 				ProviderID: info.ID,
 				Email:      email,
 				AvatarURL:  info.AvatarURL,
-				LastLogin:  apitime.Now(),
+				LastLogin:  apidto.Now(),
 			})
 			return nil
 		}); err != nil {
@@ -711,7 +710,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 						u.EmailVerified = true
 					}
 					u.OAuthIdentities[i].AvatarURL = info.AvatarURL
-					u.OAuthIdentities[i].LastLogin = apitime.Now()
+					u.OAuthIdentities[i].LastLogin = apidto.Now()
 					break
 				}
 			}

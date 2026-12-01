@@ -73,7 +73,7 @@ func BenchmarkReadOnlyMultipartBodyLimit(b *testing.B) {
 func TestWriteAPIError(t *testing.T) {
 	t.Run("a handler's rate limit error carries Retry-After", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		writeAPIError(w, dto.RateLimitExceeded(7))
+		writeAPIError(w, dto.RateLimited(7))
 		if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "7" {
 			t.Fatalf("status %d, Retry-After %q; want 429 with 7", w.Code, w.Header().Get("Retry-After"))
 		}

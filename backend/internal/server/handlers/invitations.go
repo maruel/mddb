@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -251,17 +252,21 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 			if orgErr == nil || wsErr == nil {
 				// A full workspace keeps its 429 so the claimant retries once a
 				// slot is free; the details still report the published portion.
+				details := map[string]any{
+					"organization_id":                 orgID,
+					"workspace_id":                    wsID,
+					"organization_membership_present": orgErr == nil,
+					"workspace_membership_present":    wsErr == nil,
+					"retryable":                       true,
+					"persistence_uncertain":           membershipWriteFailed,
+				}
 				incomplete := dto.InternalWithError("Invitation grant is incomplete; retry with the same account", err)
 				if quota, ok := errors.AsType[*identity.QuotaError](err); ok {
-					incomplete = dto.QuotaExceeded(string(quota.Resource), quota.Limit)
+					incomplete = dto.QuotaExceeded(string(quota.Resource), int64(quota.Limit))
+					maps.Copy(details, incomplete.Details)
 				}
-				return nil, incomplete.
-					WithDetail("organization_id", orgID).
-					WithDetail("workspace_id", wsID).
-					WithDetail("organization_membership_present", orgErr == nil).
-					WithDetail("workspace_membership_present", wsErr == nil).
-					WithDetail("retryable", true).
-					WithDetail("persistence_uncertain", membershipWriteFailed)
+				incomplete.Details = details
+				return nil, incomplete
 			}
 		}
 		return nil, invitationAcceptanceError(err)
@@ -400,9 +405,9 @@ func (h *InvitationHandler) admitGuest(inv *identityv1.WorkspaceInvitation, orgI
 func invitationAcceptanceError(err error) error {
 	switch {
 	case errors.Is(err, identity.ErrInvitationRecipient):
-		return dto.NewAPIError(http.StatusForbidden, dto.ErrorCodeEmailNotVerified, "Sign in with the verified email address named by this invitation")
+		return &dto.Error{Status: http.StatusForbidden, Code: dto.ErrorCodeEmailNotVerified, Message: "Sign in with the verified email address named by this invitation"}
 	case errors.Is(err, identity.ErrInvitationClaimed):
-		return dto.NewAPIError(http.StatusConflict, dto.ErrorCodeConflict, "This invitation was claimed by another account")
+		return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "This invitation was claimed by another account"}
 	case errors.Is(err, identity.ErrInvitationExpired):
 		return dto.Expired("invitation")
 	case errors.Is(err, identity.ErrInvitationNotFound):

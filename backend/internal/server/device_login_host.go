@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	serverv2 "github.com/maruel/mddb/backend/internal/server/data/v2"
@@ -107,7 +107,7 @@ func (h *deviceLoginHost) Audit(_ context.Context, event *devicelogin.AuditEvent
 	data, err := json.Marshal(serverv2.DeviceLoginAudit{
 		RequestID: event.RequestID, SessionID: event.SessionID, Kind: event.Kind,
 		Subject: id.String(), Approved: event.Approved, IP: event.IP,
-		UserAgent: event.UserAgent, RequestedAt: apitime.FromTime(event.CreatedAt), DecidedAt: apitime.Now(),
+		UserAgent: event.UserAgent, RequestedAt: apidto.FromTime(event.CreatedAt), DecidedAt: apidto.Now(),
 	})
 	if err != nil {
 		return err

@@ -11,7 +11,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/utils"
@@ -55,8 +55,8 @@ func (s *OrganizationInvitationService) Create(email string, orgID ksid.ID, role
 		Role:           role,
 		Token:          token,
 		InvitedBy:      invitedBy,
-		ExpiresAt:      apitime.FromTime(time.Now().Add(7 * 24 * time.Hour)), // 7 days
-		Created:        apitime.Now(),
+		ExpiresAt:      apidto.FromTime(time.Now().Add(7 * 24 * time.Hour)), // 7 days
+		Created:        apidto.Now(),
 	}
 	if err := s.table.Append(invitation); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (s *OrganizationInvitationService) Accept(token string, user *identityv1.Us
 	if err := grant(inv); err != nil {
 		return nil, err
 	}
-	inv, err = s.table.Modify(inv.ID, func(row *identityv1.OrganizationInvitation) error { row.AcceptedAt = apitime.Now(); return nil })
+	inv, err = s.table.Modify(inv.ID, func(row *identityv1.OrganizationInvitation) error { row.AcceptedAt = apidto.Now(); return nil })
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ var (
 )
 
 // validateInvitationClaim keeps recipient proof separate from the link's grant.
-func validateInvitationClaim(user *identityv1.User, email string, expiry apitime.Time, claimedBy ksid.ID) error {
+func validateInvitationClaim(user *identityv1.User, email string, expiry apidto.Time, claimedBy ksid.ID) error {
 	if user.ID.IsZero() {
 		return identityv1.ErrUserIDEmpty
 	}

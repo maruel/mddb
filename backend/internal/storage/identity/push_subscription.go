@@ -8,7 +8,7 @@ import (
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 )
@@ -53,7 +53,7 @@ func (s *PushSubscriptionService) Create(userID, sessionID ksid.ID, endpoint, p2
 		Endpoint:  endpoint,
 		P256dh:    p256dh,
 		Auth:      auth,
-		Created:   apitime.Now(),
+		Created:   apidto.Now(),
 	}
 	if err := s.table.Append(sub); err != nil {
 		return nil, err

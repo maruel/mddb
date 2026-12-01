@@ -44,7 +44,7 @@ func decompressMiddleware(next http.Handler) http.Handler {
 			}
 			reader = gr
 		default:
-			writeAPIError(w, dto.NewAPIError(http.StatusUnsupportedMediaType, dto.ErrorCodeInvalidFormat, "unsupported Content-Encoding: "+ce))
+			writeAPIError(w, &dto.Error{Status: http.StatusUnsupportedMediaType, Code: dto.ErrorCodeInvalidFormat, Message: "unsupported Content-Encoding: " + ce})
 			return
 		}
 

@@ -3,7 +3,7 @@
 package dto
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -38,14 +38,14 @@ type ProvidersResponse struct {
 
 // SessionResponse is the API representation of a session.
 type SessionResponse struct {
-	ExpiresAt   apitime.Time `json:"expires_at"`
-	ID          ksid.ID      `json:"id" jsonschema:"description=Unique session identifier"`
-	DeviceInfo  string       `json:"device_info" jsonschema:"description=Browser/OS info"`
-	IPAddress   string       `json:"ip_address" jsonschema:"description=IP address"`
-	CountryCode string       `json:"country_code,omitempty" jsonschema:"description=ISO 3166-1 alpha-2 country code at login"`
-	Created     apitime.Time `json:"created" jsonschema:"description=Session creation Unix timestamp"`
-	LastUsed    apitime.Time `json:"last_used" jsonschema:"description=Last activity Unix timestamp"`
-	IsCurrent   bool         `json:"is_current" jsonschema:"description=Whether this is the current session"`
+	ExpiresAt   apidto.Time `json:"expires_at"`
+	ID          ksid.ID     `json:"id" jsonschema:"description=Unique session identifier"`
+	DeviceInfo  string      `json:"device_info" jsonschema:"description=Browser/OS info"`
+	IPAddress   string      `json:"ip_address" jsonschema:"description=IP address"`
+	CountryCode string      `json:"country_code,omitempty" jsonschema:"description=ISO 3166-1 alpha-2 country code at login"`
+	Created     apidto.Time `json:"created" jsonschema:"description=Session creation Unix timestamp"`
+	LastUsed    apidto.Time `json:"last_used" jsonschema:"description=Last activity Unix timestamp"`
+	IsCurrent   bool        `json:"is_current" jsonschema:"description=Whether this is the current session"`
 }
 
 // ListSessionsResponse is a response containing user's sessions.
@@ -112,8 +112,8 @@ type GetRecordResponse struct {
 	Revision string         `json:"revision"`
 	ID       ksid.ID        `json:"id"`
 	Data     map[string]any `json:"data"`
-	Created  apitime.Time   `json:"created"`
-	Modified apitime.Time   `json:"modified"`
+	Created  apidto.Time    `json:"created"`
+	Modified apidto.Time    `json:"modified"`
 }
 
 // --- Node Responses ---
@@ -127,12 +127,12 @@ type ListNodeAssetsResponse struct {
 
 // AssetSummary is a brief representation of an asset for list responses.
 type AssetSummary struct {
-	ID       string       `json:"id"`
-	Name     string       `json:"name"`
-	Size     int64        `json:"size"`
-	MimeType string       `json:"mime_type"`
-	Created  apitime.Time `json:"created"`
-	URL      string       `json:"url"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Size     int64       `json:"size"`
+	MimeType string      `json:"mime_type"`
+	Created  apidto.Time `json:"created"`
+	URL      string      `json:"url"`
 }
 
 // UploadNodeAssetResponse is a response from uploading an asset.
@@ -270,8 +270,8 @@ type UserResponse struct {
 	HasPassword     bool            `json:"has_password,omitzero" jsonschema:"description=Whether user has a password set"`
 	OAuthIdentities []OAuthIdentity `json:"oauth_identities,omitempty" jsonschema:"description=Linked OAuth provider accounts"`
 	Settings        UserSettings    `json:"settings" jsonschema:"description=Global user preferences"`
-	Created         apitime.Time    `json:"created" jsonschema:"description=Account creation Unix timestamp"`
-	Modified        apitime.Time    `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
+	Created         apidto.Time     `json:"created" jsonschema:"description=Account creation Unix timestamp"`
+	Modified        apidto.Time     `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
 
 	// Current context
 	OrganizationID ksid.ID          `json:"organization_id,omitzero" jsonschema:"description=Active organization ID"`
@@ -292,7 +292,7 @@ type OrgMembershipResponse struct {
 	OrganizationID   ksid.ID          `json:"organization_id" jsonschema:"description=Organization ID the user is a member of"`
 	OrganizationName string           `json:"organization_name,omitempty" jsonschema:"description=Organization name"`
 	Role             OrganizationRole `json:"role" jsonschema:"description=User role within the organization"`
-	Created          apitime.Time     `json:"created" jsonschema:"description=Membership creation Unix timestamp"`
+	Created          apidto.Time      `json:"created" jsonschema:"description=Membership creation Unix timestamp"`
 }
 
 // WSMembershipResponse is the API representation of a workspace membership.
@@ -304,7 +304,7 @@ type WSMembershipResponse struct {
 	OrganizationID ksid.ID                     `json:"organization_id" jsonschema:"description=Parent organization ID"`
 	Role           WorkspaceRole               `json:"role" jsonschema:"description=User role within the workspace"`
 	Settings       WorkspaceMembershipSettings `json:"settings" jsonschema:"description=User preferences within this workspace"`
-	Created        apitime.Time                `json:"created" jsonschema:"description=Membership creation Unix timestamp"`
+	Created        apidto.Time                 `json:"created" jsonschema:"description=Membership creation Unix timestamp"`
 }
 
 // OrgInvitationResponse is the API representation of an organization invitation with an administrator-copyable link.
@@ -314,8 +314,8 @@ type OrgInvitationResponse struct {
 	OrganizationID ksid.ID          `json:"organization_id" jsonschema:"description=Organization the user is invited to"`
 	Role           OrganizationRole `json:"role" jsonschema:"description=Role assigned upon acceptance"`
 	InvitedBy      ksid.ID          `json:"invited_by" jsonschema:"description=User ID who created the invitation"`
-	ExpiresAt      apitime.Time     `json:"expires_at" jsonschema:"description=Invitation expiration Unix timestamp"`
-	Created        apitime.Time     `json:"created" jsonschema:"description=Invitation creation Unix timestamp"`
+	ExpiresAt      apidto.Time      `json:"expires_at" jsonschema:"description=Invitation expiration Unix timestamp"`
+	Created        apidto.Time      `json:"created" jsonschema:"description=Invitation creation Unix timestamp"`
 	InviteURL      string           `json:"invite_url" jsonschema:"description=Copyable single-claim invitation link"`
 }
 
@@ -326,8 +326,8 @@ type WSInvitationResponse struct {
 	WorkspaceID ksid.ID       `json:"workspace_id" jsonschema:"description=Workspace the user is invited to"`
 	Role        WorkspaceRole `json:"role" jsonschema:"description=Role assigned upon acceptance"`
 	InvitedBy   ksid.ID       `json:"invited_by" jsonschema:"description=User ID who created the invitation"`
-	ExpiresAt   apitime.Time  `json:"expires_at" jsonschema:"description=Invitation expiration Unix timestamp"`
-	Created     apitime.Time  `json:"created" jsonschema:"description=Invitation creation Unix timestamp"`
+	ExpiresAt   apidto.Time   `json:"expires_at" jsonschema:"description=Invitation expiration Unix timestamp"`
+	Created     apidto.Time   `json:"created" jsonschema:"description=Invitation creation Unix timestamp"`
 	InviteURL   string        `json:"invite_url" jsonschema:"description=Copyable single-claim invitation link"`
 }
 
@@ -341,7 +341,7 @@ type OrganizationResponse struct {
 	MemberCount    int                  `json:"member_count" jsonschema:"description=Number of members, excluding guests"`
 	GuestCount     int                  `json:"guest_count" jsonschema:"description=Number of guests"`
 	WorkspaceCount int                  `json:"workspace_count" jsonschema:"description=Number of workspaces"`
-	Created        apitime.Time         `json:"created" jsonschema:"description=Organization creation Unix timestamp"`
+	Created        apidto.Time          `json:"created" jsonschema:"description=Organization creation Unix timestamp"`
 
 	// ServerResourceLimits shows the server-imposed upper bound for each resource quota.
 	// The organization's resource quotas cannot exceed these server-level limits.
@@ -357,7 +357,7 @@ type WorkspaceResponse struct {
 	Settings       WorkspaceSettings  `json:"settings" jsonschema:"description=Workspace-wide configuration"`
 	GitRemote      *GitRemoteResponse `json:"git_remote,omitempty" jsonschema:"description=Git remote configuration"`
 	MemberCount    int                `json:"member_count" jsonschema:"description=Number of members"`
-	Created        apitime.Time       `json:"created" jsonschema:"description=Workspace creation Unix timestamp"`
+	Created        apidto.Time        `json:"created" jsonschema:"description=Workspace creation Unix timestamp"`
 
 	// ParentResourceLimits shows the effective upper bound imposed by the server and organization.
 	// The workspace's resource quotas cannot exceed these combined limits.
@@ -367,18 +367,18 @@ type WorkspaceResponse struct {
 
 // GitRemoteResponse is the API representation of a git remote.
 type GitRemoteResponse struct {
-	WorkspaceID    ksid.ID      `json:"workspace_id" jsonschema:"description=Workspace this remote belongs to"`
-	URL            string       `json:"url" jsonschema:"description=Git repository URL"`
-	Type           string       `json:"type" jsonschema:"description=Remote type (github/gitlab/custom)"`
-	AuthType       string       `json:"auth_type" jsonschema:"description=Authentication method (token/ssh/github_app)"`
-	InstallationID int64        `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
-	RepoOwner      string       `json:"repo_owner,omitempty" jsonschema:"description=Repository owner"`
-	RepoName       string       `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
-	Branch         string       `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
-	SyncStatus     string       `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	LastSyncError  string       `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
-	Created        apitime.Time `json:"created" jsonschema:"description=Remote creation Unix timestamp"`
-	LastSync       apitime.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
+	WorkspaceID    ksid.ID     `json:"workspace_id" jsonschema:"description=Workspace this remote belongs to"`
+	URL            string      `json:"url" jsonschema:"description=Git repository URL"`
+	Type           string      `json:"type" jsonschema:"description=Remote type (github/gitlab/custom)"`
+	AuthType       string      `json:"auth_type" jsonschema:"description=Authentication method (token/ssh/github_app)"`
+	InstallationID int64       `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
+	RepoOwner      string      `json:"repo_owner,omitempty" jsonschema:"description=Repository owner"`
+	RepoName       string      `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
+	Branch         string      `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
+	SyncStatus     string      `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	LastSyncError  string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
+	Created        apidto.Time `json:"created" jsonschema:"description=Remote creation Unix timestamp"`
+	LastSync       apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
 }
 
 // GitHubAppRepoResponse represents a GitHub repository from App installation.
@@ -397,9 +397,9 @@ type ListGitHubAppReposResponse struct {
 
 // GitSyncStatusResponse is a response containing sync status.
 type GitSyncStatusResponse struct {
-	SyncStatus    string       `json:"sync_status" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	LastSync      apitime.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
-	LastSyncError string       `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
+	SyncStatus    string      `json:"sync_status" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	LastSync      apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
+	LastSyncError string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
 }
 
 // GitHubAppInstallationResponse represents a GitHub App installation.
@@ -428,8 +428,8 @@ type NodeResponse struct {
 	Content        string            `json:"content,omitempty" jsonschema:"description=Markdown content (Page part)"`
 	Properties     []Property        `json:"properties,omitempty" jsonschema:"description=Schema (Table part)"`
 	Views          []View            `json:"views,omitempty" jsonschema:"description=Saved view configurations (Table part)"`
-	Created        apitime.Time      `json:"created" jsonschema:"description=Node creation Unix timestamp"`
-	Modified       apitime.Time      `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
+	Created        apidto.Time       `json:"created" jsonschema:"description=Node creation Unix timestamp"`
+	Modified       apidto.Time       `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
 	Tags           []string          `json:"tags,omitempty" jsonschema:"description=Node tags"`
 	FaviconURL     string            `json:"favicon_url,omitempty" jsonschema:"description=Favicon URL"`
 	Icon           string            `json:"icon,omitempty" jsonschema:"description=Page icon: emoji character or MDI icon name"`
@@ -444,12 +444,12 @@ type NodeResponse struct {
 
 // GetPageResponse is a response containing page content.
 type GetPageResponse struct {
-	Revision string       `json:"revision" jsonschema:"description=Canonical page content revision"`
-	ID       ksid.ID      `json:"id" jsonschema:"description=Node identifier"`
-	Title    string       `json:"title" jsonschema:"description=Page title"`
-	Content  string       `json:"content" jsonschema:"description=Markdown content"`
-	Created  apitime.Time `json:"created" jsonschema:"description=Page creation Unix timestamp"`
-	Modified apitime.Time `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
+	Revision string      `json:"revision" jsonschema:"description=Canonical page content revision"`
+	ID       ksid.ID     `json:"id" jsonschema:"description=Node identifier"`
+	Title    string      `json:"title" jsonschema:"description=Page title"`
+	Content  string      `json:"content" jsonschema:"description=Markdown content"`
+	Created  apidto.Time `json:"created" jsonschema:"description=Page creation Unix timestamp"`
+	Modified apidto.Time `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
 }
 
 // CreatePageResponse is a response from creating a page.
@@ -464,19 +464,19 @@ type UpdatePageResponse struct {
 
 // UpdatePageFrontmatterResponse is a response from updating a page's icon and cover.
 type UpdatePageFrontmatterResponse struct {
-	ID       ksid.ID      `json:"id" jsonschema:"description=Node identifier"`
-	Modified apitime.Time `json:"modified" jsonschema:"description=Node revision after the update"`
+	ID       ksid.ID     `json:"id" jsonschema:"description=Node identifier"`
+	Modified apidto.Time `json:"modified" jsonschema:"description=Node revision after the update"`
 }
 
 // GetTableSchemaResponse is a response containing table schema.
 type GetTableSchemaResponse struct {
-	SchemaRevision string       `json:"schema_revision" jsonschema:"description=Revision of the table schema"`
-	ID             ksid.ID      `json:"id" jsonschema:"description=Node identifier"`
-	Title          string       `json:"title" jsonschema:"description=Table title"`
-	Properties     []Property   `json:"properties" jsonschema:"description=Table schema"`
-	Views          []View       `json:"views,omitempty" jsonschema:"description=Saved view configurations"`
-	Created        apitime.Time `json:"created" jsonschema:"description=Table creation Unix timestamp"`
-	Modified       apitime.Time `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
+	SchemaRevision string      `json:"schema_revision" jsonschema:"description=Revision of the table schema"`
+	ID             ksid.ID     `json:"id" jsonschema:"description=Node identifier"`
+	Title          string      `json:"title" jsonschema:"description=Table title"`
+	Properties     []Property  `json:"properties" jsonschema:"description=Table schema"`
+	Views          []View      `json:"views,omitempty" jsonschema:"description=Saved view configurations"`
+	Created        apidto.Time `json:"created" jsonschema:"description=Table creation Unix timestamp"`
+	Modified       apidto.Time `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
 }
 
 // CreateTableUnderParentResponse is a response from creating a table under a parent.
@@ -505,8 +505,8 @@ type DataRecordResponse struct {
 	Revision string         `json:"revision" jsonschema:"description=Canonical record revision"`
 	ID       ksid.ID        `json:"id" jsonschema:"description=Unique record identifier"`
 	Data     map[string]any `json:"data" jsonschema:"description=Record field values keyed by property name"`
-	Created  apitime.Time   `json:"created" jsonschema:"description=Record creation Unix timestamp"`
-	Modified apitime.Time   `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
+	Created  apidto.Time    `json:"created" jsonschema:"description=Record creation Unix timestamp"`
+	Modified apidto.Time    `json:"modified" jsonschema:"description=Last modification Unix timestamp"`
 }
 
 // --- Global Admin Responses ---
@@ -531,30 +531,30 @@ type AdminOrgDetail struct {
 	MemberCount    int                    `json:"member_count" jsonschema:"description=Number of members, excluding guests"`
 	GuestCount     int                    `json:"guest_count" jsonschema:"description=Number of guests"`
 	WorkspaceCount int                    `json:"workspace_count" jsonschema:"description=Number of workspaces"`
-	Created        apitime.Time           `json:"created" jsonschema:"description=Creation timestamp"`
+	Created        apidto.Time            `json:"created" jsonschema:"description=Creation timestamp"`
 	Workspaces     []AdminWorkspaceDetail `json:"workspaces" jsonschema:"description=Workspace details"`
 }
 
 // AdminWorkspaceDetail contains workspace details for the admin dashboard.
 type AdminWorkspaceDetail struct {
-	ID           ksid.ID      `json:"id" jsonschema:"description=Workspace identifier"`
-	OrgID        ksid.ID      `json:"org_id" jsonschema:"description=Parent organization ID"`
-	Name         string       `json:"name" jsonschema:"description=Workspace name"`
-	MemberCount  int          `json:"member_count" jsonschema:"description=Number of members"`
-	PageCount    int          `json:"page_count" jsonschema:"description=Number of pages"`
-	StorageBytes int64        `json:"storage_bytes" jsonschema:"description=Storage usage in bytes"`
-	GitCommits   int          `json:"git_commits" jsonschema:"description=Number of git commits"`
-	Created      apitime.Time `json:"created" jsonschema:"description=Creation timestamp"`
+	ID           ksid.ID     `json:"id" jsonschema:"description=Workspace identifier"`
+	OrgID        ksid.ID     `json:"org_id" jsonschema:"description=Parent organization ID"`
+	Name         string      `json:"name" jsonschema:"description=Workspace name"`
+	MemberCount  int         `json:"member_count" jsonschema:"description=Number of members"`
+	PageCount    int         `json:"page_count" jsonschema:"description=Number of pages"`
+	StorageBytes int64       `json:"storage_bytes" jsonschema:"description=Storage usage in bytes"`
+	GitCommits   int         `json:"git_commits" jsonschema:"description=Number of git commits"`
+	Created      apidto.Time `json:"created" jsonschema:"description=Creation timestamp"`
 }
 
 // AdminRequestMetrics contains request throughput metrics.
 type AdminRequestMetrics struct {
-	ServerStartTime apitime.Time     `json:"server_start_time" jsonschema:"description=Server start time"`
-	Uptime          apitime.Duration `json:"uptime" jsonschema:"description=Server uptime"`
-	AuthCount       int64            `json:"auth_count" jsonschema:"description=Total auth requests"`
-	WriteCount      int64            `json:"write_count" jsonschema:"description=Total write requests"`
-	ReadAuthCount   int64            `json:"read_auth_count" jsonschema:"description=Total authenticated read requests"`
-	ReadUnauthCount int64            `json:"read_unauth_count" jsonschema:"description=Total unauthenticated read requests"`
+	ServerStartTime apidto.Time     `json:"server_start_time" jsonschema:"description=Server start time"`
+	Uptime          apidto.Duration `json:"uptime" jsonschema:"description=Server uptime"`
+	AuthCount       int64           `json:"auth_count" jsonschema:"description=Total auth requests"`
+	WriteCount      int64           `json:"write_count" jsonschema:"description=Total write requests"`
+	ReadAuthCount   int64           `json:"read_auth_count" jsonschema:"description=Total authenticated read requests"`
+	ReadUnauthCount int64           `json:"read_unauth_count" jsonschema:"description=Total unauthenticated read requests"`
 }
 
 // --- Notion Import Responses ---
@@ -568,16 +568,16 @@ type NotionImportResponse struct {
 
 // NotionImportStatusResponse is a response containing import status.
 type NotionImportStatusResponse struct {
-	Status    string           `json:"status" jsonschema:"description=Import status: idle, running, completed, failed, cancelled"`
-	Progress  int              `json:"progress" jsonschema:"description=Number of items processed so far"`
-	Total     int              `json:"total" jsonschema:"description=Total number of items to process"`
-	Message   string           `json:"message,omitempty" jsonschema:"description=Current progress message or error"`
-	Pages     int              `json:"pages,omitzero" jsonschema:"description=Number of pages imported"`
-	Databases int              `json:"databases,omitzero" jsonschema:"description=Number of databases imported"`
-	Records   int              `json:"records,omitzero" jsonschema:"description=Number of records imported"`
-	Assets    int              `json:"assets,omitzero" jsonschema:"description=Number of assets imported"`
-	Errors    int              `json:"errors,omitzero" jsonschema:"description=Number of errors encountered"`
-	Duration  apitime.Duration `json:"duration,omitzero" jsonschema:"description=Import duration"`
+	Status    string          `json:"status" jsonschema:"description=Import status: idle, running, completed, failed, cancelled"`
+	Progress  int             `json:"progress" jsonschema:"description=Number of items processed so far"`
+	Total     int             `json:"total" jsonschema:"description=Total number of items to process"`
+	Message   string          `json:"message,omitempty" jsonschema:"description=Current progress message or error"`
+	Pages     int             `json:"pages,omitzero" jsonschema:"description=Number of pages imported"`
+	Databases int             `json:"databases,omitzero" jsonschema:"description=Number of databases imported"`
+	Records   int             `json:"records,omitzero" jsonschema:"description=Number of records imported"`
+	Assets    int             `json:"assets,omitzero" jsonschema:"description=Number of assets imported"`
+	Errors    int             `json:"errors,omitzero" jsonschema:"description=Number of errors encountered"`
+	Duration  apidto.Duration `json:"duration,omitzero" jsonschema:"description=Import duration"`
 }
 
 // --- Server Config Responses ---
@@ -643,7 +643,7 @@ type OrgInvitationInfoResponse struct {
 	Role             OrganizationRole `json:"role"`
 	OrganizationID   ksid.ID          `json:"organization_id"`
 	OrganizationName string           `json:"organization_name"`
-	ExpiresAt        apitime.Time     `json:"expires_at"`
+	ExpiresAt        apidto.Time      `json:"expires_at"`
 }
 
 // WSInvitationInfoResponse describes a token-selected workspace grant.
@@ -654,5 +654,5 @@ type WSInvitationInfoResponse struct {
 	OrganizationName string        `json:"organization_name"`
 	WorkspaceID      ksid.ID       `json:"workspace_id"`
 	WorkspaceName    string        `json:"workspace_name"`
-	ExpiresAt        apitime.Time  `json:"expires_at"`
+	ExpiresAt        apidto.Time   `json:"expires_at"`
 }

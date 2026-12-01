@@ -4175,7 +4175,7 @@
       "ErrorCode": {
         "type": "string",
         "enum": [
-          "VALIDATION_FAILED",
+          "BAD_REQUEST",
           "MISSING_FIELD",
           "INVALID_FORMAT",
           "NOT_FOUND",
@@ -4191,7 +4191,7 @@
           "INVALID_PROVIDER",
           "OAUTH_ERROR",
           "EXPIRED",
-          "RATE_LIMIT_EXCEEDED",
+          "RATE_LIMITED",
           "CANNOT_UNLINK_ONLY_AUTH",
           "PROVIDER_ALREADY_LINKED",
           "PROVIDER_NOT_LINKED",
@@ -4200,17 +4200,19 @@
           "QUOTA_EXCEEDED",
           "PAYLOAD_TOO_LARGE"
         ],
-        "description": "ErrorCode defines specific error types for the API.\n\n- `VALIDATION_FAILED`: ErrorCodeValidationFailed is returned when input data fails validation.\n- `MISSING_FIELD`: ErrorCodeMissingField is returned when a required field is missing.\n- `INVALID_FORMAT`: ErrorCodeInvalidFormat is returned when a field has an invalid format.\n- `NOT_FOUND`: ErrorCodeNotFound is returned when a resource is not found.\n- `NODE_NOT_FOUND`: ErrorCodeNodeNotFound is returned when a node is not found.\n- `TABLE_NOT_FOUND`: ErrorCodeTableNotFound is returned when a table is not found.\n- `FILE_NOT_FOUND`: ErrorCodeFileNotFound is returned when a file is not found.\n- `STORAGE_ERROR`: ErrorCodeStorageError is returned when a storage operation fails.\n- `INTERNAL_ERROR`: ErrorCodeInternal is returned when an unexpected server error occurs.\n- `NOT_IMPLEMENTED`: ErrorCodeNotImplemented is returned when a feature is not implemented.\n- `CONFLICT`: ErrorCodeConflict is returned when there is a resource conflict.\n- `UNAUTHORIZED`: ErrorCodeUnauthorized is returned when authentication is missing or invalid.\n- `FORBIDDEN`: ErrorCodeForbidden is returned when a user has insufficient permissions.\n- `INVALID_PROVIDER`: ErrorCodeInvalidProvider is returned when an OAuth provider is unknown.\n- `OAUTH_ERROR`: ErrorCodeOAuthError is returned when an OAuth operation fails.\n- `EXPIRED`: ErrorCodeExpired is returned when a resource has expired.\n- `RATE_LIMIT_EXCEEDED`: ErrorCodeRateLimitExceeded is returned when rate limit is exceeded.\n- `CANNOT_UNLINK_ONLY_AUTH`: ErrorCodeCannotUnlinkOnlyAuth is returned when trying to unlink the only authentication method.\n- `PROVIDER_ALREADY_LINKED`: ErrorCodeProviderAlreadyLinked is returned when trying to link an already linked provider.\n- `PROVIDER_NOT_LINKED`: ErrorCodeProviderNotLinked is returned when trying to unlink a provider that is not linked.\n- `EMAIL_IN_USE`: ErrorCodeEmailInUse is returned when an email is already in use by another account.\n- `EMAIL_NOT_VERIFIED`: ErrorCodeEmailNotVerified is returned when independent proof of email ownership is missing for an invitation or account link.\n- `QUOTA_EXCEEDED`: ErrorCodeQuotaExceeded is returned when a server-wide quota is exceeded.\n- `PAYLOAD_TOO_LARGE`: ErrorCodePayloadTooLarge is returned when the request body exceeds the size limit."
+        "description": "ErrorCode defines specific error types for the API.\n\n- `BAD_REQUEST`: ErrorCodeBadRequest is returned when input data fails validation.\n- `MISSING_FIELD`: ErrorCodeMissingField is returned when a required field is missing.\n- `INVALID_FORMAT`: ErrorCodeInvalidFormat is returned when a field has an invalid format.\n- `NOT_FOUND`: ErrorCodeNotFound is returned when a resource is not found.\n- `NODE_NOT_FOUND`: ErrorCodeNodeNotFound is returned when a node is not found.\n- `TABLE_NOT_FOUND`: ErrorCodeTableNotFound is returned when a table is not found.\n- `FILE_NOT_FOUND`: ErrorCodeFileNotFound is returned when a file is not found.\n- `STORAGE_ERROR`: ErrorCodeStorageError is returned when a storage operation fails.\n- `INTERNAL_ERROR`: ErrorCodeInternal is returned when an unexpected server error occurs.\n- `NOT_IMPLEMENTED`: ErrorCodeNotImplemented is returned when a feature is not implemented.\n- `CONFLICT`: ErrorCodeConflict is returned when there is a resource conflict.\n- `UNAUTHORIZED`: ErrorCodeUnauthorized is returned when authentication is missing or invalid.\n- `FORBIDDEN`: ErrorCodeForbidden is returned when a user has insufficient permissions.\n- `INVALID_PROVIDER`: ErrorCodeInvalidProvider is returned when an OAuth provider is unknown.\n- `OAUTH_ERROR`: ErrorCodeOAuthError is returned when an OAuth operation fails.\n- `EXPIRED`: ErrorCodeExpired is returned when a resource has expired.\n- `RATE_LIMITED`: ErrorCodeRateLimited is returned when rate limit is exceeded.\n- `CANNOT_UNLINK_ONLY_AUTH`: ErrorCodeCannotUnlinkOnlyAuth is returned when trying to unlink the only authentication method.\n- `PROVIDER_ALREADY_LINKED`: ErrorCodeProviderAlreadyLinked is returned when trying to link an already linked provider.\n- `PROVIDER_NOT_LINKED`: ErrorCodeProviderNotLinked is returned when trying to unlink a provider that is not linked.\n- `EMAIL_IN_USE`: ErrorCodeEmailInUse is returned when an email is already in use by another account.\n- `EMAIL_NOT_VERIFIED`: ErrorCodeEmailNotVerified is returned when independent proof of email ownership is missing for an invitation or account link.\n- `QUOTA_EXCEEDED`: ErrorCodeQuotaExceeded is returned when a server-wide quota is exceeded.\n- `PAYLOAD_TOO_LARGE`: ErrorCodePayloadTooLarge is returned when the request body exceeds the size limit."
       },
       "ErrorDetails": {
         "type": "object",
-        "description": "ErrorDetails defines the structured error information in a response.",
+        "description": "ErrorDetails holds the code and message of an API error.",
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/ErrorCode"
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "Code is the machine-readable error identifier."
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "Message is the human-readable error message."
           }
         },
         "required": [
@@ -4220,16 +4222,18 @@
       },
       "ErrorResponse": {
         "type": "object",
-        "description": "ErrorResponse is the standard API error response.",
+        "description": "ErrorResponse is the JSON body of an API error response.",
         "properties": {
           "details": {
             "type": "object",
+            "description": "Details holds optional context of the failure.",
             "additionalProperties": {
               "description": "JSONValue"
             }
           },
           "error": {
-            "$ref": "#/components/schemas/ErrorDetails"
+            "$ref": "#/components/schemas/ErrorDetails",
+            "description": "Error identifies the failure."
           }
         },
         "required": [

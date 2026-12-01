@@ -114,7 +114,7 @@ type WriteNodeOutput struct {
 // code and details of the HTTP error response for the same refusal: 429
 // QUOTA_EXCEEDED names its "resource" and "limit"; it does not change the node,
 // and resending the same growth fails the same way until capacity is freed. 429
-// RATE_LIMIT_EXCEEDED means the user's write rate, which HTTP mutations share,
+// RATE_LIMITED means the user's write rate, which HTTP mutations share,
 // refused the call before it ran; resend it after "retry_after_seconds".
 //
 // CurrentRevision was observed when the mutation was rejected; recovery

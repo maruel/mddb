@@ -59,7 +59,7 @@ export const I18nProvider: ParentComponent<{ initialLocale?: Locale }> = (props)
   // TODO: API errors reach the browser either as String(err), which is "Error: " plus the
   // server's English message with storage limits in raw bytes (QUOTA_EXCEEDED for "storage
   // bytes"), or as translateError(err.code), which drops the structured details: the
-  // QUOTA_EXCEEDED resource and limit, RATE_LIMIT_EXCEEDED retry_after_seconds,
+  // QUOTA_EXCEEDED resource and limit, RATE_LIMITED retry_after_seconds,
   // PAYLOAD_TOO_LARGE max_bytes and MISSING_FIELD field. Replace both with one
   // translateError(err) that translates a code whose translation states the whole cause and
   // otherwise shows the server's message without the "Error: " prefix, and make

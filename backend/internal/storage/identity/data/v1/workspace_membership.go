@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -40,7 +40,7 @@ type WorkspaceMembership struct {
 	WorkspaceID ksid.ID                     `json:"workspace_id" jsonschema:"description=Workspace ID the user is a member of"`
 	Role        WorkspaceRole               `json:"role" jsonschema:"description=User role within the workspace (admin/editor/viewer)"`
 	Settings    WorkspaceMembershipSettings `json:"settings" jsonschema:"description=User preferences within this workspace"`
-	Created     apitime.Time                `json:"created" jsonschema:"description=Membership creation timestamp"`
+	Created     apidto.Time                 `json:"created" jsonschema:"description=Membership creation timestamp"`
 }
 
 // Clone returns a copy of the WorkspaceMembership.

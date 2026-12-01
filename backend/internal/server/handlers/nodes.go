@@ -6,12 +6,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"net/http"
 	"slices"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -303,10 +304,14 @@ func (h *NodeHandler) AppendToPage(ctx context.Context, wsID ksid.ID, user *iden
 
 func pageMutationError(err error) error {
 	if errors.Is(err, content.ErrRevisionConflict) {
-		conflict := dto.NewAPIError(409, dto.ErrorCodeConflict, "Page changed; a previous attempt may have succeeded. Read the current page before deciding whether to write again").
-			WithDetail("recovery", "read_current")
+		conflict := &dto.Error{
+			Status:  http.StatusConflict,
+			Code:    dto.ErrorCodeConflict,
+			Message: "Page changed; a previous attempt may have succeeded. Read the current page before deciding whether to write again",
+			Details: map[string]any{"recovery": "read_current"},
+		}
 		if revision, ok := errors.AsType[*content.RevisionConflictError](err); ok {
-			conflict = conflict.WithDetail("current_revision", revision.CurrentRevision)
+			conflict.Details["current_revision"] = revision.CurrentRevision
 		}
 		return conflict
 	}
@@ -405,15 +410,15 @@ func (h *NodeHandler) UpdateTable(ctx context.Context, wsID ksid.ID, user *ident
 
 	node, err := ws.MutateTable(ctx, req.ID, GitAuthor(user), func(node *content.Node) error {
 		if node.SchemaRevision != req.ExpectedSchemaRevision || node.Title != req.ExpectedTitle {
-			return dto.NewAPIError(409, dto.ErrorCodeConflict, "Table changed; read the current table before writing again").WithDetail("recovery", "read_current").WithDetail("current_schema_revision", node.SchemaRevision).WithDetail("current_title", node.Title)
+			return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "Table changed; read the current table before writing again", Details: map[string]any{"recovery": "read_current", "current_schema_revision": node.SchemaRevision, "current_title": node.Title}}
 		}
 		node.Title = req.Title
 		node.Properties = propertiesToEntity(req.Properties)
-		node.Modified = apitime.Now()
+		node.Modified = apidto.Now()
 		return nil
 	})
 	if err != nil {
-		if apiErr, ok := errors.AsType[*dto.APIError](err); ok {
+		if apiErr, ok := errors.AsType[*dto.Error](err); ok {
 			return nil, apiErr
 		}
 		if errors.Is(err, content.ErrTableNotFound) {
@@ -584,7 +589,7 @@ func (h *NodeHandler) CreateRecord(ctx context.Context, wsID ksid.ID, user *iden
 	}
 
 	id := ksid.NewID()
-	now := apitime.Now()
+	now := apidto.Now()
 	record := &contentv1.DataRecord{
 		ID:       id,
 		Data:     coercedData,
@@ -617,12 +622,12 @@ func (h *NodeHandler) UpdateRecord(ctx context.Context, wsID ksid.ID, user *iden
 	record, err := ws.ReplaceRecord(ctx, req.ID, req.RID, req.Data, req.ExpectedRevision, req.ExpectedSchemaRevision, GitAuthor(user))
 	if err != nil {
 		if errors.Is(err, content.ErrRevisionConflict) {
-			conflict := dto.NewAPIError(409, dto.ErrorCodeConflict, "Record or table changed; read the current state before writing again").WithDetail("recovery", "read_current")
+			conflict := &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "Record or table changed; read the current state before writing again", Details: map[string]any{"recovery": "read_current"}}
 			if revision, ok := errors.AsType[*content.RevisionConflictError](err); ok {
-				conflict = conflict.WithDetail("current_revision", revision.CurrentRevision)
+				conflict.Details["current_revision"] = revision.CurrentRevision
 			}
 			if revision, ok := errors.AsType[*content.SchemaRevisionConflictError](err); ok {
-				conflict = conflict.WithDetail("current_schema_revision", revision.CurrentRevision)
+				conflict.Details["current_schema_revision"] = revision.CurrentRevision
 			}
 			return nil, conflict
 		}
@@ -679,7 +684,7 @@ func (h *NodeHandler) DeleteRecord(ctx context.Context, wsID ksid.ID, user *iden
 	author := GitAuthor(user)
 	if err := ws.DeleteRecord(ctx, req.ID, req.RID, req.ExpectedRevision, author); err != nil {
 		if conflict, ok := errors.AsType[*content.RevisionConflictError](err); ok {
-			return nil, dto.NewAPIError(409, dto.ErrorCodeConflict, "Record changed; read the current record before deleting").WithDetail("recovery", "read_current").WithDetail("current_revision", conflict.CurrentRevision)
+			return nil, &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "Record changed; read the current record before deleting", Details: map[string]any{"recovery": "read_current", "current_revision": conflict.CurrentRevision}}
 		}
 		if errors.Is(err, content.ErrRecordNotFound) {
 			return nil, dto.NotFound("record")

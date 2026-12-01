@@ -550,7 +550,7 @@ export const dict: Dictionary = {
   },
 
   errors: {
-    VALIDATION_FAILED: "Die angegebenen Daten sind ungültig",
+    BAD_REQUEST: "Die angegebenen Daten sind ungültig",
     MISSING_FIELD: "Ein Pflichtfeld fehlt",
     INVALID_FORMAT: "Das Datenformat ist ungültig",
     NOT_FOUND: "Die angeforderte Ressource wurde nicht gefunden",
@@ -574,7 +574,7 @@ export const dict: Dictionary = {
     PROVIDER_ALREADY_LINKED: "Dieser Anbieter ist bereits mit Ihrem Konto verknüpft.",
     PROVIDER_NOT_LINKED: "Dieser Anbieter ist nicht mit Ihrem Konto verknüpft.",
     QUOTA_EXCEEDED: "Ein Nutzungslimit wurde erreicht.",
-    RATE_LIMIT_EXCEEDED: "Zu viele Versuche. Kurz warten und erneut versuchen.",
+    RATE_LIMITED: "Zu viele Versuche. Kurz warten und erneut versuchen.",
     unknown: "Ein unerwarteter Fehler ist aufgetreten",
     sessionExpired: "Sitzung abgelaufen",
     titleRequired: "Titel ist erforderlich",

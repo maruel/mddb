@@ -7,8 +7,9 @@ Target 95% coverage.
 ## HTTP API
 
 - `internal/server/dto/v1/` holds every request, response, and error type of the `/api/v1` routes; its package
-  name stays `dto`. `dto.NewAPIError` builds errors that carry an HTTP status; handlers wrapped with `Wrap` have
-  the signature `func(context.Context, *Request) (*Response, error)`.
+  name stays `dto`. Handlers return a `*dto.Error` to choose the HTTP status, code, and details; the `dto`
+  constructors, such as `dto.NotFound`, build the common ones. Handlers wrapped with `Wrap` have the signature
+  `func(context.Context, *Request) (*Response, error)`.
 - Use GET for reads and POST for writes. Destructive actions end in `/delete`. Responses are JSON.
 - `internal/server/dto/v1/sdk.go` specifies the routes. When you add or change an endpoint, update it beside
   `router.go` and run `make fix`, which uses `github.com/maruel/apisdkgen` to regenerate the versioned

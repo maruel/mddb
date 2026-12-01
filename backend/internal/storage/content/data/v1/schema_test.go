@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -38,8 +38,8 @@ func TestTable(t *testing.T) {
 		{Name: "Total", Type: PropertyTypeFormula, FormulaConfig: &FormulaConfig{Expression: "1 + 1"}},
 	}
 	for name, want := range map[string]Table{
-		"store":           {Created: NewTimestamp(apitime.UnixMilli(1_763_844_580_100)), Modified: NewTimestamp(apitime.UnixMilli(1_763_844_580_123)), Properties: properties, Title: "Tasks", Version: TableVersion, Views: views},
-		"rewritten":       {Modified: NewTimestamp(apitime.UnixMilli(1_763_844_580_123)), Properties: []Property{}, Title: "Tasks", Version: TableVersion},
+		"store":           {Created: NewTimestamp(apidto.UnixMilli(1_763_844_580_100)), Modified: NewTimestamp(apidto.UnixMilli(1_763_844_580_123)), Properties: properties, Title: "Tasks", Version: TableVersion, Views: views},
+		"rewritten":       {Modified: NewTimestamp(apidto.UnixMilli(1_763_844_580_123)), Properties: []Property{}, Title: "Tasks", Version: TableVersion},
 		"RFC 3339 before": {Created: Timestamp(`"2026-01-23T10:00:00Z"`), Modified: Timestamp(`"2026-01-23T10:00:01Z"`), Properties: []Property{}, Title: "Old"},
 		"empty JSON":      {Created: Timestamp(`""`), Modified: Timestamp(`[]`), Properties: []Property{}, Title: "Hand edited"},
 	} {
@@ -68,9 +68,9 @@ func TestTable(t *testing.T) {
 	}
 	t.Run("Timestamp", func(t *testing.T) {
 		t.Parallel()
-		for raw, want := range map[string]apitime.Time{
-			`1763844580.1`:           apitime.UnixMilli(1_763_844_580_100),
-			`"2026-01-23T10:00:00Z"`: apitime.UnixMilli(1_769_162_400_000),
+		for raw, want := range map[string]apidto.Time{
+			`1763844580.1`:           apidto.UnixMilli(1_763_844_580_100),
+			`"2026-01-23T10:00:00Z"`: apidto.UnixMilli(1_769_162_400_000),
 			`"yesterday"`:            {},
 			`{"a":1}`:                {},
 		} {
@@ -95,8 +95,8 @@ func TestDataRecord(t *testing.T) {
 		"values": {
 			ID:       ksid.ID(1),
 			Data:     RecordData{"text": "a", "number": 1.5, "big": int64(9007199254740993), "bool": true, "null": nil, "list": []any{"x", int64(-9007199254740993), 2.0}, "nested": map[string]any{"b": 1.0, "a": "y"}},
-			Created:  apitime.UnixMilli(1_763_844_580_100),
-			Modified: apitime.UnixMilli(1_763_844_580_123),
+			Created:  apidto.UnixMilli(1_763_844_580_100),
+			Modified: apidto.UnixMilli(1_763_844_580_123),
 		},
 		"empty": {ID: ksid.ID(2), Data: RecordData{}},
 	} {

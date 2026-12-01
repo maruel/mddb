@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -43,21 +42,9 @@ func generate() error {
 		apisdkgen.NewStorageSchema("../storage/data/v1/schema.json", storagev1.Storage),
 		apisdkgen.NewStorageSchema("../storage/identity/data/v1/schema.json", identityv1.Storage),
 	}
+	apis := []apisdkgen.API{api}
 	if *check {
-		errs := make([]error, len(schemas)+1)
-		errs[0] = api.Verify()
-		for i := range schemas {
-			errs[i+1] = schemas[i].Verify()
-		}
-		return errors.Join(errs...)
+		return apisdkgen.Verify(apis, schemas)
 	}
-	if err := api.Generate(); err != nil {
-		return err
-	}
-	for i := range schemas {
-		if err := schemas[i].Generate(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return apisdkgen.Generate(apis, schemas)
 }

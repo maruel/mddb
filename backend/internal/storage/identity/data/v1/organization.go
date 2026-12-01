@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
@@ -19,7 +19,7 @@ type Organization struct {
 	BillingEmail string               `json:"billing_email,omitempty" jsonschema:"description=Primary billing contact email"`
 	Quotas       OrganizationQuotas   `json:"quotas" jsonschema:"description=Resource limits for the organization"`
 	Settings     OrganizationSettings `json:"settings" jsonschema:"description=Organization-wide configuration"`
-	Created      apitime.Time         `json:"created" jsonschema:"description=Organization creation timestamp"`
+	Created      apidto.Time          `json:"created" jsonschema:"description=Organization creation timestamp"`
 }
 
 // Clone returns a deep copy of the Organization.
@@ -90,18 +90,18 @@ type OrganizationQuotas struct {
 
 // GitRemote represents the single remote repository configuration for a workspace.
 type GitRemote struct {
-	URL            string       `json:"url,omitempty" jsonschema:"description=Git repository URL"`
-	Type           string       `json:"type,omitempty" jsonschema:"description=Remote type (github/gitlab/custom)"`
-	AuthType       string       `json:"auth_type,omitempty" jsonschema:"description=Authentication method (token/ssh/github_app)"`
-	Token          string       `json:"token,omitempty" jsonschema:"description=Authentication token"`
-	InstallationID int64        `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
-	RepoOwner      string       `json:"repo_owner,omitempty" jsonschema:"description=Repository owner (org or user)"`
-	RepoName       string       `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
-	Branch         string       `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
-	LastSyncError  string       `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
-	SyncStatus     string       `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	Created        apitime.Time `json:"created,omitzero" jsonschema:"description=Remote creation timestamp"`
-	LastSync       apitime.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization timestamp"`
+	URL            string      `json:"url,omitempty" jsonschema:"description=Git repository URL"`
+	Type           string      `json:"type,omitempty" jsonschema:"description=Remote type (github/gitlab/custom)"`
+	AuthType       string      `json:"auth_type,omitempty" jsonschema:"description=Authentication method (token/ssh/github_app)"`
+	Token          string      `json:"token,omitempty" jsonschema:"description=Authentication token"`
+	InstallationID int64       `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
+	RepoOwner      string      `json:"repo_owner,omitempty" jsonschema:"description=Repository owner (org or user)"`
+	RepoName       string      `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
+	Branch         string      `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
+	LastSyncError  string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
+	SyncStatus     string      `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	Created        apidto.Time `json:"created,omitzero" jsonschema:"description=Remote creation timestamp"`
+	LastSync       apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization timestamp"`
 }
 
 // IsZero returns true if the GitRemote has no URL configured and no GitHub App installation.

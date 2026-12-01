@@ -497,14 +497,14 @@ func TestOAuthHandler(t *testing.T) {
 					r.SetPathValue("provider", "google")
 					w := httptest.NewRecorder()
 					e.h.LoginRedirect(w, r)
-					wantRedirect(t, w, "/login?oauth_error=VALIDATION_FAILED")
+					wantRedirect(t, w, "/login?oauth_error=BAD_REQUEST")
 					if len(w.Result().Cookies()) != 0 {
 						t.Fatalf("unsafe destination cookies %v", w.Result().Cookies())
 					}
 					// Even signed state must pass validation before exchanging credentials.
 					state := loginStatePrefix + base64.RawURLEncoding.EncodeToString([]byte(path)) + ":nonce"
 					cookie := e.h.stateCookie(oauthserver.SignState(state, e.h.stateKey), oauthStateMaxAge)
-					wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, cookie), "/login?oauth_error=VALIDATION_FAILED")
+					wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, cookie), "/login?oauth_error=BAD_REQUEST")
 					if n := e.fake.exchanges.Load(); n != 0 {
 						t.Fatalf("unsafe signed destination exchanges = %d", n)
 					}

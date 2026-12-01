@@ -106,7 +106,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 			}
 			a, apiErr := svc.WorkspaceAccess(u, wsID)
 			if apiErr != nil {
-				writeMCPError(w, apiErr.StatusCode(), apiErr.Error())
+				writeMCPError(w, apiErr.Status, apiErr.Error())
 				return
 			}
 			access = a
@@ -318,7 +318,7 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 			// Refused before the tool runs, as HTTP refuses before its handler:
 			// nothing changed, so the caller may resend after the delay.
 			if limit := m.writes.Allow(m.user.ID.String()); !limit.Allowed {
-				refusal := mutationToolError(dto.RateLimitExceeded(ratelimit.RetryAfterSeconds(limit.RetryAfter)))
+				refusal := mutationToolError(dto.RateLimited(ratelimit.RetryAfterSeconds(limit.RetryAfter)))
 				return mcp.RawToolResult{Meta: refusal.Meta, Structured: refusal.Structured, IsError: refusal.IsError}, nil
 			}
 			result, err := s.Handler(ctx, params)
@@ -496,9 +496,9 @@ func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest
 func mutationToolError(err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
 	err = handlers.StorageError(err)
 	out := mcpschema.MutationError{Error: err.Error(), Code: string(dto.ErrorCodeInternal)}
-	if api, ok := errors.AsType[dto.ErrorWithStatus](err); ok {
-		out.Code = string(api.Code())
-		if details := api.Details(); len(details) > 0 {
+	if api, ok := errors.AsType[*dto.Error](err); ok {
+		out.Code = string(api.Code)
+		if details := api.Details; len(details) > 0 {
 			out.Details = details
 			out.CurrentRevision, _ = details["current_revision"].(string)
 			out.Recovery, _ = details["recovery"].(string)
@@ -1447,7 +1447,7 @@ func (m *workspaceRegistry) recordSnapshot(ctx context.Context, resource *record
 	if resource.record != 0 {
 		record, err := m.nodeH.GetRecord(ctx, m.wsID, m.user, &dto.GetRecordRequest{ID: resource.node, RID: resource.record})
 		if err != nil {
-			if api, ok := errors.AsType[*dto.APIError](err); ok && api.Code() == dto.ErrorCodeNotFound {
+			if api, ok := errors.AsType[*dto.Error](err); ok && api.Code == dto.ErrorCodeNotFound {
 				m.finishResourceRead(ctx, read, "", true)
 			}
 			return out, err

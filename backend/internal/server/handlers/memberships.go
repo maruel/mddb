@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"context"
+	"net/http"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -23,7 +24,7 @@ func (h *MembershipHandler) SwitchWorkspace(ctx context.Context, user *identityv
 	// existing session and its expiry so switching cannot remove session revocation.
 	token := reqctx.TokenString(ctx)
 	if token == "" {
-		return nil, dto.NewAPIError(401, dto.ErrorCodeUnauthorized, "Authentication required")
+		return nil, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: "Authentication required"}
 	}
 	// Get workspace to check org membership
 	ws, err := h.Svc.Workspace.Get(req.WsID)

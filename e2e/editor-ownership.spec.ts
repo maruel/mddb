@@ -76,7 +76,7 @@ test("locked global mode shortcuts and same-mode clicks preserve undo after fail
   await page.route(`**/nodes/${source.id}/delete`, async (route) => {
     deleting.resolve();
     await reply.promise;
-    await route.fulfill({ status: 400, json: { error: { code: "VALIDATION_FAILED", message: "Deletion rejected" } } });
+    await route.fulfill({ status: 400, json: { error: { code: "BAD_REQUEST", message: "Deletion rejected" } } });
   });
   try {
     page.once("dialog", (dialog) => dialog.accept());
@@ -180,7 +180,7 @@ test("a locked Markdown draft cannot be round-tripped by the global shortcut", a
   await page.route(`**/nodes/${source.id}/delete`, async (route) => {
     deleting.resolve();
     await reply.promise;
-    await route.fulfill({ status: 400, json: { error: { code: "VALIDATION_FAILED", message: "Deletion rejected" } } });
+    await route.fulfill({ status: 400, json: { error: { code: "BAD_REQUEST", message: "Deletion rejected" } } });
   });
   try {
     page.once("dialog", (dialog) => dialog.accept());
@@ -253,7 +253,7 @@ for (const { outcome, stage, uploadFirst } of [
       if (outcome === "fail")
         await route.fulfill({
           status: 400,
-          json: { error: { code: "VALIDATION_FAILED", message: "History version unavailable" } },
+          json: { error: { code: "BAD_REQUEST", message: "History version unavailable" } },
         });
       else await route.fulfill({ response });
     });

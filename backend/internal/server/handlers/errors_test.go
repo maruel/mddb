@@ -13,7 +13,7 @@ import (
 )
 
 func TestWriteErrorResponse(t *testing.T) {
-	t.Run("APIError", func(t *testing.T) {
+	t.Run("dto.Error", func(t *testing.T) {
 		tests := []struct {
 			name           string
 			err            error
@@ -32,7 +32,7 @@ func TestWriteErrorResponse(t *testing.T) {
 				name:           "bad request error",
 				err:            dto.BadRequest("invalid input"),
 				expectedStatus: http.StatusBadRequest,
-				expectedCode:   dto.ErrorCodeValidationFailed,
+				expectedCode:   dto.ErrorCodeBadRequest,
 				expectedMsg:    "invalid input",
 			},
 			{
@@ -110,8 +110,8 @@ func TestWriteErrorResponse(t *testing.T) {
 
 	t.Run("WithDetails", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		err := dto.BadRequest("validation failed").
-			WithDetails(map[string]any{"field": "email", "reason": "invalid format"})
+		err := dto.BadRequest("validation failed")
+		err.Details = map[string]any{"field": "email", "reason": "invalid format"}
 		writeErrorResponse(w, err)
 
 		var resp dto.ErrorResponse

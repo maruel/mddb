@@ -41,7 +41,7 @@ for (const destination of ["node", "workspace", "deletion", "History"] as const)
         if (destination === "deletion")
           await route.fulfill({
             status: 400,
-            json: { error: { code: "VALIDATION_FAILED", message: "Deletion rejected" } },
+            json: { error: { code: "BAD_REQUEST", message: "Deletion rejected" } },
           });
         else await route.continue();
       },
@@ -214,7 +214,7 @@ test("failed subpage creation reports failure and a retry retains the draft and 
     if (creates === 1)
       await route.fulfill({
         status: 400,
-        json: { error: { code: "VALIDATION_FAILED", message: "Subpage creation rejected" } },
+        json: { error: { code: "BAD_REQUEST", message: "Subpage creation rejected" } },
       });
     else await route.continue();
   });
