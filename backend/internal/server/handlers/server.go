@@ -5,7 +5,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -117,7 +116,7 @@ func (h *ServerHandler) UpdateConfig(ctx context.Context, _ *identityv1.User, re
 		if _, ok := errors.AsType[*dto.Error](err); ok {
 			return nil, err
 		}
-		return nil, dto.Internal(fmt.Sprintf("failed to save config: %v", err))
+		return nil, dto.InternalWithError("failed to save config", err)
 	}
 	return &dto.OkResponse{Ok: true}, nil
 }

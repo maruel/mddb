@@ -6,10 +6,10 @@ test.describe("API routing", () => {
     const response = await request.get("/api/v1/nonexistent/route");
     expect(response.status()).toBe(404);
 
-    // Should be plain text error, not HTML
-    const text = await response.text();
-    expect(text).not.toContain("<!DOCTYPE");
-    expect(text).toContain("Not found");
+    // A JSON error with the echoed request ID, not the SPA's HTML.
+    const body = (await response.json()) as { error: { code: string; request_id?: string } };
+    expect(body.error.code).toBe("NOT_FOUND");
+    expect(body.error.request_id).toBe(response.headers()["x-request-id"]);
   });
 });
 

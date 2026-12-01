@@ -236,22 +236,22 @@ func goModeFocus(svc *handlers.Services, cfg *handlers.Config, focus *voiceFocus
 		}
 		ws, err := ksid.Parse(r.PathValue("wsID"))
 		if err != nil {
-			writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, nil, dto.BadRequest("invalid workspace ID"))
+			writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, r, nil, dto.BadRequest("invalid workspace ID"))
 			return
 		}
 		in.WsID = ws
 		if err := in.Validate(); err != nil {
-			writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, nil, err)
+			writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, r, nil, err)
 			return
 		}
 		if !in.NodeID.IsZero() {
 			store, err := svc.FileStore.GetWorkspaceStore(ctx, ws)
 			if err != nil {
-				writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, nil, err)
+				writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, r, nil, err)
 				return
 			}
 			if _, err := store.ReadNodeSummary(ctx, in.NodeID); err != nil {
-				writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, nil, dto.NotFound("node"))
+				writeJSONResponse[dto.UpdateVoiceFocusResponse](ctx, w, r, nil, dto.NotFound("node"))
 				return
 			}
 		}
@@ -283,7 +283,7 @@ func goModeFocus(svc *handlers.Services, cfg *handlers.Config, focus *voiceFocus
 		if errors.Is(err, context.Canceled) {
 			return
 		}
-		writeJSONResponse(ctx, w, &dto.UpdateVoiceFocusResponse{Version: v.version, Applied: applied}, err)
+		writeJSONResponse(ctx, w, r, &dto.UpdateVoiceFocusResponse{Version: v.version, Applied: applied}, err)
 	}
 }
 

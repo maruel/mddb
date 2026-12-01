@@ -138,9 +138,10 @@ func InvalidProvider() *Error {
 	return &Error{Status: http.StatusNotFound, Code: ErrorCodeInvalidProvider, Message: "unknown provider"}
 }
 
-// OAuthError creates a 500 error for OAuth operation failures.
-func OAuthError(operation string) *Error {
-	return &Error{Status: http.StatusInternalServerError, Code: ErrorCodeOAuthError, Message: operation}
+// OAuthError creates a 500 error for a failed OAuth operation, caused by the
+// optional cause.
+func OAuthError(operation string, cause error) *Error {
+	return &Error{Status: http.StatusInternalServerError, Code: ErrorCodeOAuthError, Message: operation, Cause: cause}
 }
 
 // Expired creates a 400 error for expired resources.

@@ -509,7 +509,9 @@ func (h *NodeHandler) ListRecords(ctx context.Context, wsID ksid.ID, _ *identity
 	if req.Filters != "" {
 		var dtoFilters []dto.Filter
 		if err := json.Unmarshal([]byte(req.Filters), &dtoFilters); err != nil {
-			return nil, dto.InvalidField("filters", "invalid JSON: "+err.Error())
+			e := dto.InvalidField("filters", "invalid JSON")
+			e.Cause = err
+			return nil, e
 		}
 		if err := validateFiltersWithSchema(dtoFilters, node.Properties); err != nil {
 			return nil, err
@@ -519,7 +521,9 @@ func (h *NodeHandler) ListRecords(ctx context.Context, wsID ksid.ID, _ *identity
 	if req.Sorts != "" {
 		var dtoSorts []dto.Sort
 		if err := json.Unmarshal([]byte(req.Sorts), &dtoSorts); err != nil {
-			return nil, dto.InvalidField("sorts", "invalid JSON: "+err.Error())
+			e := dto.InvalidField("sorts", "invalid JSON")
+			e.Cause = err
+			return nil, e
 		}
 		if err := validateSortsWithSchema(dtoSorts, node.Properties); err != nil {
 			return nil, err

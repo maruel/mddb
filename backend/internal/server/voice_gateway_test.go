@@ -649,30 +649,31 @@ func TestVoiceGateway(t *testing.T) {
 			}
 		})
 	})
-}
-
-func TestWriteVoiceError(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		status int
-		code   voiceapi.ErrorCode
-	}{
-		{http.StatusBadRequest, voiceapi.CodeBadRequest},
-		{http.StatusUnauthorized, voiceapi.CodeUnauthorized},
-		{http.StatusNotFound, voiceapi.CodeNotFound},
-		{http.StatusRequestEntityTooLarge, voiceapi.CodeBadRequest},
-		{http.StatusTooManyRequests, voiceapi.CodeRateLimited},
-		{http.StatusServiceUnavailable, voiceapi.CodeVoiceBridgeUnavailable},
-	} {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
-		w := httptest.NewRecorder()
-		writeVoiceError(w, r, tc.status, "message")
-		var body voiceapi.ErrorResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
+	t.Run("writeError", func(t *testing.T) {
+		t.Parallel()
+		g := newTestVoiceGateway(t, nil)
+		for _, tc := range []struct {
+			status int
+			code   voiceapi.ErrorCode
+		}{
+			{http.StatusBadRequest, voiceapi.CodeBadRequest},
+			{http.StatusUnauthorized, voiceapi.CodeUnauthorized},
+			{http.StatusNotFound, voiceapi.CodeNotFound},
+			{http.StatusRequestEntityTooLarge, voiceapi.CodeBadRequest},
+			{http.StatusTooManyRequests, voiceapi.CodeRateLimited},
+			{http.StatusServiceUnavailable, voiceapi.CodeVoiceBridgeUnavailable},
+		} {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
+			r.Header.Set("X-Request-ID", "rid-1")
+			w := httptest.NewRecorder()
+			g.writeError(w, r, tc.status, "message")
+			var body voiceapi.ErrorResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != tc.status || body.Error.Code != tc.code || body.Error.RequestID != "rid-1" {
+				t.Errorf("%d: got %d %+v, want %s with rid-1", tc.status, w.Code, body.Error, tc.code)
+			}
 		}
-		if w.Code != tc.status || body.Error.Code != tc.code {
-			t.Errorf("%d: got %d %s, want %s", tc.status, w.Code, body.Error.Code, tc.code)
-		}
-	}
+	})
 }

@@ -93,7 +93,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	access, apiErr := h.Svc.WorkspaceAccess(user, wsID)
 	if apiErr != nil {
-		http.Error(w, apiErr.Error(), apiErr.Status)
+		http.Error(w, apiErr.Message, apiErr.Status)
 		return
 	}
 	authorized := func() bool {

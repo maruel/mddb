@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -137,27 +136,27 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// not evict a call that is still working.
 		body, err := io.ReadAll(io.LimitReader(r.Body, voiceMaxOffer+1))
 		if err != nil {
-			writeVoiceError(w, r, http.StatusBadRequest, "cannot read voice offer")
+			g.writeError(w, r, http.StatusBadRequest, "cannot read voice offer")
 			return
 		}
 		if len(body) > voiceMaxOffer {
-			writeVoiceError(w, r, http.StatusRequestEntityTooLarge, "voice offer is too large")
+			g.writeError(w, r, http.StatusRequestEntityTooLarge, "voice offer is too large")
 			return
 		}
 		var offer voicev2.VoiceRTCOfferReq
 		if err := json.Unmarshal(body, &offer); err != nil || offer.SDP == "" {
-			writeVoiceError(w, r, http.StatusBadRequest, "invalid voice offer")
+			g.writeError(w, r, http.StatusBadRequest, "invalid voice offer")
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		if wait, ok := g.admit(u.ID); !ok {
 			setVoiceRetryAfter(w, wait)
-			writeVoiceError(w, r, http.StatusTooManyRequests, "voice session limit reached")
+			g.writeError(w, r, http.StatusTooManyRequests, "voice session limit reached")
 			return
 		}
 		reservation, err := g.reserve(r.Context(), u.ID)
 		if err != nil {
-			writeVoiceError(w, r, http.StatusUnauthorized, "login is no longer active")
+			g.writeError(w, r, http.StatusUnauthorized, "login is no longer active")
 			return
 		}
 		defer reservation.release()
@@ -169,7 +168,7 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	session, ok := g.sessions[id]
 	g.mu.Unlock()
 	if !ok || session.owner != u.ID {
-		writeVoiceError(w, r, http.StatusNotFound, "voice session not found")
+		g.writeError(w, r, http.StatusNotFound, "voice session not found")
 		return
 	}
 	g.handler.ServeHTTP(w, r)
@@ -179,12 +178,12 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User) {
 	var in voicev2.VoiceTextTicketReq
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
-		writeVoiceError(w, r, http.StatusBadRequest, "invalid text ticket request")
+		g.writeError(w, r, http.StatusBadRequest, "invalid text ticket request")
 		return
 	}
 	choices, ok := g.bridge.(voicegateway.ChoiceTextSessionServer)
 	if !ok {
-		writeVoiceError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
+		g.writeError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
 		return
 	}
 	catalog := choices.VoiceChoices()
@@ -203,7 +202,7 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 		}
 	}
 	if !valid {
-		writeVoiceError(w, r, http.StatusBadRequest, "choice does not support text sessions")
+		g.writeError(w, r, http.StatusBadRequest, "choice does not support text sessions")
 		return
 	}
 	now := time.Now()
@@ -220,7 +219,7 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 	if len(g.tickets) >= 1024 {
 		g.mu.Unlock()
 		ratelimit.SetRetryAfter(w.Header(), wait)
-		writeVoiceError(w, r, http.StatusTooManyRequests, "too many pending voice tickets")
+		g.writeError(w, r, http.StatusTooManyRequests, "too many pending voice tickets")
 		return
 	}
 	ticket := rand.Text()
@@ -246,7 +245,7 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 			}
 			if value, ok := strings.CutPrefix(protocol, "gomode.ticket."); ok {
 				if ticket != "" {
-					writeVoiceError(w, r, http.StatusUnauthorized, "invalid voice ticket")
+					g.writeError(w, r, http.StatusUnauthorized, "invalid voice ticket")
 					return
 				}
 				ticket = value
@@ -258,7 +257,7 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	delete(g.tickets, ticket)
 	g.mu.Unlock()
 	if !valid || !ok || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") {
-		writeVoiceError(w, r, http.StatusUnauthorized, "invalid or expired voice ticket")
+		g.writeError(w, r, http.StatusUnauthorized, "invalid or expired voice ticket")
 		return
 	}
 	ctx := reqctx.WithUser(r.Context(), &identityv1.User{ID: entry.owner})
@@ -274,8 +273,9 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	g.handler.ServeHTTP(w, r)
 }
 
-// writeVoiceError writes a gateway error body whose code names status.
-func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message string) {
+// writeError writes a gateway error, with the request ID of r, whose code
+// names status.
+func (g *voiceGateway) writeError(w http.ResponseWriter, r *http.Request, status int, message string) {
 	var code voiceapi.ErrorCode
 	switch status {
 	case http.StatusUnauthorized:
@@ -289,13 +289,7 @@ func writeVoiceError(w http.ResponseWriter, r *http.Request, status int, message
 	default:
 		code = voiceapi.CodeBadRequest
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, voiceapi.ErrorResponse{
-		Error: apidto.ErrorDetails[voiceapi.ErrorCode]{Code: code, Message: message},
-	}); err != nil {
-		slog.ErrorContext(r.Context(), "encode voice error", "err", err)
-	}
+	voiceapi.WriteError(g.log, w, r, &voiceapi.Error{Status: status, Code: code, Message: message})
 }
 
 // admit reserves an offer for id. A rejection over an offer rate reports when that rate allows the
@@ -549,18 +543,18 @@ func (g *voiceTextGateway) ServeTextChoice(ctx context.Context, w http.ResponseW
 	origin, originErr := url.Parse(r.Header.Get("Origin"))
 	originAllowed := r.Header.Get("Origin") == "" || (originErr == nil && strings.EqualFold(origin.Host, r.Host))
 	if !r.ProtoAtLeast(1, 1) || !originAllowed || len(r.Header.Values("Sec-WebSocket-Key")) != 1 || r.Method != http.MethodGet || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || !upgrade || r.Header.Get("Sec-WebSocket-Version") != "13" || err != nil || len(key) != 16 || !protocol {
-		writeVoiceError(w, r, http.StatusBadRequest, "invalid text WebSocket upgrade")
+		g.gateway.writeError(w, r, http.StatusBadRequest, "invalid text WebSocket upgrade")
 		return nil
 	}
 	owner := reqctx.User(ctx).ID
 	if wait, ok := g.gateway.admit(owner); !ok {
 		setVoiceRetryAfter(w, wait)
-		writeVoiceError(w, r, http.StatusTooManyRequests, "voice session limit reached")
+		g.gateway.writeError(w, r, http.StatusTooManyRequests, "voice session limit reached")
 		return nil
 	}
 	reservation, err := g.gateway.reserve(ctx, owner)
 	if err != nil {
-		writeVoiceError(w, r, http.StatusUnauthorized, "login is no longer active")
+		g.gateway.writeError(w, r, http.StatusUnauthorized, "login is no longer active")
 		return nil
 	}
 	defer reservation.release()
@@ -570,8 +564,11 @@ func (g *voiceTextGateway) ServeTextChoice(ctx context.Context, w http.ResponseW
 	ctx = context.WithValue(ctx, voiceTextCancelKey{}, cancel)
 	id := rand.Text()
 	if _, _, err := g.gateway.acceptOffer(ctx, "", id, nil); err != nil {
-		writeVoiceError(w, r, http.StatusServiceUnavailable, "text session unavailable")
-		return err
+		// The gateway skips its own log line for a returned 5xx *voiceapi.Error
+		// that WriteError already logged with its cause.
+		e := &voiceapi.Error{Status: http.StatusServiceUnavailable, Code: voiceapi.CodeVoiceBridgeUnavailable, Message: "text session unavailable", Cause: err}
+		voiceapi.WriteError(g.gateway.log, w, r, e)
+		return e
 	}
 	defer g.gateway.Close(id)
 	return g.backend.ServeTextChoice(ctx, w, r, choice)

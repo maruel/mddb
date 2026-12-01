@@ -1,4 +1,4 @@
-// Tests request body decoding errors, error response headers, and benchmarks the body limit for read-only multipart transports.
+// Tests request body decoding errors and benchmarks the body limit for read-only multipart transports.
 
 package server
 
@@ -37,6 +37,70 @@ func TestReadAndDecodeBody(t *testing.T) {
 	}
 }
 
+// TestErrorRequestID checks that an error response carries the request ID that
+// the router echoes: the client's when valid, else one the server generated.
+func TestErrorRequestID(t *testing.T) {
+	e := setupTestEnv(t)
+	for name, sent := range map[string]string{"client": "client-id_1", "invalid": "not a token", "missing": ""} {
+		t.Run(name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/v1/auth/login", strings.NewReader("{"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			if sent != "" {
+				req.Header.Set("X-Request-ID", sent)
+			}
+			resp, err := e.server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(resp.Body)
+			if err := errors.Join(err, resp.Body.Close()); err != nil {
+				t.Fatal(err)
+			}
+			var got dto.ErrorResponse
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			echoed := resp.Header.Get("X-Request-ID")
+			if echoed == "" || got.Error.RequestID != echoed || (name == "client") != (echoed == sent) {
+				t.Fatalf("sent %q, echoed %q, body %s", sent, echoed, data)
+			}
+		})
+	}
+}
+
+// TestAPICatchAll checks that an unmatched API path or method gets a JSON 404
+// with the request ID instead of the SPA or a plain-text 405.
+func TestAPICatchAll(t *testing.T) {
+	e := setupTestEnv(t)
+	for name, tc := range map[string]struct{ method, path string }{
+		"unknown path":   {http.MethodGet, "/api/v1/nonexistent/route"},
+		"unknown method": {http.MethodGet, "/api/v1/auth/login"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), tc.method, e.server.URL+tc.path, http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := e.server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(resp.Body)
+			if err := errors.Join(err, resp.Body.Close()); err != nil {
+				t.Fatal(err)
+			}
+			wantErrorResponse(t, resp.StatusCode, data, http.StatusNotFound, dto.ErrorCodeNotFound)
+			var got dto.ErrorResponse
+			if err := json.Unmarshal(data, &got); err != nil || got.Error.RequestID == "" || got.Error.RequestID != resp.Header.Get("X-Request-ID") {
+				t.Fatalf("body %s, header %q", data, resp.Header.Get("X-Request-ID"))
+			}
+		})
+	}
+}
+
 // wantErrorResponse checks a response's status and decoded error code.
 func wantErrorResponse(t *testing.T, gotStatus int, body []byte, status int, code dto.ErrorCode) {
 	var got dto.ErrorResponse
@@ -68,14 +132,4 @@ func BenchmarkReadOnlyMultipartBodyLimit(b *testing.B) {
 			}
 		})
 	}
-}
-
-func TestWriteAPIError(t *testing.T) {
-	t.Run("a handler's rate limit error carries Retry-After", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		writeAPIError(w, dto.RateLimited(7))
-		if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "7" {
-			t.Fatalf("status %d, Retry-After %q; want 429 with 7", w.Code, w.Header().Get("Retry-After"))
-		}
-	})
 }

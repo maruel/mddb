@@ -31,8 +31,9 @@ import (
 	"github.com/maruel/mddb/backend/internal/utils"
 )
 
-// addRequestMetadataToContext adds the User-Agent and request correlation ID to the
-// context. NewRouter already put the client IP there.
+// addRequestMetadataToContext adds the User-Agent and request ID to the
+// context. NewRouter already put the client IP there and normalized the
+// request ID.
 func addRequestMetadataToContext(ctx context.Context, r *http.Request) context.Context {
 	ctx = reqctx.WithUserAgent(ctx, r.Header.Get("User-Agent"))
 	return reqctx.WithRequestID(ctx, r.Header.Get("X-Request-ID"))
@@ -67,14 +68,14 @@ type authResult struct {
 
 // checkRateLimit consumes one request from identifier's budget in tier and reports whether the
 // request proceeds. Every limited response carries the budget headers; a rejection is written here.
-func checkRateLimit(w http.ResponseWriter, tier *ratetier.Tier, identifier string) bool {
+func checkRateLimit(w http.ResponseWriter, r *http.Request, tier *ratetier.Tier, identifier string) bool {
 	if tier == nil {
 		return true
 	}
 	result := tier.Allow(identifier)
 	ratelimit.WriteHeaders(w.Header(), result)
 	if !result.Allowed {
-		writeRateLimitError(w, result)
+		handlers.WriteError(w, r, dto.RateLimited(ratelimit.RetryAfterSeconds(result.RetryAfter)))
 	}
 	return result.Allowed
 }
@@ -95,28 +96,30 @@ func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *ht
 	}
 	if err != nil {
 		if maxBytesErr := checkMaxBytesError(err); maxBytesErr != nil {
-			writeAPIError(w, dto.PayloadTooLarge(maxBytesErr.Limit))
+			handlers.WriteError(w, r, dto.PayloadTooLarge(maxBytesErr.Limit))
 			return false
 		}
-		slog.ErrorContext(ctx, "Failed to read request body", "err", err)
-		writeAPIError(w, invalidBody("Failed to read request body"))
+		slog.ErrorContext(ctx, "Failed to read request body", "err", err, "rid", reqctx.RequestID(ctx))
+		handlers.WriteError(w, r, invalidBody("Failed to read request body"))
 		return false
 	}
 
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, input, json.RejectUnknownMembers(true)); err != nil {
-			slog.ErrorContext(ctx, "Failed to decode request body", "err", err)
-			writeAPIError(w, invalidBody("Invalid request body"))
+			slog.ErrorContext(ctx, "Failed to decode request body", "err", err, "rid", reqctx.RequestID(ctx))
+			handlers.WriteError(w, r, invalidBody("Invalid request body"))
 			return false
 		}
 	}
 	return true
 }
 
-// writeJSONResponse writes a JSON response or error response.
-func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, output *Out, err error) {
+// writeJSONResponse writes output, or err as the error response to r. It logs
+// err in full with the request ID that the error response carries.
+func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, r *http.Request, output *Out, err error) {
 	if err != nil {
-		writeHandlerError(ctx, w, "Handler error", handlers.StorageError(err), http.StatusInternalServerError, dto.ErrorCodeInternal)
+		status, code := handlers.WriteError(w, r, err)
+		slog.ErrorContext(ctx, "Handler error", "err", err, "statusCode", status, "code", code, "rid", reqctx.RequestID(ctx))
 		return
 	}
 
@@ -191,7 +194,7 @@ func Wrap[In any, PtrIn interface {
 
 		// Rate limit check for unauthenticated endpoints
 		if tier := limiters.MatchUnauth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, httpserver.ClientIP(ctx)) {
+			if !checkRateLimit(w, r, tier, httpserver.ClientIP(ctx)) {
 				return
 			}
 		}
@@ -205,12 +208,12 @@ func Wrap[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, PtrIn(input))
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -224,7 +227,7 @@ func WrapWithSvc[In any, PtrIn interface {
 
 		// Rate limit check for unauthenticated endpoints
 		if tier := limiters.MatchUnauth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, httpserver.ClientIP(ctx)) {
+			if !checkRateLimit(w, r, tier, httpserver.ClientIP(ctx)) {
 				return
 			}
 		}
@@ -238,13 +241,13 @@ func WrapWithSvc[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, PtrIn(input))
 		commitDBIfMutating(ctx, r, svc.RootRepo, git.Author{})
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -276,13 +279,13 @@ func WrapAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		// Rate limit check for authenticated endpoints
 		if tier := limiters.MatchAuth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, getRateLimitIdentifier(tier, auth.user, r)) {
+			if !checkRateLimit(w, r, tier, getRateLimitIdentifier(tier, auth.user, r)) {
 				return
 			}
 		}
@@ -296,13 +299,13 @@ func WrapAuth[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, auth.user, PtrIn(input))
 		commitDBIfMutating(ctx, r, svc.RootRepo, handlers.GitAuthor(auth.user))
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -330,7 +333,7 @@ func WrapOptionalAuth[In any, PtrIn interface {
 			}
 		}
 		if tier != nil {
-			if !checkRateLimit(w, tier, limitKey) {
+			if !checkRateLimit(w, r, tier, limitKey) {
 				return
 			}
 		}
@@ -342,11 +345,11 @@ func WrapOptionalAuth[In any, PtrIn interface {
 		populatePathParams(r, input)
 		populateQueryParams(r, input)
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 		output, err := fn(ctx, user, PtrIn(input))
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -371,13 +374,13 @@ func WrapOrgAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		// Rate limit check for authenticated endpoints
 		if tier := limiters.MatchAuth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, getRateLimitIdentifier(tier, auth.user, r)) {
+			if !checkRateLimit(w, r, tier, getRateLimitIdentifier(tier, auth.user, r)) {
 				return
 			}
 		}
@@ -385,23 +388,23 @@ func WrapOrgAuth[In any, PtrIn interface {
 		// Extract and validate organization ID from path
 		orgIDStr := r.PathValue("orgID")
 		if orgIDStr == "" {
-			writeAPIError(w, dto.MissingField("orgID"))
+			handlers.WriteError(w, r, dto.MissingField("orgID"))
 			return
 		}
 		orgID, err := ksid.Parse(orgIDStr)
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid organization ID format"})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid organization ID format"})
 			return
 		}
 
 		// Check organization membership and role
 		membership, err := svc.OrgMembership.Get(auth.user.ID, orgID)
 		if err != nil {
-			writeAPIError(w, dto.Forbidden("Forbidden: not a member of this organization"))
+			handlers.WriteError(w, r, dto.Forbidden("Forbidden: not a member of this organization"))
 			return
 		}
 		if !hasOrgPermission(membership.Role, requiredRole) {
-			writeAPIError(w, dto.Forbidden("Forbidden: insufficient permissions"))
+			handlers.WriteError(w, r, dto.Forbidden("Forbidden: insufficient permissions"))
 			return
 		}
 
@@ -414,13 +417,13 @@ func WrapOrgAuth[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, orgID, auth.user, PtrIn(input))
 		commitDBIfMutating(ctx, r, svc.RootRepo, handlers.GitAuthor(auth.user))
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -446,13 +449,13 @@ func WrapWSAuth[In any, PtrIn interface {
 		// Validate JWT and session
 		auth, ctx, err := validateAuthWithContext(ctx, r, svc, cfg)
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		// Rate limit check
 		if tier := limiters.MatchAuth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, getRateLimitIdentifier(tier, auth.user, r)) {
+			if !checkRateLimit(w, r, tier, getRateLimitIdentifier(tier, auth.user, r)) {
 				return
 			}
 		}
@@ -463,12 +466,12 @@ func WrapWSAuth[In any, PtrIn interface {
 		if wsIDStr != "" {
 			wsID, err = ksid.Parse(wsIDStr)
 			if err != nil {
-				writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
+				handlers.WriteError(w, r, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
 				return
 			}
 
 			if err := checkWSMembership(auth.user, wsID, svc, requiredRole); err != nil {
-				writeAPIError(w, err)
+				handlers.WriteError(w, r, err)
 				return
 			}
 		}
@@ -482,14 +485,14 @@ func WrapWSAuth[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, wsID, auth.user, PtrIn(input))
 		commitDBIfMutating(ctx, r, svc.RootRepo, handlers.GitAuthor(auth.user))
 		triggerAutoPush(svc, r.Method, wsID, err)
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -542,13 +545,13 @@ func wrapAuthRaw(
 			user = auth.user
 		}
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		// Rate limit check for authenticated endpoints
 		if tier := limiters.MatchAuth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, getRateLimitIdentifier(tier, user, r)) {
+			if !checkRateLimit(w, r, tier, getRateLimitIdentifier(tier, user, r)) {
 				return
 			}
 		}
@@ -560,12 +563,12 @@ func wrapAuthRaw(
 			var err error
 			wsID, err = ksid.Parse(wsIDStr)
 			if err != nil {
-				writeAPIError(w, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
+				handlers.WriteError(w, r, &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: "Invalid workspace ID format"})
 				return
 			}
 
 			if err := checkWSMembership(user, wsID, svc, requiredRole); err != nil {
-				writeAPIError(w, err)
+				handlers.WriteError(w, r, err)
 				return
 			}
 		}
@@ -614,18 +617,18 @@ func WrapGlobalAdmin[In any, PtrIn interface {
 			user = auth.user
 		}
 		if err != nil {
-			writeAPIError(w, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
+			handlers.WriteError(w, r, &dto.Error{Status: http.StatusUnauthorized, Code: dto.ErrorCodeUnauthorized, Message: err.Error()})
 			return
 		}
 
 		if !user.IsGlobalAdmin {
-			writeAPIError(w, dto.Forbidden("Forbidden: global admin required"))
+			handlers.WriteError(w, r, dto.Forbidden("Forbidden: global admin required"))
 			return
 		}
 
 		// Rate limit check for admin endpoints
 		if tier := limiters.MatchAuth(r.Method, r.URL.Path); tier != nil {
-			if !checkRateLimit(w, tier, getRateLimitIdentifier(tier, user, r)) {
+			if !checkRateLimit(w, r, tier, getRateLimitIdentifier(tier, user, r)) {
 				return
 			}
 		}
@@ -639,13 +642,13 @@ func WrapGlobalAdmin[In any, PtrIn interface {
 		populateQueryParams(r, input)
 
 		if err := PtrIn(input).Validate(); err != nil {
-			handleValidationError(ctx, w, err)
+			handleValidationError(ctx, w, r, err)
 			return
 		}
 
 		output, err := fn(ctx, user, PtrIn(input))
 		commitDBIfMutating(ctx, r, svc.RootRepo, handlers.GitAuthor(user))
-		writeJSONResponse(ctx, w, output, err)
+		writeJSONResponse(ctx, w, r, output, err)
 	})
 }
 
@@ -826,49 +829,17 @@ func populateQueryParams(r *http.Request, input any) {
 	}
 }
 
-// handleValidationError handles a validation error from a request's Validate method.
-func handleValidationError(ctx context.Context, w http.ResponseWriter, err error) {
-	writeHandlerError(ctx, w, "Validation error", err, http.StatusBadRequest, dto.ErrorCodeBadRequest)
+// handleValidationError writes a validation error from a request's Validate
+// method as the error response to r and logs it with the request ID.
+func handleValidationError(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
+	if _, ok := errors.AsType[*dto.Error](err); !ok {
+		err = dto.BadRequest(err.Error())
+	}
+	status, code := handlers.WriteError(w, r, err)
+	slog.ErrorContext(ctx, "Validation error", "err", err, "statusCode", status, "code", code, "rid", reqctx.RequestID(ctx))
 }
 
 // invalidBody reports a request body that cannot be read or decoded.
 func invalidBody(message string) *dto.Error {
 	return &dto.Error{Status: http.StatusBadRequest, Code: dto.ErrorCodeInvalidFormat, Message: message}
-}
-
-// writeErrorBody writes body as a JSON error response with status.
-func writeErrorBody(w http.ResponseWriter, status int, body dto.ErrorResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	// Every rate limit rejection carries its wait both in the body and as Retry-After.
-	if seconds, ok := body.Details["retry_after_seconds"].(int); ok && status == http.StatusTooManyRequests {
-		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	}
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, body); err != nil {
-		slog.Error("Failed to encode error response", "error", err)
-	}
-}
-
-// writeHandlerError logs err under msg and writes it with the message of err.
-// The status, code, and details come from the *dto.Error that err wraps or is,
-// else status and code.
-func writeHandlerError(ctx context.Context, w http.ResponseWriter, msg string, err error, status int, code dto.ErrorCode) {
-	e, ok := errors.AsType[*dto.Error](err)
-	if !ok {
-		e = &dto.Error{Status: status, Code: code}
-	}
-	slog.ErrorContext(ctx, msg, "err", err, "statusCode", e.Status, "code", e.Code)
-	body := e.Response()
-	body.Error.Message = err.Error()
-	writeErrorBody(w, e.Status, body)
-}
-
-// writeRateLimitError writes a 429 rate limit error response.
-func writeRateLimitError(w http.ResponseWriter, result ratelimit.Result) {
-	writeAPIError(w, dto.RateLimited(ratelimit.RetryAfterSeconds(result.RetryAfter)))
-}
-
-// writeAPIError writes e as the JSON error body that SDK clients decode.
-func writeAPIError(w http.ResponseWriter, e *dto.Error) {
-	writeErrorBody(w, e.Status, e.Response())
 }

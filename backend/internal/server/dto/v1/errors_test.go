@@ -101,7 +101,7 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("OAuthError", func(t *testing.T) {
-		err := OAuthError("token exchange failed")
+		err := OAuthError("token exchange failed", nil)
 		if err.Status != http.StatusInternalServerError {
 			t.Errorf("Expected status code %d, got %d", http.StatusInternalServerError, err.Status)
 		}

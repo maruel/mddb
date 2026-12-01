@@ -106,7 +106,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 			}
 			a, apiErr := svc.WorkspaceAccess(u, wsID)
 			if apiErr != nil {
-				writeMCPError(w, apiErr.Status, apiErr.Error())
+				writeMCPError(w, apiErr.Status, apiErr.Message)
 				return
 			}
 			access = a
@@ -114,6 +114,7 @@ func goModeMCP(log *slog.Logger, svc *handlers.Services, cfg *handlers.Config, n
 		ctx := context.WithValue(r.Context(), goModeWorkspaceKey{}, wsID)
 		// Correlation is generated after authentication, never trusted from an
 		// actor-supplied hint when reconciling a mutation result with its event.
+		ctx = context.WithValue(ctx, goModeHTTPRequestIDKey{}, r.Header.Get("X-Request-ID"))
 		ctx = reqctx.WithRequestID(ctx, ksid.NewID().String())
 		// Native dispatch rejects missing or mismatched Mcp-Method headers before
 		// opening a subscription. Ordinary POST calls need no lifetime binding.
@@ -154,6 +155,11 @@ func validGoModeOrigin(r *http.Request, baseURL string) bool {
 }
 
 type goModeWorkspaceKey struct{}
+
+// goModeHTTPRequestIDKey holds the ID of the HTTP request that carries an MCP
+// call, which logs share with the access log. reqctx.RequestID holds a
+// separate, server-generated ID that correlates writes with their events.
+type goModeHTTPRequestIDKey struct{}
 
 func goModeSessionOwner(ctx context.Context) (string, error) {
 	u := reqctx.User(ctx)
@@ -318,7 +324,7 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 			// Refused before the tool runs, as HTTP refuses before its handler:
 			// nothing changed, so the caller may resend after the delay.
 			if limit := m.writes.Allow(m.user.ID.String()); !limit.Allowed {
-				refusal := mutationToolError(dto.RateLimited(ratelimit.RetryAfterSeconds(limit.RetryAfter)))
+				refusal := mutationToolError(ctx, dto.RateLimited(ratelimit.RetryAfterSeconds(limit.RetryAfter)))
 				return mcp.RawToolResult{Meta: refusal.Meta, Structured: refusal.Structured, IsError: refusal.IsError}, nil
 			}
 			result, err := s.Handler(ctx, params)
@@ -417,7 +423,7 @@ func (m *workspaceRegistry) updateNode(ctx context.Context, req *mcp.ToolRequest
 	}
 	node, err := m.nodeH.ReplacePage(ctx, m.wsID, m.user, request)
 	if err != nil {
-		return mutationToolError(err)
+		return mutationToolError(ctx, err)
 	}
 	return m.writtenResult(ctx, node, read)
 }
@@ -434,7 +440,7 @@ func (m *workspaceRegistry) createPage(ctx context.Context, req *mcp.ToolRequest
 	}
 	resp, err := m.nodeH.CreatePage(ctx, m.wsID, m.user, &dto.CreatePageRequest{ParentID: parentID, Title: in.Title, Content: in.Content})
 	if err != nil {
-		return mutationToolError(err)
+		return mutationToolError(ctx, err)
 	}
 	node, err := m.loadNode(ctx, resp.ID)
 	if err != nil {
@@ -456,7 +462,7 @@ func (m *workspaceRegistry) createTable(ctx context.Context, req *mcp.ToolReques
 	}
 	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: tableColumns(in.Properties)})
 	if err != nil {
-		return mutationToolError(err)
+		return mutationToolError(ctx, err)
 	}
 	node, err := m.loadNode(ctx, resp.ID)
 	if err != nil {
@@ -485,26 +491,27 @@ func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest
 	}
 	node, err := m.nodeH.AppendToPage(ctx, m.wsID, m.user, request)
 	if err != nil {
-		return mutationToolError(err)
+		return mutationToolError(ctx, err)
 	}
 	return m.writtenResult(ctx, node, read)
 }
 
-// mutationToolError reports a rejected write tool call with the code, message
-// and details that HTTP returns for the same refusal, such as 429
-// QUOTA_EXCEEDED with its resource and limit.
-func mutationToolError(err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	err = handlers.StorageError(err)
-	out := mcpschema.MutationError{Error: err.Error(), Code: string(dto.ErrorCodeInternal)}
-	if api, ok := errors.AsType[*dto.Error](err); ok {
-		out.Code = string(api.Code)
-		if details := api.Details; len(details) > 0 {
-			out.Details = details
-			out.CurrentRevision, _ = details["current_revision"].(string)
-			out.Recovery, _ = details["recovery"].(string)
-		}
+// mutationToolError reports a rejected write tool call with the code, message,
+// and details of the HTTP error response for err, and logs a server error in
+// full with the HTTP request ID.
+func mutationToolError(ctx context.Context, err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	api := handlers.ClientError(err)
+	if api.Status >= http.StatusInternalServerError {
+		rid, _ := ctx.Value(goModeHTTPRequestIDKey{}).(string)
+		slog.ErrorContext(ctx, "MCP write error", "err", err, "code", api.Code, "rid", rid)
 	}
-	return mcp.ToolErrorWithMeta[mcpschema.WriteNodeOutput](err.Error(), mcp.MetaObject{
+	out := mcpschema.MutationError{Error: api.Message, Code: string(api.Code)}
+	if details := api.Details; len(details) > 0 {
+		out.Details = details
+		out.CurrentRevision, _ = details["current_revision"].(string)
+		out.Recovery, _ = details["recovery"].(string)
+	}
+	return mcp.ToolErrorWithMeta[mcpschema.WriteNodeOutput](api.Message, mcp.MetaObject{
 		"com.fghbuild.mddb/mutationError": out,
 	})
 }
@@ -962,7 +969,7 @@ func (m *workspaceRegistry) bindWorkspace(ctx context.Context) (*workspaceRegist
 	}
 	access, apiErr := m.svc.WorkspaceAccess(m.user, id)
 	if apiErr != nil {
-		return nil, mcp.ErrInvalidParams("%s", apiErr.Error())
+		return nil, mcp.ErrInvalidParams("%s", apiErr.Message)
 	}
 	bound := *m
 	bound.wsID = id
@@ -989,7 +996,7 @@ func (m *workspaceRegistry) selectWorkspace(ctx context.Context, req *mcp.ToolRe
 	}
 	access, apiErr := m.svc.WorkspaceAccess(m.user, id)
 	if apiErr != nil {
-		return mcp.ToolError[mcpschema.WorkspaceSelectOutput](apiErr.Error())
+		return mcp.ToolError[mcpschema.WorkspaceSelectOutput](apiErr.Message)
 	}
 	ws, err := m.svc.Workspace.Get(id)
 	if err != nil {

@@ -4,7 +4,9 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -63,7 +65,14 @@ func (h *NotionImportHandler) StartImport(ctx context.Context, orgID ksid.ID, us
 	client := notion.NewClient(req.NotionToken)
 	workspaceName, err := client.GetWorkspaceName(ctx)
 	if err != nil {
-		return nil, dto.InvalidField("notion_token", "invalid Notion token: "+err.Error())
+		// Notion refuses a wrong token with 401, or 403 for one without access;
+		// any other failure, such as a network error, is the server's.
+		if apiErr, ok := errors.AsType[*notion.Error](err); ok && (apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusForbidden) {
+			e := dto.InvalidField("notion_token", "invalid Notion token")
+			e.Cause = err
+			return nil, e
+		}
+		return nil, dto.InternalWithError("cannot reach Notion", err)
 	}
 	if workspaceName == "" {
 		workspaceName = "Notion Import"

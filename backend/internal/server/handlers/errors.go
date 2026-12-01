@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
@@ -28,17 +29,31 @@ func StorageError(err error) error {
 	return err
 }
 
-// writeErrorResponse writes err as a JSON error response. An error that is not
-// an *apidto.Error is a 500 INTERNAL_ERROR whose text stays out of the body.
-// Use this in raw http.HandlerFunc handlers that don't use server.Wrap.
-func writeErrorResponse(w http.ResponseWriter, err error) {
-	e, ok := errors.AsType[*dto.Error](StorageError(err))
-	if !ok {
-		e = dto.Internal("internal error")
+// ClientError returns the *dto.Error that reports err to a client: the one
+// that err, after StorageError, wraps or is, or else a 500 INTERNAL_ERROR with
+// the message "internal error". Its Message holds neither the wrapping context
+// nor the cause of err; the caller logs err for that.
+func ClientError(err error) *dto.Error {
+	if e, ok := errors.AsType[*dto.Error](StorageError(err)); ok {
+		return e
 	}
+	return dto.Internal("internal error")
+}
+
+// WriteError writes err as the JSON error response to r that SDK clients
+// decode and returns the status and code it wrote. The body is the
+// ClientError of err with the request ID of r, so the caller logs err with
+// that ID as "rid". A 429 with retry_after_seconds also sets Retry-After.
+func WriteError(w http.ResponseWriter, r *http.Request, err error) (int, dto.ErrorCode) {
+	e := ClientError(err)
+	body := e.Response(r.Header.Get("X-Request-ID"))
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(e.Status)
-	if err := json.MarshalWrite(w, e.Response()); err != nil {
-		slog.Error("Failed to encode error response", "error", err)
+	if seconds, ok := body.Details["retry_after_seconds"].(int); ok && e.Status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	}
+	w.WriteHeader(e.Status)
+	if err := json.MarshalWrite(w, body); err != nil {
+		slog.ErrorContext(r.Context(), "Failed to encode error response", "err", err, "rid", body.Error.RequestID)
+	}
+	return e.Status, e.Code
 }

@@ -117,35 +117,35 @@ func (h *OAuthHandler) LinkOAuth(w http.ResponseWriter, r *http.Request) {
 	user := reqctx.User(r.Context())
 	var req dto.LinkOAuthAccountRequest
 	if err := json.UnmarshalRead(r.Body, &req, json.RejectUnknownMembers(true)); err != nil {
-		writeErrorResponse(w, dto.BadRequest("Invalid request body"))
+		WriteError(w, r, dto.BadRequest("Invalid request body"))
 		return
 	}
 	if err := req.Validate(); err != nil {
-		writeErrorResponse(w, err)
+		WriteError(w, r, err)
 		return
 	}
 	next, err := invitationReturnPath(req.Next)
 	if err != nil {
-		writeErrorResponse(w, err)
+		WriteError(w, r, err)
 		return
 	}
 	provider := identityv1.OAuthProvider(req.Provider)
 	config, ok := h.providers[provider]
 	if !ok {
-		writeErrorResponse(w, dto.InvalidProvider())
+		WriteError(w, r, dto.InvalidProvider())
 		return
 	}
 	for _, ident := range user.OAuthIdentities {
 		if ident.Provider == provider {
-			writeErrorResponse(w, dto.ProviderAlreadyLinked(dto.OAuthProvider(provider)))
+			WriteError(w, r, dto.ProviderAlreadyLinked(dto.OAuthProvider(provider)))
 			return
 		}
 	}
 
 	state, err := h.issueState(w, linkingStatePrefix+user.ID.String()+":"+string(provider)+":"+base64.RawURLEncoding.EncodeToString([]byte(next))+":")
 	if err != nil {
-		slog.ErrorContext(r.Context(), "Failed to generate OAuth state", "err", err)
-		writeErrorResponse(w, dto.Internal("state_generation"))
+		slog.ErrorContext(r.Context(), "Failed to generate OAuth state", "err", err, "rid", r.Header.Get("X-Request-ID"))
+		WriteError(w, r, dto.Internal("state_generation"))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -299,18 +299,18 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, start, http.StatusSeeOther)
 			return
 		}
-		redirectOAuthError(w, r, start, dto.OAuthError("authorization: "+e))
+		redirectOAuthError(w, r, start, dto.OAuthError("authorization: "+e, nil))
 		return
 	}
 	code := q.Get("code")
 	if code == "" {
-		redirectOAuthError(w, r, start, dto.OAuthError("authorization: missing code"))
+		redirectOAuthError(w, r, start, dto.OAuthError("authorization: missing code", nil))
 		return
 	}
 	ctx := r.Context()
 	token, err := config.Exchange(ctx, code)
 	if err != nil {
-		redirectOAuthError(w, r, start, dto.OAuthError("token_exchange: "+err.Error()))
+		redirectOAuthError(w, r, start, dto.OAuthError("token_exchange", err))
 		return
 	}
 	client := config.Client(ctx, token)
@@ -367,7 +367,7 @@ func fetchUserInfo(ctx context.Context, provider identityv1.OAuthProvider, clien
 		info.VerifiedEmail = func() (string, error) {
 			email, err := microsoftVerifiedEmail(token, clientID)
 			if err != nil {
-				return "", dto.OAuthError("Microsoft ID token: " + err.Error())
+				return "", dto.OAuthError("Microsoft ID token", err)
 			}
 			return email, nil
 		}
@@ -388,7 +388,7 @@ func fetchUserInfo(ctx context.Context, provider identityv1.OAuthProvider, clien
 		info.VerifiedEmail = func() (string, error) {
 			email, err := fetchGitHubVerifiedEmail(client)
 			if err != nil {
-				return "", dto.OAuthError("GitHub emails: " + err.Error())
+				return "", dto.OAuthError("GitHub emails", err)
 			}
 			return email, nil
 		}
@@ -400,20 +400,20 @@ func fetchUserInfo(ctx context.Context, provider identityv1.OAuthProvider, clien
 func getProviderJSON(ctx context.Context, client *http.Client, apiURL string, v any) (err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, http.NoBody)
 	if err != nil {
-		return dto.OAuthError("user_info: " + err.Error())
+		return dto.OAuthError("user_info", err)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return dto.OAuthError("user_info: " + err.Error())
+		return dto.OAuthError("user_info", err)
 	}
 	defer func() {
 		err = errors.Join(err, resp.Body.Close())
 	}()
 	if resp.StatusCode != http.StatusOK {
-		return dto.OAuthError("user_info: status " + strconv.Itoa(resp.StatusCode))
+		return dto.OAuthError("user_info: status "+strconv.Itoa(resp.StatusCode), nil)
 	}
 	if err := json.UnmarshalRead(resp.Body, v); err != nil {
-		return dto.OAuthError("decode: " + err.Error())
+		return dto.OAuthError("decode", err)
 	}
 	return nil
 }
@@ -479,7 +479,7 @@ func redirectOAuthError(w http.ResponseWriter, r *http.Request, dest string, err
 	if e, ok := errors.AsType[*dto.Error](err); ok {
 		code = e.Code
 	}
-	slog.WarnContext(r.Context(), "OAuth: sign-in failed", "err", err, "code", code)
+	slog.WarnContext(r.Context(), "OAuth: sign-in failed", "err", err, "code", code, "rid", r.Header.Get("X-Request-ID"))
 	u, perr := url.Parse(dest)
 	if perr != nil {
 		u = &url.URL{Path: loginPath}

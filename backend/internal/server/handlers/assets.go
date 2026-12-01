@@ -48,12 +48,12 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 
 	wsID, err := ksid.Parse(wsIDStr)
 	if err != nil {
-		writeErrorResponse(w, dto.BadRequest("invalid_ws_id"))
+		WriteError(w, r, dto.BadRequest("invalid_ws_id"))
 		return
 	}
 	nodeID, err := ksid.Parse(nodeIDStr)
 	if err != nil {
-		writeErrorResponse(w, dto.BadRequest("invalid_node_id"))
+		WriteError(w, r, dto.BadRequest("invalid_node_id"))
 		return
 	}
 
@@ -62,7 +62,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 	maxBytes := h.Cfg.Snapshot().Quotas.MaxRequestBodyBytes
 	if maxBytes > 0 {
 		if r.ContentLength > maxBytes {
-			writeErrorResponse(w, dto.PayloadTooLarge(maxBytes))
+			WriteError(w, r, dto.PayloadTooLarge(maxBytes))
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
@@ -70,10 +70,10 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: MaxBytesReader enforces the configured body limit; zero explicitly permits unlimited requests.
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeErrorResponse(w, dto.PayloadTooLarge(maxBytes))
+			WriteError(w, r, dto.PayloadTooLarge(maxBytes))
 			return
 		}
-		writeErrorResponse(w, dto.BadRequest("form_parse"))
+		WriteError(w, r, dto.BadRequest("form_parse"))
 		return
 	}
 	defer func(ctx context.Context) {
@@ -84,7 +84,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		writeErrorResponse(w, dto.MissingField("file"))
+		WriteError(w, r, dto.MissingField("file"))
 		return
 	}
 	defer func() {
@@ -96,27 +96,29 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 	// Get user from context (set by WrapAuthRaw middleware)
 	user := reqctx.User(r.Context())
 	if user == nil {
-		writeErrorResponse(w, dto.Internal("user_context"))
+		slog.ErrorContext(r.Context(), "Asset upload without a user", "rid", r.Header.Get("X-Request-ID"))
+		WriteError(w, r, dto.Internal("user_context"))
 		return
 	}
 
 	author := GitAuthor(user)
 	ws, err := h.Svc.FileStore.GetWorkspaceStore(r.Context(), wsID)
 	if err != nil {
-		writeErrorResponse(w, dto.Internal("workspace"))
+		slog.ErrorContext(r.Context(), "Failed to open workspace", "err", err, "wsID", wsID, "rid", r.Header.Get("X-Request-ID"))
+		WriteError(w, r, dto.Internal("workspace"))
 		return
 	}
 
 	// Verify node exists before saving asset
 	if _, err := ws.ReadNode(r.Context(), nodeID); err != nil {
-		writeErrorResponse(w, dto.NotFound("node"))
+		WriteError(w, r, dto.NotFound("node"))
 		return
 	}
 
 	asset, err := ws.SaveAsset(r.Context(), nodeID, header.Filename, file, header.Size, author)
 	if err != nil {
-		slog.Error("Failed to save asset", "error", err, "nodeID", nodeID, "filename", header.Filename, "wsID", wsID, "author", author)
-		writeErrorResponse(w, dto.InternalWithError("asset_save", err))
+		slog.ErrorContext(r.Context(), "Failed to save asset", "err", err, "nodeID", nodeID, "filename", header.Filename, "wsID", wsID, "author", author, "rid", r.Header.Get("X-Request-ID"))
+		WriteError(w, r, dto.InternalWithError("asset_save", err))
 		return
 	}
 
@@ -153,67 +155,68 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 	sig := r.URL.Query().Get("sig")
 	expStr := r.URL.Query().Get("exp")
 	if sig == "" || expStr == "" {
-		writeErrorResponse(w, dto.Forbidden("missing_signature"))
+		WriteError(w, r, dto.Forbidden("missing_signature"))
 		return
 	}
 
 	expiry, err := strconv.ParseInt(expStr, 10, 64)
 	if err != nil {
-		writeErrorResponse(w, dto.Forbidden("invalid_expiry"))
+		WriteError(w, r, dto.Forbidden("invalid_expiry"))
 		return
 	}
 
 	// Check if URL has expired
 	if time.Now().Unix() >= expiry {
-		writeErrorResponse(w, dto.Forbidden("expired_url"))
+		WriteError(w, r, dto.Forbidden("expired_url"))
 		return
 	}
 
 	wsID, err := ksid.Parse(wsIDStr)
 	if err != nil {
-		writeErrorResponse(w, dto.BadRequest("invalid_ws_id"))
+		WriteError(w, r, dto.BadRequest("invalid_ws_id"))
 		return
 	}
 	nodeID, err := ksid.Parse(nodeIDStr)
 	if err != nil {
-		writeErrorResponse(w, dto.BadRequest("invalid_node_id"))
+		WriteError(w, r, dto.BadRequest("invalid_node_id"))
 		return
 	}
 
 	// Verify signature matches the path and expiry
 	path := fmt.Sprintf("%s/%s/%s", wsIDStr, nodeIDStr, assetName)
 	if !h.Cfg.VerifyAssetSignature(path, sidString, sig, expiry) {
-		writeErrorResponse(w, dto.Forbidden("invalid_signature"))
+		WriteError(w, r, dto.Forbidden("invalid_signature"))
 		return
 	}
 
 	sid, err := ksid.Parse(sidString)
 	if err != nil {
-		writeErrorResponse(w, dto.Forbidden("invalid_session"))
+		WriteError(w, r, dto.Forbidden("invalid_session"))
 		return
 	}
 	session, err := h.Svc.Session.Get(sid)
 	if err != nil || !session.Active(time.Now()) || expiry > session.ExpiresAt.AsTime().Unix() {
-		writeErrorResponse(w, dto.Forbidden("session_expired"))
+		WriteError(w, r, dto.Forbidden("session_expired"))
 		return
 	}
 	user, err := h.Svc.User.Get(session.UserID)
 	if err != nil {
-		writeErrorResponse(w, dto.Forbidden("session_user"))
+		WriteError(w, r, dto.Forbidden("session_user"))
 		return
 	}
 	if _, err := h.Svc.WorkspaceAccess(user, wsID); err != nil {
-		writeErrorResponse(w, dto.Forbidden("workspace_membership"))
+		WriteError(w, r, dto.Forbidden("workspace_membership"))
 		return
 	}
 	ws, err := h.Svc.FileStore.GetWorkspaceStore(r.Context(), wsID)
 	if err != nil {
-		writeErrorResponse(w, dto.Internal("workspace"))
+		slog.ErrorContext(r.Context(), "Failed to open workspace", "err", err, "wsID", wsID, "rid", r.Header.Get("X-Request-ID"))
+		WriteError(w, r, dto.Internal("workspace"))
 		return
 	}
 	data, err := ws.ReadAsset(nodeID, assetName)
 	if err != nil {
-		writeErrorResponse(w, dto.NotFound("asset"))
+		WriteError(w, r, dto.NotFound("asset"))
 		return
 	}
 

@@ -24,6 +24,8 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/maruel/apisdkgen/apidto"
+	"github.com/maruel/mddb/backend/internal/server/dto/v1"
+	"github.com/maruel/mddb/backend/internal/server/handlers"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
@@ -117,7 +119,7 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	u := reqctx.User(r.Context())
 	if u == nil {
-		http.Error(w, "Authentication required", http.StatusUnauthorized)
+		handlers.WriteError(w, r, dto.Unauthorized())
 		return
 	}
 	var token string
@@ -131,8 +133,9 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 		}, c.key)
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "issue voice token", "err", err)
-		http.Error(w, "Voice token unavailable", http.StatusInternalServerError)
+		e := dto.InternalWithError("voice token unavailable", err)
+		slog.ErrorContext(r.Context(), "Failed to issue voice token", "err", e, "rid", r.Header.Get("X-Request-ID"))
+		handlers.WriteError(w, r, e)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

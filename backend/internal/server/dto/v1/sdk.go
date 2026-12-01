@@ -130,7 +130,7 @@ var SDKAPI = apispec.Config[ErrorCode]{
 		{Name: "subscribePush", Method: "POST", Path: "/api/v1/notifications/subscribe", Req: reflect.TypeFor[PushSubscribeRequest](), Resp: reflect.TypeFor[OkResponse]()},
 		{Name: "unsubscribePush", Method: "POST", Path: "/api/v1/notifications/unsubscribe", Req: reflect.TypeFor[PushUnsubscribeRequest](), Resp: reflect.TypeFor[OkResponse]()},
 	},
-	SDKPackagePaths: map[string]struct{}{reflect.TypeFor[ErrorCode]().PkgPath(): {}},
+	SDKPackagePaths: []string{reflect.TypeFor[ErrorCode]().PkgPath()},
 	ExtraSeeds: []reflect.Type{
 		reflect.TypeFor[UploadNodeAssetResponse](),
 	},
@@ -149,7 +149,6 @@ var SDKAPI = apispec.Config[ErrorCode]{
 			`type CreateTableRequest: field "properties" no longer accepts null`,
 			`type ErrorCode: value "RATE_LIMIT_EXCEEDED" removed`,
 			`type ErrorCode: value "VALIDATION_FAILED" removed`,
-			`type ListNodeVersionsResponse: field "history" type changed from "(Commit | null)[] | null" to "Commit[]"`,
 			`type NotionImportStatusResponse: field "duration_ms" removed`,
 			`type ResolveUsersRequest: field "ids" no longer accepts null`,
 			`type UpdateNotificationPrefsRequest: field "overrides" no longer accepts null`,

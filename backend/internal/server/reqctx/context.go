@@ -23,16 +23,15 @@ const (
 	keyRequestID   contextKey = "requestID"
 )
 
-// WithRequestID adds an opaque write echo-correlation ID to the context.
-// Oversized hints are ignored; they never affect authentication or authorization.
+// WithRequestID adds the ID that correlates a write with its events. On REST
+// routes it is the X-Request-ID that apidto.RequestIDHandler normalized, which
+// the response and the logs share; the MCP endpoint replaces it with a
+// server-generated ID. It never affects authentication or authorization.
 func WithRequestID(ctx context.Context, id string) context.Context {
-	if len(id) > 64 {
-		id = ""
-	}
 	return context.WithValue(ctx, keyRequestID, id)
 }
 
-// RequestID returns the originating HTTP request's echo-correlation ID, if supplied.
+// RequestID returns the request ID, if any.
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(keyRequestID).(string)
 	return id

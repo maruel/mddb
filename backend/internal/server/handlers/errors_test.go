@@ -5,14 +5,17 @@ package handlers
 import (
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 )
 
-func TestWriteErrorResponse(t *testing.T) {
+func TestWriteError(t *testing.T) {
 	t.Run("dto.Error", func(t *testing.T) {
 		tests := []struct {
 			name           string
@@ -61,7 +64,7 @@ func TestWriteErrorResponse(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				w := httptest.NewRecorder()
-				writeErrorResponse(w, tt.err)
+				WriteError(w, newErrorRequest(t, "rid-1"), tt.err)
 
 				if w.Code != tt.expectedStatus {
 					t.Errorf("status code = %d, want %d", w.Code, tt.expectedStatus)
@@ -82,6 +85,9 @@ func TestWriteErrorResponse(t *testing.T) {
 				if resp.Error.Message != tt.expectedMsg {
 					t.Errorf("error message = %q, want %q", resp.Error.Message, tt.expectedMsg)
 				}
+				if resp.Error.RequestID != "rid-1" {
+					t.Errorf("request ID = %q, want %q", resp.Error.RequestID, "rid-1")
+				}
 			})
 		}
 	})
@@ -89,7 +95,7 @@ func TestWriteErrorResponse(t *testing.T) {
 	t.Run("GenericError", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := errors.New("some random error")
-		writeErrorResponse(w, err)
+		WriteError(w, newErrorRequest(t, "rid-2"), err)
 
 		if w.Code != http.StatusInternalServerError {
 			t.Errorf("status code = %d, want %d", w.Code, http.StatusInternalServerError)
@@ -108,11 +114,33 @@ func TestWriteErrorResponse(t *testing.T) {
 		}
 	})
 
+	t.Run("WrappedError", func(t *testing.T) {
+		// Neither the wrapping context nor the cause reaches the body.
+		w := httptest.NewRecorder()
+		WriteError(w, newErrorRequest(t, "rid-3"), fmt.Errorf("load page: %w", dto.InternalWithError("page unavailable", errors.New("/srv/data/secret.md: permission denied"))))
+		var resp dto.ErrorResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		want := dto.ErrorResponse{Error: apidto.ErrorDetails[dto.ErrorCode]{Code: dto.ErrorCodeInternal, Message: "page unavailable", RequestID: "rid-3"}}
+		if w.Code != http.StatusInternalServerError || !reflect.DeepEqual(resp, want) {
+			t.Fatalf("status %d, body %+v; want 500 %+v", w.Code, resp, want)
+		}
+	})
+
+	t.Run("RateLimited", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		WriteError(w, newErrorRequest(t, "rid-4"), dto.RateLimited(7))
+		if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "7" {
+			t.Fatalf("status %d, Retry-After %q; want 429 with 7", w.Code, w.Header().Get("Retry-After"))
+		}
+	})
+
 	t.Run("WithDetails", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := dto.BadRequest("validation failed")
 		err.Details = map[string]any{"field": "email", "reason": "invalid format"}
-		writeErrorResponse(w, err)
+		WriteError(w, newErrorRequest(t, "rid-5"), err)
 
 		var resp dto.ErrorResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -129,4 +157,11 @@ func TestWriteErrorResponse(t *testing.T) {
 			t.Errorf("details[reason] = %v, want %q", resp.Details["reason"], "invalid format")
 		}
 	})
+}
+
+// newErrorRequest returns a request whose ID RequestIDHandler kept as id.
+func newErrorRequest(t *testing.T, id string) *http.Request {
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/test", http.NoBody)
+	r.Header.Set("X-Request-ID", id)
+	return r
 }

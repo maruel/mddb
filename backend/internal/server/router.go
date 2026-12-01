@@ -27,6 +27,7 @@ import (
 	"github.com/maruel/mddb/backend/frontend"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/server/bandwidth"
+	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
 	"github.com/maruel/mddb/backend/internal/server/ratetier"
 )
@@ -355,9 +356,11 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	// File serving (raw asset files) - requires signed URL (sig + exp query params)
 	mux.HandleFunc("GET /assets/{wsID}/{id}/{name}", ah.ServeAssetFile)
 
-	// API catch-all - return 404 for any unmatched /api/ routes (never fall through to SPA)
+	// API catch-all: a JSON 404 for any unmatched /api/ path or method, which
+	// never falls through to the SPA. It matches every method, so the mux
+	// never answers a plain-text 405 under /api/.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "Not found", http.StatusNotFound)
+		handlers.WriteError(w, r, dto.NotFound("route"))
 	})
 
 	// Serve embedded SolidJS frontend with SPA fallback
