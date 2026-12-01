@@ -96,7 +96,7 @@ export function createClient(request: APIRequestContext, token?: string): APICli
       return new Response(body, {
         status,
         statusText: response.statusText(),
-        headers: response.headersArray().map(({ name, value }) => [name, value]),
+        headers: response.headersArray().map(({ name, value }): [string, string] => [name, value]),
       });
     } finally {
       await response.dispose();
