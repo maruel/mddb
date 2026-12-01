@@ -13,7 +13,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider, useWorkspaceNavigation } from "./WorkspaceNavigationContext";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
-import { EventSourceProvider } from "./EventSourceContext";
+import { EventSourceProvider, PageRevisionProvider } from "./EventSourceContext";
 import { EditorProvider, useEditor } from "./EditorContext";
 import { ConflictRecovery } from "../components/editor/ConflictRecovery";
 import { I18nProvider } from "../i18n";
@@ -169,14 +169,16 @@ function mount(locale?: "en" | "fr" | "de" | "es") {
               <WorkspaceDataProvider>
                 <WorkspaceNavigationProvider>
                   <Ready>
-                    <EventSourceProvider>
-                      <WorkspaceProvider>
-                        <EditorProvider>
-                          <Probe />
-                          {props.children}
-                        </EditorProvider>
-                      </WorkspaceProvider>
-                    </EventSourceProvider>
+                    <PageRevisionProvider>
+                      <EventSourceProvider>
+                        <WorkspaceProvider>
+                          <EditorProvider>
+                            <Probe />
+                            {props.children}
+                          </EditorProvider>
+                        </WorkspaceProvider>
+                      </EventSourceProvider>
+                    </PageRevisionProvider>
                   </Ready>
                 </WorkspaceNavigationProvider>
               </WorkspaceDataProvider>

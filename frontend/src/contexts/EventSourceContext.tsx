@@ -1,4 +1,4 @@
-// Owns workspace event streams, resumption, route recovery, heartbeat liveness, access-change identity refresh, and retired callback isolation.
+// Owns workspace event streams, the page's server revision, resumption, route recovery, heartbeat liveness, access-change identity refresh, and retired callback isolation.
 
 import {
   createContext,
@@ -21,12 +21,25 @@ interface EventSourceContextValue {
 
 const EventSourceCtx = createContext<EventSourceContextValue>();
 
-// Module-level: persists across reconnects and workspace switches so we can
-// detect when a new binary is deployed (revision changes on reconnect).
-let knownRevision: string | null = null;
+// PageRevision holds the server revision that the loaded frontend bundle
+// matched: the revision of the first server event this page received.
+interface PageRevision {
+  known: string | null;
+}
+
+const PageRevisionCtx = createContext<PageRevision>();
+
+// PageRevisionProvider owns the page's server revision. Mount it once per page
+// load, above every EventSourceProvider, so a provider remounted after a
+// deploy still compares against the revision the running bundle matched.
+export const PageRevisionProvider: ParentComponent = (props) => (
+  <PageRevisionCtx.Provider value={{ known: null }}>{props.children}</PageRevisionCtx.Provider>
+);
 
 export const EventSourceProvider: ParentComponent = (props) => {
   const { user, wsApi, refreshUser } = useAuth();
+  const page = useContext(PageRevisionCtx);
+  if (!page) throw new Error("EventSourceProvider must be used within a PageRevisionProvider");
   const [lastEvent, setLastEvent] = createSignal<WorkspaceEvent | null>(null);
   const [connected, setConnected] = createSignal(false);
 
@@ -75,8 +88,10 @@ export const EventSourceProvider: ParentComponent = (props) => {
           },
           onServer: ({ revision, heartbeat_interval, change_id, resumed }) => {
             if (!current()) return;
-            if (knownRevision === null) knownRevision = revision;
-            else if (revision !== knownRevision) window.location.reload();
+            // A stream that reports another revision than the page's comes from
+            // a newly deployed binary: reload to run its frontend.
+            if (page.known === null) page.known = revision;
+            else if (revision !== page.known) window.location.reload();
             heartbeat = heartbeat_interval;
             alive();
             cursor = change_id;

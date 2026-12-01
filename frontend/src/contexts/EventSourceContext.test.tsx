@@ -2,9 +2,10 @@
 
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
+import { createSignal, Show } from "solid-js";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
-import { EventSourceProvider, useEventSource } from "./EventSourceContext";
+import { EventSourceProvider, PageRevisionProvider, useEventSource } from "./EventSourceContext";
 import type { ServerEvent, UserResponse } from "@sdk/types.gen";
 import { createApi, localWriteHeaders } from "../useApi";
 
@@ -40,11 +41,8 @@ const authValue: AuthContextValue = {
   refreshIdentity: async () => false,
 };
 
-// The provider keeps the first server revision in module state for the whole
-// process. Every server event sends this revision except in the reload test.
-const revision = "rev-a";
 // A server event that opens a stream which did not resume.
-const fresh: ServerEvent = { revision, heartbeat_interval: 30, change_id: "c0", resumed: false };
+const fresh: ServerEvent = { revision: "rev-a", heartbeat_interval: 30, change_id: "c0", resumed: false };
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -142,11 +140,13 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     const view = render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <ConnectionStatus />
-          <LatestEvent />
-          <LatestEventType />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <ConnectionStatus />
+            <LatestEvent />
+            <LatestEventType />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     expect(MockEventSource.instances).toHaveLength(0);
@@ -183,10 +183,12 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <ConnectionStatus />
-          <LatestEventType />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <ConnectionStatus />
+            <LatestEventType />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const first = MockEventSource.instances[0]!;
@@ -214,9 +216,11 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <ConnectionStatus />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <ConnectionStatus />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const first = MockEventSource.instances[0]!;
@@ -238,9 +242,11 @@ describe("EventSourceProvider", () => {
       vi.stubGlobal("EventSource", MockEventSource);
       render(() => (
         <AuthContext.Provider value={authValue}>
-          <EventSourceProvider>
-            <LatestEventType />
-          </EventSourceProvider>
+          <PageRevisionProvider>
+            <EventSourceProvider>
+              <LatestEventType />
+            </EventSourceProvider>
+          </PageRevisionProvider>
         </AuthContext.Provider>
       ));
       if (recovery === "offline") {
@@ -261,10 +267,12 @@ describe("EventSourceProvider", () => {
     const refreshUser = vi.fn(() => new Promise<void>((resolve) => (refreshed = resolve)));
     render(() => (
       <AuthContext.Provider value={{ ...authValue, refreshUser }}>
-        <EventSourceProvider>
-          <ConnectionStatus />
-          <LatestEvent />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <ConnectionStatus />
+            <LatestEvent />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const revoked = MockEventSource.instances[0]!;
@@ -288,9 +296,11 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEvent />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <LatestEvent />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const source = MockEventSource.instances[0]!;
@@ -312,9 +322,11 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEventModified />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <LatestEventModified />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     MockEventSource.instances[0]!.workspace("user-2", null);
@@ -326,9 +338,11 @@ describe("EventSourceProvider", () => {
     const logged = t.mock.method(console, "error", () => undefined);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEvent />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <LatestEvent />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const source = MockEventSource.instances[0]!;
@@ -339,38 +353,80 @@ describe("EventSourceProvider", () => {
     expect(screen.getByTestId("latest-event")).toHaveTextContent("user-2");
   });
 
-  it("reloads the page when a stream reports another server revision", (t) => {
-    vi.stubGlobal("EventSource", MockEventSource);
-    // jsdom cannot replace location.reload; it reports the navigation through
-    // console.error instead. This must stay the only test that sends a server
-    // event with another revision than `revision`.
-    const logged = t.mock.method(console, "error", () => undefined);
-    render(() => (
-      <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEvent />
-        </EventSourceProvider>
-      </AuthContext.Provider>
-    ));
-    const source = MockEventSource.instances[0]!;
-    source.server(fresh);
-    source.server(fresh);
-    expect(logged.mock.callCount()).toBe(0);
-    source.server({ ...fresh, revision: "rev-b" });
-    expect(logged.mock.calls.map((c) => String(c.arguments[0]))).toEqual([
-      "Not implemented: navigation to another Document",
-    ]);
-  });
+  for (const reconnect of ["native", "reopened"] as const) {
+    it(`reloads the page when a ${reconnect} stream reports another server revision`, (t) => {
+      const network = Object.assign(new EventTarget(), { type: "wifi" });
+      Object.defineProperty(navigator, "connection", { configurable: true, value: network });
+      t.after(() => Reflect.deleteProperty(navigator, "connection"));
+      vi.stubGlobal("EventSource", MockEventSource);
+      // jsdom cannot replace location.reload; it reports the navigation through
+      // console.error instead.
+      const logged = t.mock.method(console, "error", () => undefined);
+      render(() => (
+        <AuthContext.Provider value={authValue}>
+          <PageRevisionProvider>
+            <EventSourceProvider>
+              <LatestEvent />
+            </EventSourceProvider>
+          </PageRevisionProvider>
+        </AuthContext.Provider>
+      ));
+      const first = MockEventSource.instances[0]!;
+      first.server({ ...fresh, revision: "rev-c" });
+      first.server({ ...fresh, revision: "rev-c" });
+      expect(logged.mock.callCount()).toBe(0);
+      if (reconnect === "reopened") {
+        network.type = "cellular";
+        network.dispatchEvent(new Event("change"));
+      }
+      MockEventSource.instances.at(-1)!.server({ ...fresh, revision: "rev-b" });
+      expect(logged.mock.calls.map((c) => String(c.arguments[0]))).toEqual([
+        "Not implemented: navigation to another Document",
+      ]);
+    });
+  }
+
+  for (const [name, remounted, reloads] of [
+    ["keeps the page when a remounted provider sees the page's revision", "rev-a", 0],
+    ["reloads the page when a remounted provider first sees another revision", "rev-b", 1],
+  ] as const) {
+    it(name, (t) => {
+      vi.stubGlobal("EventSource", MockEventSource);
+      const logged = t.mock.method(console, "error", () => undefined);
+      // The page outlives the workspace routes that mount the provider, such
+      // as while the user visits settings.
+      const [mounted, setMounted] = createSignal(true);
+      render(() => (
+        <AuthContext.Provider value={authValue}>
+          <PageRevisionProvider>
+            <Show when={mounted()}>
+              <EventSourceProvider>
+                <LatestEvent />
+              </EventSourceProvider>
+            </Show>
+          </PageRevisionProvider>
+        </AuthContext.Provider>
+      ));
+      MockEventSource.instances[0]!.server(fresh);
+      setMounted(false);
+      setMounted(true);
+      expect(MockEventSource.instances).toHaveLength(2);
+      MockEventSource.instances[1]!.server({ ...fresh, revision: remounted });
+      expect(logged.mock.callCount()).toBe(reloads);
+    });
+  }
 
   it("resynchronizes only when a stream did not resume", () => {
     vi.stubGlobal("EventSource", MockEventSource);
 
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <ConnectionStatus />
-          <LatestEventType />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <ConnectionStatus />
+            <LatestEventType />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
 
@@ -405,16 +461,17 @@ describe("EventSourceProvider", () => {
 
   it("passes the latest cursor to a stream it reopens itself", async (t) => {
     vi.useFakeTimers();
-    t.mock.getter(navigator, "onLine", () => true);
     const network = Object.assign(new EventTarget(), { type: "wifi" });
     Object.defineProperty(navigator, "connection", { configurable: true, value: network });
     t.after(() => Reflect.deleteProperty(navigator, "connection"));
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEventType />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <LatestEventType />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const first = MockEventSource.instances[0]!;
@@ -441,9 +498,11 @@ describe("EventSourceProvider", () => {
     vi.stubGlobal("EventSource", MockEventSource);
     render(() => (
       <AuthContext.Provider value={authValue}>
-        <EventSourceProvider>
-          <LatestEventType />
-        </EventSourceProvider>
+        <PageRevisionProvider>
+          <EventSourceProvider>
+            <LatestEventType />
+          </EventSourceProvider>
+        </PageRevisionProvider>
       </AuthContext.Provider>
     ));
     const revoked = MockEventSource.instances[0]!;

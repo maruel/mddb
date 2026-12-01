@@ -17,7 +17,7 @@ import { WorkspaceDataProvider } from "./contexts/WorkspaceDataContext";
 import { AuthProvider, useAuth, type AuthContextValue } from "./contexts/AuthContext";
 import { WorkspaceNavigationProvider } from "./contexts/WorkspaceNavigationContext";
 import { WorkspaceProvider, useWorkspace } from "./contexts/WorkspaceContext";
-import { EventSourceProvider } from "./contexts/EventSourceContext";
+import { EventSourceProvider, PageRevisionProvider } from "./contexts/EventSourceContext";
 import { NotificationProvider, useNotifications } from "./contexts/NotificationContext";
 import { createApi } from "./useApi";
 import type { UserResponse } from "@sdk/types.gen";
@@ -357,11 +357,13 @@ describe("App", () => {
             root={(props) => (
               <AuthProvider>
                 <WorkspaceDataProvider>
-                  <EventSourceProvider>
-                    <WorkspaceNavigationProvider>
-                      <WorkspaceProvider>{props.children}</WorkspaceProvider>
-                    </WorkspaceNavigationProvider>
-                  </EventSourceProvider>
+                  <PageRevisionProvider>
+                    <EventSourceProvider>
+                      <WorkspaceNavigationProvider>
+                        <WorkspaceProvider>{props.children}</WorkspaceProvider>
+                      </WorkspaceNavigationProvider>
+                    </EventSourceProvider>
+                  </PageRevisionProvider>
                 </WorkspaceDataProvider>
               </AuthProvider>
             )}

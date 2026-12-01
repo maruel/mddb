@@ -3,7 +3,7 @@
 import { Show, Switch, Match, Suspense, createRenderEffect, onCleanup, type ParentComponent } from "solid-js";
 import { Router, Route, Navigate, A, useParams } from "@solidjs/router";
 import styles from "./App.module.css";
-import { AuthProvider, useAuth, NotificationProvider } from "./contexts";
+import { AuthProvider, useAuth, NotificationProvider, PageRevisionProvider } from "./contexts";
 import { RecordDraftProvider } from "./contexts/RecordDraftContext";
 import AppErrorBoundary from "./components/ErrorBoundary";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
@@ -251,12 +251,14 @@ function AppRoutes() {
 // Root component that provides global context
 export default function App() {
   return (
-    <AppErrorBoundary>
-      <AuthProvider>
-        <RecordDraftProvider>
-          <AppRoutes />
-        </RecordDraftProvider>
-      </AuthProvider>
-    </AppErrorBoundary>
+    <PageRevisionProvider>
+      <AppErrorBoundary>
+        <AuthProvider>
+          <RecordDraftProvider>
+            <AppRoutes />
+          </RecordDraftProvider>
+        </AuthProvider>
+      </AppErrorBoundary>
+    </PageRevisionProvider>
   );
 }

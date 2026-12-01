@@ -13,7 +13,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
-import { EventSourceProvider } from "./EventSourceContext";
+import { EventSourceProvider, PageRevisionProvider } from "./EventSourceContext";
 import { GoModeProvider, useGoMode } from "../gomode/GoMode";
 import { I18nProvider, useI18n } from "../i18n";
 
@@ -128,11 +128,13 @@ function mount(path: string, toolsInitiallyMounted: boolean) {
           <Route
             path="/w/:wsId/*"
             component={() => (
-              <EventSourceProvider>
-                <WorkspaceProvider>
-                  <RouteProbe />
-                </WorkspaceProvider>
-              </EventSourceProvider>
+              <PageRevisionProvider>
+                <EventSourceProvider>
+                  <WorkspaceProvider>
+                    <RouteProbe />
+                  </WorkspaceProvider>
+                </EventSourceProvider>
+              </PageRevisionProvider>
             )}
           />
         </Router>

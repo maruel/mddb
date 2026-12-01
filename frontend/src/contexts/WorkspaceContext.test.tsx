@@ -14,7 +14,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
-import { EventSourceProvider } from "./EventSourceContext";
+import { EventSourceProvider, PageRevisionProvider } from "./EventSourceContext";
 import { I18nProvider } from "../i18n";
 
 const account: UserResponse = {
@@ -120,11 +120,13 @@ async function mount(ready: boolean) {
           <Route
             path="/w/:wsId/*"
             component={() => (
-              <EventSourceProvider>
-                <WorkspaceProvider>
-                  <Probe />
-                </WorkspaceProvider>
-              </EventSourceProvider>
+              <PageRevisionProvider>
+                <EventSourceProvider>
+                  <WorkspaceProvider>
+                    <Probe />
+                  </WorkspaceProvider>
+                </EventSourceProvider>
+              </PageRevisionProvider>
             )}
           />
         </Router>
