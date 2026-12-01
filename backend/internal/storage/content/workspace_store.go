@@ -2112,7 +2112,7 @@ func formatMarkdownFile(p *page) []byte {
 // Matches links like [text](../nodeID/index.md) and extracts the nodeID from the directory name.
 func ExtractLinkedNodeIDs(content string) []ksid.ID {
 	matches := relativeLinkRe.FindAllStringSubmatch(content, -1)
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	var ids []ksid.ID
 
 	for _, match := range matches {
@@ -2124,10 +2124,10 @@ func ExtractLinkedNodeIDs(content string) []ksid.ID {
 			continue
 		}
 		nodeIDStr := filepath.Base(filepath.Dir(href))
-		if seen[nodeIDStr] {
+		if _, ok := seen[nodeIDStr]; ok {
 			continue
 		}
-		seen[nodeIDStr] = true
+		seen[nodeIDStr] = struct{}{}
 		id, err := ksid.Parse(nodeIDStr)
 		if err == nil && !id.IsZero() {
 			ids = append(ids, id)

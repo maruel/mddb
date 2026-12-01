@@ -78,22 +78,6 @@ func (b *testVoiceChoiceBridge) HandleChoiceOffer(ctx context.Context, sdp, choi
 	return b.HandleOffer(ctx, sdp)
 }
 
-func TestWorkspaceRegistryInstructions(t *testing.T) {
-	t.Parallel()
-
-	instructions := mddbVoiceSystemInstruction
-	for _, want := range []string{
-		"authenticated user's active mddb workspace",
-		"Use nodes_list to discover pages and tables",
-		"Use node_read before answering questions about a page's contents",
-		"node_update replaces both its title and its complete Markdown body",
-	} {
-		if !strings.Contains(instructions, want) {
-			t.Errorf("instructions missing %q: %q", want, instructions)
-		}
-	}
-}
-
 func TestGoModeVoiceGateway(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -511,7 +495,7 @@ func TestGoModeMCPResourceSubscription(t *testing.T) {
 	uri := fmt.Sprintf("mddb://workspaces/%s/nodes/%s", wsID, id)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": "1", "method": "subscriptions/listen",
 		"params": map[string]any{
@@ -538,7 +522,7 @@ func TestGoModeMCPResourceSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open subscription: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("subscription status = %d", resp.StatusCode)
 	}
@@ -560,7 +544,6 @@ func TestGoModeMCPResourceSubscription(t *testing.T) {
 
 // readSSEUntil reads the stream line by line until one contains substr.
 func readSSEUntil(t *testing.T, r *bufio.Reader, substr string) string {
-	t.Helper()
 	var seen strings.Builder
 	for {
 		line, err := r.ReadString('\n')
@@ -588,7 +571,6 @@ type mcpToolOutcome struct {
 // making them an editor, and switches to it. It returns the bearer token and the
 // workspace ID.
 func setupGoModeWorkspace(t testing.TB, env *testEnv, email string) (string, ksid.ID) {
-	t.Helper()
 	var auth dto.AuthResponse
 	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
 		Email: email, Password: "Pass1234", Name: "Go Mode",
@@ -924,7 +906,6 @@ func callMCP(t *testing.T, e *testEnv, token, method string, params map[string]a
 
 // callMCPTool calls a tool and decodes its structured result.
 func callMCPTool(t *testing.T, e *testEnv, token, name string, args map[string]any) mcpToolOutcome {
-	t.Helper()
 	raw := callMCPNamed(t, e, token, "tools/call", map[string]any{"name": name, "arguments": args}, name)
 	var out mcpToolOutcome
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -1045,20 +1026,20 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 		return res
 	}
 	anonymous := ticketRequest("")
-	defer func() {
+	t.Cleanup(func() {
 		if err := anonymous.Body.Close(); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	if anonymous.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous ticket status: %d", anonymous.StatusCode)
 	}
 	authorized := ticketRequest(auth.Token)
-	defer func() {
+	t.Cleanup(func() {
 		if err := authorized.Body.Close(); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	if authorized.StatusCode != http.StatusOK {
 		t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
 	}
@@ -1071,11 +1052,11 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 	}
 	conn, res, err := dial(out.Ticket)
 	if res != nil && res.Body != nil {
-		defer func() {
+		t.Cleanup(func() {
 			if err := res.Body.Close(); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	if err != nil {
 		t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)

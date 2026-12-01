@@ -383,7 +383,7 @@ func TestGoModeMCPOrigin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = resp.Body.Close() }()
+			t.Cleanup(func() { _ = resp.Body.Close() })
 			forbidden := origin != "" && origin != "http://localhost:8080"
 			if (resp.StatusCode == http.StatusForbidden) != forbidden {
 				t.Fatalf("origin=%q status=%d", origin, resp.StatusCode)

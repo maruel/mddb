@@ -53,6 +53,22 @@ func TestWorkspaceRegistry(t *testing.T) {
 		active = n.ID
 	}
 	endpoint := goModeMCPEndpoint + "?workspaceId=" + wsID.String()
+	t.Run("Instructions", func(t *testing.T) {
+		instructions, err := reg.Instructions(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"authenticated user's active mddb workspace",
+			"Use nodes_list to discover pages and tables",
+			"Use node_read before answering questions about a page's contents",
+			"node_update replaces both its title and its complete Markdown body",
+		} {
+			if !strings.Contains(instructions, want) {
+				t.Errorf("instructions missing %q: %q", want, instructions)
+			}
+		}
+	})
 	t.Run("ListResources", func(t *testing.T) {
 		var ids []string
 		cursor := ""

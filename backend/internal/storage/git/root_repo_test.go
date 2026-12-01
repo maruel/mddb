@@ -97,7 +97,7 @@ func TestRootRepo(t *testing.T) {
 					t.Fatalf("failed history: err=%v pending=%t", err, rr.HasPendingDBChanges())
 				}
 				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel() // Bubble workers must stop before synctest.Test returns.
+				t.Cleanup(cancel) // Bubble workers must stop before synctest.Test returns.
 				var wg sync.WaitGroup
 				wg.Go(func() { rr.RunCommitRecovery(ctx) })
 				synctest.Wait()
@@ -243,7 +243,7 @@ func TestRootRepo(t *testing.T) {
 				}
 				rr.repo.mu.Lock()
 				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel() // Bubble workers must stop before synctest.Test returns.
+				t.Cleanup(cancel) // Bubble workers must stop before synctest.Test returns.
 				var wg sync.WaitGroup
 				wg.Go(func() { rr.RunCommitRecovery(ctx) })
 				synctest.Wait()
@@ -274,7 +274,7 @@ func TestRootRepo(t *testing.T) {
 				t.Fatalf("restart while locked: pending=%t err=%v", rr != nil && rr.HasPendingDBChanges(), err)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel() // Bubble workers must stop before synctest.Test returns.
+			t.Cleanup(cancel) // Bubble workers must stop before synctest.Test returns.
 			var wg sync.WaitGroup
 			wg.Go(func() { rr.RunCommitRecovery(ctx) })
 			synctest.Wait()
@@ -798,7 +798,6 @@ func TestRootRepo(t *testing.T) {
 
 // initGitRepo initializes a git repo in dir with a single commit.
 func initGitRepo(t *testing.T, dir string) {
-	t.Helper()
 	for _, args := range [][]string{
 		{"init"},
 		{"config", "user.email", "test@example.com"},

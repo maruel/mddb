@@ -587,13 +587,13 @@ func TestConditionalPageWrites(t *testing.T) {
 		}
 		var all strings.Builder
 		all.WriteString(first.Content)
-		seen := map[string]bool{}
+		seen := map[string]struct{}{}
 		cursor := first.NextContentCursor
 		for cursor != "" {
-			if seen[cursor] {
+			if _, ok := seen[cursor]; ok {
 				t.Fatal("continuation made no progress")
 			}
-			seen[cursor] = true
+			seen[cursor] = struct{}{}
 			chunk := callMCPTool(t, env, token, "node_read", map[string]any{"nodeId": created.ID.String(), "contentCursor": cursor})
 			next := chunk.StructuredContent.Node
 			if chunk.IsError || next.Revision != first.Revision || next.ContentBytes != first.ContentBytes || len(next.Content) > mcpContentPageSize || !utf8.ValidString(next.Content) {

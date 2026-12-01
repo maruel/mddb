@@ -310,8 +310,9 @@ func TestVoiceFocusConcurrentNotificationsAndSessionLimit(t *testing.T) {
 	cleanup()
 	cleanup()
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.subscribers) != 0 {
+	subscribers := len(f.subscribers)
+	f.mu.Unlock()
+	if subscribers != 0 {
 		t.Fatal("subscriber retained after cancellation")
 	}
 	meta := &mcp.RequestMeta{}

@@ -76,7 +76,7 @@ type voiceGateway struct {
 	sessions     map[string]voiceSession
 	pending      map[string]*voicePendingSession
 	activeByUser map[ksid.ID]int
-	inFlightUser map[ksid.ID]bool
+	inFlightUser map[ksid.ID]struct{}
 	offersUser   *ratelimit.Limiter
 	offersAll    *ratelimit.Limiter
 	active       int
@@ -92,7 +92,7 @@ func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge v
 		sessions:     make(map[string]voiceSession),
 		pending:      make(map[string]*voicePendingSession),
 		activeByUser: make(map[ksid.ID]int),
-		inFlightUser: make(map[ksid.ID]bool),
+		inFlightUser: make(map[ksid.ID]struct{}),
 		offersUser:   ratelimit.New(voiceOffersUser, time.Minute, voiceOffersUser),
 		offersAll:    ratelimit.New(voiceOffersAll, time.Minute, voiceOffersAll),
 		tickets:      make(map[string]voiceTextTicket),
@@ -297,7 +297,7 @@ func (g *voiceGateway) writeError(w http.ResponseWriter, r *http.Request, status
 func (g *voiceGateway) admit(id ksid.ID) (time.Duration, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.inFlightUser[id] || g.active+g.inFlight >= voiceMaxGlobal {
+	if _, busy := g.inFlightUser[id]; busy || g.active+g.inFlight >= voiceMaxGlobal {
 		return 0, false
 	}
 	// The user's rate goes first, so a global rejection spends only that user's offer.
@@ -308,7 +308,7 @@ func (g *voiceGateway) admit(id ksid.ID) (time.Duration, bool) {
 		return r.RetryAfter, false
 	}
 	g.inFlight++
-	g.inFlightUser[id] = true
+	g.inFlightUser[id] = struct{}{}
 	return 0, true
 }
 

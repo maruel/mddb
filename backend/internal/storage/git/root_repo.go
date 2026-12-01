@@ -336,7 +336,7 @@ func (rr *RootRepo) migrateExistingWorkspaces(ctx context.Context) error {
 			continue
 		}
 
-		if known[e.Name()] {
+		if _, ok := known[e.Name()]; ok {
 			continue
 		}
 
@@ -354,18 +354,18 @@ func (rr *RootRepo) migrateExistingWorkspaces(ctx context.Context) error {
 }
 
 // knownSubmodules returns the set of submodule paths listed in .gitmodules.
-func (rr *RootRepo) knownSubmodules() map[string]bool {
+func (rr *RootRepo) knownSubmodules() map[string]struct{} {
 	path := filepath.Join(rr.dataDir, ".gitmodules")
 	data, err := os.ReadFile(path) //nolint:gosec // G304: constructed from dataDir
 	if err != nil {
 		return nil
 	}
 
-	known := make(map[string]bool)
+	known := make(map[string]struct{})
 	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if v, ok := strings.CutPrefix(line, "path = "); ok {
-			known[v] = true
+			known[v] = struct{}{}
 		}
 	}
 	return known

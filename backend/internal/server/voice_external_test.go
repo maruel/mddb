@@ -80,11 +80,11 @@ func TestExternalVoiceGateway(t *testing.T) {
 					return res
 				}
 				discovery := request("GET", "/.well-known/gomode.json", "")
-				defer func() {
+				t.Cleanup(func() {
 					if err := discovery.Body.Close(); err != nil {
 						t.Error(err)
 					}
-				}()
+				})
 				var manifest gomode.Settings
 				if err := json.UnmarshalRead(discovery.Body, &manifest); err != nil {
 					t.Fatal(err)
@@ -93,20 +93,20 @@ func TestExternalVoiceGateway(t *testing.T) {
 					t.Fatalf("discovery: %+v", v)
 				}
 				anonymous := request(method, voiceTokenEndpoint, "")
-				defer func() {
+				t.Cleanup(func() {
 					if err := anonymous.Body.Close(); err != nil {
 						t.Error(err)
 					}
-				}()
+				})
 				if anonymous.StatusCode != http.StatusUnauthorized {
 					t.Fatalf("anonymous: %d", anonymous.StatusCode)
 				}
 				res := request(method, voiceTokenEndpoint, auth.Token)
-				defer func() {
+				t.Cleanup(func() {
 					if err := res.Body.Close(); err != nil {
 						t.Error(err)
 					}
-				}()
+				})
 				if res.StatusCode != http.StatusOK {
 					t.Fatalf("token status: %d", res.StatusCode)
 				}
@@ -152,11 +152,11 @@ func TestExternalVoiceGateway(t *testing.T) {
 					}
 				}
 				embedded := request("GET", "/api/voicegateway/v2/voice/choices", auth.Token)
-				defer func() {
+				t.Cleanup(func() {
 					if err := embedded.Body.Close(); err != nil {
 						t.Error(err)
 					}
-				}()
+				})
 				if embedded.StatusCode != http.StatusNotFound {
 					t.Fatalf("embedded choices in external mode: got %d, want 404", embedded.StatusCode)
 				}

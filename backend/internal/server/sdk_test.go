@@ -56,19 +56,19 @@ func TestSDKRoutesMatchRouter(t *testing.T) {
 		return true
 	})
 
-	specified := make(map[string]bool)
+	specified := make(map[string]struct{})
 	for _, route := range dto.SDKAPI.Routes {
 		pattern := route.Method + " " + route.Path
-		if specified[pattern] {
+		if _, ok := specified[pattern]; ok {
 			t.Errorf("duplicate SDK endpoint %s", pattern)
 		}
-		specified[pattern] = true
+		specified[pattern] = struct{}{}
 		if _, ok := registered[pattern]; !ok {
 			t.Errorf("SDK endpoint missing from router: %s", pattern)
 		}
 	}
 	for pattern, raw := range registered {
-		if !raw && !specified[pattern] {
+		if _, ok := specified[pattern]; !raw && !ok {
 			t.Errorf("router endpoint missing from SDK: %s", pattern)
 		}
 	}

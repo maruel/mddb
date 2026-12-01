@@ -136,7 +136,6 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 // smokeToolDeclarations fetches the workspace MCP tool catalog and converts it
 // to provider-neutral voice tool declarations, mirroring the browser client.
 func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev2.ToolDeclaration {
-	t.Helper()
 	raw := smokeMCPCall(t, env, token, "tools/list", "", map[string]any{})
 	var listed struct {
 		Tools []struct {
@@ -177,7 +176,6 @@ type smokeVoiceClient struct {
 }
 
 func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVoiceClient, sessionID string) {
-	t.Helper()
 	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatalf("new peer connection: %v", err)
@@ -252,7 +250,6 @@ func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVo
 }
 
 func (c *smokeVoiceClient) send(t *testing.T, msg any) {
-	t.Helper()
 	data, err := json.Marshal(msg)
 	if err != nil {
 		t.Fatalf("marshal voice message: %v", err)
@@ -272,7 +269,6 @@ func (c *smokeVoiceClient) send(t *testing.T, msg any) {
 }
 
 func (c *smokeVoiceClient) wait(t *testing.T, want voicev2.MessageKind) []byte {
-	t.Helper()
 	deadline := time.After(60 * time.Second)
 	for {
 		select {
@@ -293,7 +289,6 @@ func (c *smokeVoiceClient) wait(t *testing.T, want voicev2.MessageKind) []byte {
 // endpoint. It reports whether a tool call happened and whether the assistant
 // produced a spoken/text reply afterwards.
 func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sent time.Time) (sawToolCall, answered bool, err error) {
-	t.Helper()
 	deadline := time.After(90 * time.Second)
 	var toolResultAt, firstTextAt time.Time
 	var assistant strings.Builder
@@ -359,14 +354,12 @@ func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sen
 }
 
 func (c *smokeVoiceClient) close(t *testing.T) {
-	t.Helper()
 	if err := c.pc.Close(); err != nil {
 		t.Fatalf("close peer connection: %v", err)
 	}
 }
 
 func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTCAnswerResp {
-	t.Helper()
 	body, err := json.Marshal(voicev2.VoiceRTCOfferReq{SDP: sdp})
 	if err != nil {
 		t.Fatalf("marshal offer: %v", err)
@@ -401,7 +394,6 @@ func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTC
 // smokeCallMCPTool runs one workspace MCP tool call and returns the structured
 // content the assistant should reason over.
 func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args jsontext.Value) jsontext.Value {
-	t.Helper()
 	arguments := map[string]any{}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &arguments); err != nil {
@@ -428,7 +420,6 @@ func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args jsont
 // smokeMCPCall issues one workspace MCP request, setting the Mcp-Name header
 // that tools/call requires. name is empty for methods that do not need it.
 func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params map[string]any) jsontext.Value {
-	t.Helper()
 	full := make(map[string]any, len(params)+1)
 	for k, v := range params {
 		full[k] = v
@@ -488,7 +479,6 @@ func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params
 // waitVoiceSessionGone polls diagnostics until the gateway has forgotten the
 // session, proving hang-up released capacity.
 func waitVoiceSessionGone(t *testing.T, serverURL, token, sessionID string, timeout time.Duration) {
-	t.Helper()
 	deadline := time.Now().Add(timeout)
 	path := "/api/voicegateway/v2/voice/rtc/" + sessionID + "/diagnostics"
 	for time.Now().Before(deadline) {
@@ -509,7 +499,7 @@ func waitVoiceSessionGone(t *testing.T, serverURL, token, sessionID string, time
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("diagnostics status = %d", resp.StatusCode)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(250 * time.Millisecond) //nolint:idiomcheck // Polls the live WebRTC hang-up; the in-process gateway exposes no completion signal.
 	}
 	t.Fatalf("voice session %s was not released within %s", sessionID, timeout)
 }

@@ -5,6 +5,7 @@ package jsonldb
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	jsonldbv1 "github.com/maruel/mddb/backend/internal/jsonldb/data/v1"
@@ -41,12 +42,6 @@ func schemaFromType[T any]() ([]jsonldbv1.Column, error) {
 	r := jsonschema.Reflector{Anonymous: true, DoNotReference: true}
 	schema := r.ReflectFromType(structType)
 
-	// Build required set for quick lookup
-	required := make(map[string]bool)
-	for _, name := range schema.Required {
-		required[name] = true
-	}
-
 	// Build columns from schema properties
 	var columns []jsonldbv1.Column
 	for pair := schema.Properties.Oldest(); pair != nil; pair = pair.Next() {
@@ -66,7 +61,7 @@ func schemaFromType[T any]() ([]jsonldbv1.Column, error) {
 		columns = append(columns, jsonldbv1.Column{
 			Name:        name,
 			Type:        colType,
-			Required:    required[name],
+			Required:    slices.Contains(schema.Required, name),
 			Description: prop.Description,
 		})
 	}

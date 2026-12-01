@@ -39,7 +39,6 @@ func TestRepo(t *testing.T) {
 }
 
 func testRepoAll(t *testing.T, backend Backend) {
-	t.Helper()
 	t.Run("Pull", func(t *testing.T) { testPull(t, backend) })
 	t.Run("WriteTx/FileVersions", func(t *testing.T) {
 		dir := t.TempDir()
@@ -1152,11 +1151,11 @@ func testRepoAll(t *testing.T, backend Backend) {
 		if err != nil {
 			t.Fatalf("FS.Open() failed: %v", err)
 		}
-		defer func() {
+		t.Cleanup(func() {
 			if err := f.Close(); err != nil {
 				t.Errorf("Close() failed: %v", err)
 			}
-		}()
+		})
 
 		data := make([]byte, len(content))
 		n, err := f.Read(data)
@@ -1214,11 +1213,11 @@ func testRepoAll(t *testing.T, backend Backend) {
 		if err != nil {
 			t.Fatalf("FSAtCommit.Open() failed: %v", err)
 		}
-		defer func() {
+		t.Cleanup(func() {
 			if err := f.Close(); err != nil {
 				t.Errorf("Close() failed: %v", err)
 			}
-		}()
+		})
 
 		data := make([]byte, len(v1Content))
 		n, err := f.Read(data)
@@ -1232,7 +1231,6 @@ func testRepoAll(t *testing.T, backend Backend) {
 }
 
 func checkConfig(t *testing.T, dir, key, expected string) {
-	t.Helper()
 	// #nosec G204
 	cmd := exec.Command("git", "config", key)
 	cmd.Dir = dir

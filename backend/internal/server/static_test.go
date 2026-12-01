@@ -15,7 +15,6 @@ import (
 )
 
 func brotliCompress(t *testing.T, content string) []byte {
-	t.Helper()
 	var buf bytes.Buffer
 	w := brotli.NewWriter(&buf)
 	if _, err := w.Write([]byte(content)); err != nil {

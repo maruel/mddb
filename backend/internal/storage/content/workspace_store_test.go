@@ -75,8 +75,7 @@ func TestMutateTableConcurrentViews(t *testing.T) {
 	}
 }
 
-func replaceTestRecord(t *testing.T, ctx context.Context, ws *WorkspaceFileStore, tableID ksid.ID, original *contentv1.DataRecord, data map[string]any, author git.Author) error {
-	t.Helper()
+func replaceTestRecord(ctx context.Context, ws *WorkspaceFileStore, tableID ksid.ID, original *contentv1.DataRecord, data map[string]any, author git.Author) error {
 	table, err := ws.ReadTable(tableID)
 	if err != nil {
 		return err
@@ -1279,7 +1278,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					Created:  record.Created,
 					Modified: apidto.Now(),
 				}
-				if err := replaceTestRecord(t, ctx, ws, tableID, record, updated.Data, author); err != nil {
+				if err := replaceTestRecord(ctx, ws, tableID, record, updated.Data, author); err != nil {
 					t.Fatalf("failed to update record: %v", err)
 				}
 
@@ -1370,7 +1369,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				Created:  initialRecord.Created,
 				Modified: apidto.Now(),
 			}
-			if err := replaceTestRecord(t, ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
+			if err := replaceTestRecord(ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
 				t.Fatalf("failed to update record: %v", err)
 			}
 
@@ -1433,7 +1432,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				Modified: apidto.Now(),
 			}
 
-			if err := replaceTestRecord(t, ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
+			if err := replaceTestRecord(ctx, ws, testTableID, initialRecord, updatedRecord.Data, author); err != nil {
 				t.Fatalf("failed to update record: %v", err)
 			}
 
@@ -2737,7 +2736,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				return replaceTestRecord(t, t.Context(), ws, n.ID, records[0], r.Data, author)
+				return replaceTestRecord(t.Context(), ws, n.ID, records[0], r.Data, author)
 			}
 			r.Data["text"] = strings.Repeat("b", 200)
 			if err := update(); err != nil {
@@ -3080,7 +3079,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				Modified: record.Modified,
 			}
 
-			err = replaceTestRecord(t, ctx, ws, tableID, record, updatedRecord.Data, author)
+			err = replaceTestRecord(ctx, ws, tableID, record, updatedRecord.Data, author)
 			if err != nil {
 				t.Errorf("same-size update should succeed: %v", err)
 			}

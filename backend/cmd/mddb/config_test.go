@@ -110,7 +110,6 @@ func TestLoadTOMLConfig(t *testing.T) {
 	t.Parallel()
 
 	writeConfig := func(t *testing.T, content string) string {
-		t.Helper()
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)

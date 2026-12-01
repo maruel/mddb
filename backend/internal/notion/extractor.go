@@ -37,7 +37,7 @@ type Extractor struct {
 	writer   *Writer
 	progress ProgressReporter
 	assets   *AssetDownloader
-	imported map[string]bool // Track already-imported Notion IDs
+	imported map[string]struct{} // Track already-imported Notion IDs
 }
 
 // NewExtractor creates a new extractor.
@@ -94,7 +94,7 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 
 	// Create asset downloader and import tracker
 	e.assets = NewAssetDownloader(e.writer)
-	e.imported = make(map[string]bool)
+	e.imported = make(map[string]struct{})
 
 	// Discover content
 	databases, pages, err := e.discoverContent(ctx, opts)
@@ -172,7 +172,7 @@ func (e *Extractor) extractAll(ctx context.Context, opts ExtractOptions, databas
 		e.progress.OnProgress(current, "Database: "+richTextToPlain(data.db.Title))
 
 		// Mark as imported to prevent duplicate extraction from child blocks
-		e.imported[data.db.ID] = true
+		e.imported[data.db.ID] = struct{}{}
 
 		// Apply views from manifest
 		if opts.Manifest != nil {
@@ -337,10 +337,10 @@ func (e *Extractor) discoverContent(ctx context.Context, opts ExtractOptions) ([
 // unit failure counts in stats; it returns only an error that ends the batch.
 func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOptions, stats *ExtractStats) error {
 	// Skip if already imported
-	if e.imported[page.ID] {
+	if _, ok := e.imported[page.ID]; ok {
 		return nil
 	}
-	e.imported[page.ID] = true
+	e.imported[page.ID] = struct{}{}
 
 	// Map page to node
 	node, err := e.mapper.MapPage(page)
@@ -431,10 +431,10 @@ func (e *Extractor) writePage(ctx context.Context, page *Page, node *content.Nod
 // counts in stats; it returns only an error that ends the batch.
 func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts ExtractOptions, stats *ExtractStats) error {
 	// Skip if already imported
-	if e.imported[db.ID] {
+	if _, ok := e.imported[db.ID]; ok {
 		return nil
 	}
-	e.imported[db.ID] = true
+	e.imported[db.ID] = struct{}{}
 
 	node, err := e.mapper.MapDatabase(db)
 	if err != nil {

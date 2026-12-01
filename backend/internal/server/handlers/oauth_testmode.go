@@ -6,6 +6,7 @@ package handlers
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -16,22 +17,18 @@ import (
 type FakeOAuthHandler struct {
 	svc       *Services
 	cfg       *Config
-	providers map[identityv1.OAuthProvider]bool
+	providers []identityv1.OAuthProvider
 }
 
 // NewFakeOAuthHandler creates a handler that fakes OAuth login for testing.
 func NewFakeOAuthHandler(svc *Services, cfg *Config, providers []identityv1.OAuthProvider) *FakeOAuthHandler {
-	m := make(map[identityv1.OAuthProvider]bool, len(providers))
-	for _, p := range providers {
-		m[p] = true
-	}
-	return &FakeOAuthHandler{svc: svc, cfg: cfg, providers: m}
+	return &FakeOAuthHandler{svc: svc, cfg: cfg, providers: providers}
 }
 
 // LoginRedirect bypasses real OAuth and immediately logs in with a fake account.
 func (h *FakeOAuthHandler) LoginRedirect(w http.ResponseWriter, r *http.Request) {
 	provider := identityv1.OAuthProvider(r.PathValue("provider"))
-	if !h.providers[provider] {
+	if !slices.Contains(h.providers, provider) {
 		redirectOAuthError(w, r, loginPath, dto.InvalidProvider())
 		return
 	}

@@ -532,8 +532,9 @@ func TestVoiceGateway(t *testing.T) {
 			t.Fatal("text session did not close")
 		}
 		g.mu.Lock()
-		defer g.mu.Unlock()
-		if g.active != 0 || g.inFlight != 0 || g.activeByUser[owner.ID] != 0 {
+		leaked := g.active != 0 || g.inFlight != 0 || g.activeByUser[owner.ID] != 0
+		g.mu.Unlock()
+		if leaked {
 			t.Fatal("text session reservation leaked")
 		}
 	})

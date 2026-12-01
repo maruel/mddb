@@ -30,6 +30,7 @@ linters:
     - gosec
     - gosmopolitan
     - grouper
+    - idiomcheck
     - iface
     - importas
     - inamedparam
@@ -63,6 +64,10 @@ linters:
       commentcheck:
         type: module
         description: Exported declarations need doc comments starting with their name; doc comments must attach to their declaration.
+        settings: {}
+      idiomcheck:
+        type: module
+        description: Owner's Go idioms for sets, test helpers, cleanups, sleeps and method tests.
         settings: {}
       methodfilecheck:
         type: module
