@@ -184,14 +184,28 @@ func TestBroker(t *testing.T) {
 	})
 	t.Run("Subscribe/Resume", func(t *testing.T) {
 		t.Parallel()
-		// continuous resumes for a reader that always had access.
-		continuous := func(cursor string) *Resume { return &Resume{Cursor: cursor} }
+		// reader always had access, under grant.
+		const reader ksid.ID = 1
+		grant := Grant{OrgMembership: 2}
+		continuous := func(cursor string) *Resume { return &Resume{Cursor: cursor, Grant: grant} }
+		// resume subscribes reader after cursor under grant, then leaves. It
+		// runs in a synctest bubble.
+		resume := func(t *testing.T, b *Broker, ws ksid.ID, grant Grant, cursor string) *Feed {
+			ctx, stop := context.WithCancel(t.Context())
+			feed, err := b.Subscribe(ctx, ws, reader, &EventInterest{All: true}, &Resume{Cursor: cursor, Grant: grant})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stop()
+			synctest.Wait()
+			return feed
+		}
 		t.Run("replays only the changes the interest selects", func(t *testing.T) {
 			t.Parallel()
 			b := NewBroker()
 			ws, target, foreign := ksid.NewID(), ksid.NewID(), ksid.NewID()
 			interest := &EventInterest{Nodes: []ksid.ID{target}}
-			first, err := b.Subscribe(t.Context(), ws, 0, interest, nil)
+			first, err := b.Subscribe(t.Context(), ws, reader, interest, continuous(""))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -201,7 +215,7 @@ func TestBroker(t *testing.T) {
 			}
 			// The live feed holds what a resumed one must replay.
 			want := []int64{(<-first.Events).Sequence(), (<-first.Events).Sequence()}
-			feed, err := b.Subscribe(t.Context(), ws, 0, interest, continuous(first.Cursor))
+			feed, err := b.Subscribe(t.Context(), ws, reader, interest, continuous(first.Cursor))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -227,7 +241,7 @@ func TestBroker(t *testing.T) {
 			const total = 40
 			b := NewBroker()
 			ws := ksid.NewID()
-			witness, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, nil)
+			witness, err := b.Subscribe(t.Context(), ws, reader, &EventInterest{All: true}, continuous(""))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -247,7 +261,7 @@ func TestBroker(t *testing.T) {
 					break
 				}
 			}
-			feed, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, continuous(cursor))
+			feed, err := b.Subscribe(t.Context(), ws, reader, &EventInterest{All: true}, continuous(cursor))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -270,82 +284,75 @@ func TestBroker(t *testing.T) {
 			}
 		})
 		t.Run("refuses cursors it cannot complete", func(t *testing.T) {
-			t.Parallel()
-			b := NewBroker()
-			ws := ksid.NewID()
-			first, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
-			epoch, rest, _ := strings.Cut(first.Cursor, ":")
-			_, seq, _ := strings.Cut(rest, ":")
-			latest, err := first.Position()
-			if err != nil {
-				t.Fatal(err)
-			}
-			prefix := epoch + ":" + ws.String() + ":"
-			for name, cursor := range map[string]string{
-				"empty":         "",
-				"garbage":       "garbage",
-				"non-canonical": prefix + "0" + seq,
-				"future":        prefix + strconv.FormatInt(latest+1, 10),
-				"negative":      prefix + "-1",
-				"epoch":         NewBroker().epoch + ":" + ws.String() + ":" + seq,
-				"workspace":     epoch + ":" + ksid.NewID().String() + ":" + seq,
-			} {
-				feed, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, continuous(cursor))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if feed.Resumed || len(feed.Events) != 0 || feed.Cursor != prefix+strconv.FormatInt(latest, 10) {
-					t.Errorf("%s: resumed=%t, %d replayed, cursor %q", name, feed.Resumed, len(feed.Events), feed.Cursor)
-				}
-			}
-			// The history keeps replayLimit changes; the cursor before the first
-			// evicted one can no longer resume.
-			for range replayLimit {
-				b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
-			}
-			if feed, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, continuous(first.Cursor)); err != nil || feed.Resumed {
-				t.Fatalf("evicted cursor resumed=%t, err=%v", feed.Resumed, err)
-			}
-			oldest := prefix + strconv.FormatInt(latest, 10)
-			if feed, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, continuous(oldest)); err != nil || !feed.Resumed || len(feed.Events) != replayLimit {
-				t.Fatalf("oldest retained cursor resumed=%t replayed=%d, err=%v", feed.Resumed, len(feed.Events), err)
-			}
-		})
-		t.Run("requires access since the cursor's position", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				b := NewBroker()
 				ws := ksid.NewID()
-				start := time.Now()
-				first, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, nil)
+				first, err := b.Subscribe(t.Context(), ws, reader, &EventInterest{All: true}, continuous(""))
 				if err != nil {
 					t.Fatal(err)
 				}
-				time.Sleep(time.Second)
-				published := time.Now()
 				b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
-				changed := (<-first.Events).ChangeID
-				time.Sleep(time.Second)
+				epoch, rest, _ := strings.Cut(first.Cursor, ":")
+				_, seq, _ := strings.Cut(rest, ":")
+				latest, err := first.Position()
+				if err != nil {
+					t.Fatal(err)
+				}
+				prefix := epoch + ":" + ws.String() + ":"
+				for name, cursor := range map[string]string{
+					"empty":         "",
+					"garbage":       "garbage",
+					"non-canonical": prefix + "0" + seq,
+					"future":        prefix + strconv.FormatInt(latest+1, 10),
+					"negative":      prefix + "-1",
+					"epoch":         NewBroker().epoch + ":" + ws.String() + ":" + seq,
+					"workspace":     epoch + ":" + ksid.NewID().String() + ":" + seq,
+				} {
+					feed := resume(t, b, ws, grant, cursor)
+					if feed.Resumed || len(feed.Events) != 0 || feed.Cursor != prefix+strconv.FormatInt(latest, 10) {
+						t.Errorf("%s: resumed=%t, %d replayed, cursor %q", name, feed.Resumed, len(feed.Events), feed.Cursor)
+					}
+				}
+				// The history keeps replayLimit changes; the cursor before the first
+				// evicted one can no longer resume.
+				for range replayLimit {
+					b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
+				}
+				if feed := resume(t, b, ws, grant, first.Cursor); feed.Resumed {
+					t.Fatal("evicted cursor resumed")
+				}
+				oldest := prefix + strconv.FormatInt(latest, 10)
+				if feed := resume(t, b, ws, grant, oldest); !feed.Resumed || len(feed.Events) != replayLimit {
+					t.Fatalf("oldest retained cursor resumed=%t replayed=%d", feed.Resumed, len(feed.Events))
+				}
+			})
+		})
+		t.Run("resumes from where the reader's grant was first presented", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := NewBroker()
+				ws := ksid.NewID()
+				// Another reader starts the history, and a change precedes the
+				// reader's first stream.
+				other, err := b.Subscribe(t.Context(), ws, reader+1, &EventInterest{All: true}, continuous(""))
+				if err != nil {
+					t.Fatal(err)
+				}
+				b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
+				first := resume(t, b, ws, grant, "")
+				b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
+				// The cases run in order: each grant change restarts the position.
 				for _, tc := range []struct {
 					name    string
+					grant   Grant
 					cursor  string
-					since   time.Time
 					resumed bool
 				}{
-					{"continuous member", changed, published.Add(-time.Millisecond), true},
-					{"tie", changed, published, false},
-					{"admitted after the change", changed, published.Add(time.Millisecond), false},
-					{"continuous since the history began", first.Cursor, start.Add(-time.Millisecond), true},
-					{"admitted when the history began", first.Cursor, start, false},
+					{"from its first stream", grant, first.Cursor, true},
+					{"before its first stream", grant, other.Cursor, false},
+					{"under a new role", Grant{OrgMembership: 2, OrgRoleVersion: 1}, first.Cursor, false},
+					{"under the former grant again", grant, first.Cursor, false},
 				} {
-					feed, err := b.Subscribe(t.Context(), ws, 0, &EventInterest{All: true}, &Resume{Cursor: tc.cursor, AccessSince: tc.since})
-					if err != nil {
-						t.Fatal(err)
-					}
-					if feed.Resumed != tc.resumed {
+					if feed := resume(t, b, ws, tc.grant, tc.cursor); feed.Resumed != tc.resumed {
 						t.Errorf("%s: resumed=%t", tc.name, feed.Resumed)
 					}
 				}
@@ -355,27 +362,16 @@ func TestBroker(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				b := NewBroker()
 				ws := ksid.NewID()
-				// resume subscribes after cursor, then leaves.
-				resume := func(cursor string) *Feed {
-					ctx, stop := context.WithCancel(t.Context())
-					feed, err := b.Subscribe(ctx, ws, 0, &EventInterest{All: true}, continuous(cursor))
-					if err != nil {
-						t.Fatal(err)
-					}
-					stop()
-					synctest.Wait()
-					return feed
-				}
-				first := resume("")
+				first := resume(t, b, ws, grant, "")
 				time.Sleep(replayRetention - time.Second)
 				// A change published while nobody listens still reaches the resumed feed.
 				b.Publish(ws, &dto.WorkspaceEvent{Type: dto.EventNodeCreated})
-				if feed := resume(first.Cursor); !feed.Resumed || len(feed.Events) != 1 {
+				if feed := resume(t, b, ws, grant, first.Cursor); !feed.Resumed || len(feed.Events) != 1 {
 					t.Fatalf("resumed=%t replayed=%d", feed.Resumed, len(feed.Events))
 				}
 				// The latest departure restarts the period.
 				time.Sleep(replayRetention - time.Second)
-				if feed := resume(first.Cursor); !feed.Resumed {
+				if feed := resume(t, b, ws, grant, first.Cursor); !feed.Resumed {
 					t.Fatal("history expired before replayRetention")
 				}
 				// A subscriber keeps the history, and its live feed, past the period.
@@ -389,13 +385,13 @@ func TestBroker(t *testing.T) {
 				if len(live.Events) != 1 {
 					t.Fatal("live feed missed a change")
 				}
-				if feed := resume(first.Cursor); !feed.Resumed {
+				if feed := resume(t, b, ws, grant, first.Cursor); !feed.Resumed {
 					t.Fatal("history expired under a subscriber")
 				}
 				stop()
 				synctest.Wait()
 				time.Sleep(replayRetention)
-				if feed := resume(first.Cursor); feed.Resumed {
+				if feed := resume(t, b, ws, grant, first.Cursor); feed.Resumed {
 					t.Fatal("history outlived replayRetention")
 				}
 			})

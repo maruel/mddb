@@ -465,17 +465,13 @@
             }
           ]
         },
-        "role_since": {
-          "description": "RoleSince is when Role last changed. It is zero until the first change,\nand rows written before the field existed never hold it: for both, Role\ndates from Created.",
-          "allOf": [
-            {
-              "type": [
-                "number",
-                "null"
-              ],
-              "description": "Seconds since the Unix epoch, with millisecond precision."
-            }
-          ]
+        "role_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "RoleVersion counts the changes of Role since the membership's creation.\nEach change increments it, so it identifies the role's current tenure."
         },
         "user_id": {
           "type": [

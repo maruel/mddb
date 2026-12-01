@@ -16,7 +16,6 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
@@ -565,57 +564,52 @@ func TestGoModeSubscriptionReadmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	synctest.Test(t, func(t *testing.T) {
-		// Both admissions happen on the bubble's clock, so the second one is
-		// strictly later.
-		readmit := func() {
-			m, err := env.orgMemService.Get(u.ID, ws.OrganizationID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := env.orgMemService.Delete(m.ID); err != nil {
-				t.Fatal(err)
-			}
-			env.services.Broker.Publish(wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: page.ID, Aspects: []dto.EventAspect{dto.EventAspectBody}})
-			// Membership times have millisecond precision.
-			time.Sleep(2 * time.Millisecond)
-			if _, err := env.orgMemService.Create(u.ID, ws.OrganizationID, m.Role); err != nil {
-				t.Fatal(err)
-			}
-		}
-		readmit()
-		admitted := workspaceAdmission(t, env.services, u, wsID)
-		reg := &workspaceRegistry{svc: env.services, user: u, wsID: wsID, access: admitted, focus: newVoiceFocusState()}
-		uri := reg.nodeURI(page.ID)
-		seq, err := reg.SubscribeResourceUpdates(t.Context(), &mcp.SubscriptionsListenParams{Notifications: mcp.SubscriptionFilter{ResourceSubscriptions: []string{uri, voiceItemsURI}}})
+	// readmit recreates the organization membership, which gives it a new ID.
+	readmit := func() {
+		m, err := env.orgMemService.Get(u.ID, ws.OrganizationID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		next, stop := iter.Pull2(seq)
-		t.Cleanup(stop)
+		if err := env.orgMemService.Delete(m.ID); err != nil {
+			t.Fatal(err)
+		}
 		env.services.Broker.Publish(wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: page.ID, Aspects: []dto.EventAspect{dto.EventAspectBody}})
-		if update, err, ok := next(); !ok || err != nil || !slices.Equal(update.ResourceURIs, []string{uri}) {
-			t.Fatalf("admitted update = %#v %v %t", update, err, ok)
+		if _, err := env.orgMemService.Create(u.ID, ws.OrganizationID, m.Role); err != nil {
+			t.Fatal(err)
 		}
-		// The stream is parked in yield, so the gap's event waits in its queue.
-		readmit()
-		if readmitted := workspaceAdmission(t, env.services, u, wsID); readmitted.Role != admitted.Role || !readmitted.Since.After(admitted.Since) {
-			t.Fatalf("re-admission %+v, admission %+v", readmitted, admitted)
-		}
-		update, err, ok := next()
-		if !ok || err != nil {
-			t.Fatalf("withdrawal = %v %t", err, ok)
-		}
-		want := []string{uri, voiceItemsURI}
-		slices.Sort(want)
-		slices.Sort(update.ResourceURIs)
-		if !slices.Equal(update.ResourceURIs, want) {
-			t.Fatalf("withdrawal = %#v, want %q", update, want)
-		}
-		if update, err, ok := next(); ok {
-			t.Fatalf("stream continued after re-admission: %#v %v", update, err)
-		}
-	})
+	}
+	readmit()
+	admitted := workspaceAdmission(t, env.services, u, wsID)
+	reg := &workspaceRegistry{svc: env.services, user: u, wsID: wsID, access: admitted, focus: newVoiceFocusState()}
+	uri := reg.nodeURI(page.ID)
+	seq, err := reg.SubscribeResourceUpdates(t.Context(), &mcp.SubscriptionsListenParams{Notifications: mcp.SubscriptionFilter{ResourceSubscriptions: []string{uri, voiceItemsURI}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, stop := iter.Pull2(seq)
+	t.Cleanup(stop)
+	env.services.Broker.Publish(wsID, &dto.WorkspaceEvent{Type: dto.EventNodeUpdated, NodeID: page.ID, Aspects: []dto.EventAspect{dto.EventAspectBody}})
+	if update, err, ok := next(); !ok || err != nil || !slices.Equal(update.ResourceURIs, []string{uri}) {
+		t.Fatalf("admitted update = %#v %v %t", update, err, ok)
+	}
+	// The stream is parked in yield, so the gap's event waits in its queue.
+	readmit()
+	if readmitted := workspaceAdmission(t, env.services, u, wsID); readmitted.Role != admitted.Role || readmitted.Grant == admitted.Grant {
+		t.Fatalf("re-admission %+v, admission %+v", readmitted, admitted)
+	}
+	update, err, ok := next()
+	if !ok || err != nil {
+		t.Fatalf("withdrawal = %v %t", err, ok)
+	}
+	want := []string{uri, voiceItemsURI}
+	slices.Sort(want)
+	slices.Sort(update.ResourceURIs)
+	if !slices.Equal(update.ResourceURIs, want) {
+		t.Fatalf("withdrawal = %#v, want %q", update, want)
+	}
+	if update, err, ok := next(); ok {
+		t.Fatalf("stream continued after re-admission: %#v %v", update, err)
+	}
 }
 
 func pageRevision(t *testing.T, ctx context.Context, ws *content.WorkspaceFileStore, id ksid.ID) string {

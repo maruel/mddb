@@ -337,15 +337,14 @@ func (s *Services) ActiveWorkspaceID(user *identityv1.User) ksid.ID {
 // WorkspaceAccess is a user's current access to a workspace.
 type WorkspaceAccess struct {
 	Role identityv1.WorkspaceRole
-	// Since is a lower bound of when the access that Role reflects became
-	// continuous: the latest of the creation of the memberships that admit the
-	// user and of the organization role's last change. An owner or admin is
-	// admitted by the organization membership alone; a member or guest also by
-	// the workspace membership. Removing and recreating a membership, or
-	// promoting an organization member to admin, which admits it to every
-	// workspace of the organization, moves it forward. A workspace role change
-	// does not: the workspace stream delivers the same events to every role.
-	Since time.Time
+	// Grant identifies the uninterrupted access that Role reflects. An owner or
+	// admin is admitted by the organization membership alone; a member or guest
+	// also by the workspace membership. Removing and recreating a membership
+	// gives it a new ID, and changing the organization role, such as promoting
+	// a member to admin, which admits it to every workspace of the
+	// organization, moves its RoleVersion. A workspace role change does not
+	// change Grant: the workspace stream delivers the same events to every role.
+	Grant sse.Grant
 }
 
 // WorkspaceAccess applies current workspace membership and the organization owner/admin override.
@@ -360,12 +359,7 @@ func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (Works
 	if err != nil {
 		return WorkspaceAccess{}, dto.Forbidden("Forbidden: not a member of this organization")
 	}
-	// RoleSince is zero until the first role change and in rows released
-	// binaries wrote; Created then dates the role, and the maximum keeps it.
-	access := WorkspaceAccess{Since: orgMem.Created.AsTime()}
-	if t := orgMem.RoleSince.AsTime(); t.After(access.Since) {
-		access.Since = t
-	}
+	access := WorkspaceAccess{Grant: sse.Grant{OrgMembership: orgMem.ID, OrgRoleVersion: orgMem.RoleVersion}}
 	if orgMem.Role == identityv1.OrgRoleOwner || orgMem.Role == identityv1.OrgRoleAdmin {
 		access.Role = identityv1.WSRoleAdmin
 		return access, nil
@@ -374,9 +368,7 @@ func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (Works
 	if err != nil {
 		return WorkspaceAccess{}, dto.Forbidden("Forbidden: not a member of this workspace")
 	}
-	if t := wsMem.Created.AsTime(); t.After(access.Since) {
-		access.Since = t
-	}
+	access.Grant.WSMembership = wsMem.ID
 	access.Role = wsMem.Role
 	return access, nil
 }

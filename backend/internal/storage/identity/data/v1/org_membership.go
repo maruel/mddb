@@ -39,10 +39,9 @@ type OrganizationMembership struct {
 	OrganizationID ksid.ID          `json:"organization_id" jsonschema:"description=Organization ID the user is a member of"`
 	Role           OrganizationRole `json:"role" jsonschema:"description=User role within the organization (owner/admin/member/guest)"`
 	Created        apidto.Time      `json:"created" jsonschema:"description=Membership creation timestamp"`
-	// RoleSince is when Role last changed. It is zero until the first change,
-	// and rows written before the field existed never hold it: for both, Role
-	// dates from Created.
-	RoleSince apidto.Time `json:"role_since,omitzero"`
+	// RoleVersion counts the changes of Role since the membership's creation.
+	// Each change increments it, so it identifies the role's current tenure.
+	RoleVersion uint64 `json:"role_version,omitzero"`
 }
 
 // Clone returns a copy of the OrganizationMembership.

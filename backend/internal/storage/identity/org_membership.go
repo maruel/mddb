@@ -175,7 +175,7 @@ func (s *OrganizationMembershipService) SetRole(id ksid.ID, role identityv1.Orga
 	return s.table.Modify(id, func(m *identityv1.OrganizationMembership) error {
 		if m.Role != role {
 			m.Role = role
-			m.RoleSince = apidto.Now()
+			m.RoleVersion++
 		}
 		return nil
 	})

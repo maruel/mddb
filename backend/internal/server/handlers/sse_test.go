@@ -208,14 +208,6 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("resumption", func(t *testing.T) {
-			// member returns a fixture whose viewer was admitted before any
-			// stream position: synctest time stands still otherwise, and a
-			// position at the admission instant cannot resume.
-			member := func(t *testing.T) *sseFixture {
-				f := newSSEFixture(t)
-				time.Sleep(time.Millisecond)
-				return f
-			}
 			publish := func(f *sseFixture, n int) []string {
 				nodes := make([]string, 0, n)
 				for range n {
@@ -229,7 +221,7 @@ func TestSSEHandler(t *testing.T) {
 				for _, via := range []string{"Last-Event-ID", "cursor", "Last-Event-ID over cursor"} {
 					t.Run(via, func(t *testing.T) {
 						synctest.Test(t, func(t *testing.T) {
-							f := member(t)
+							f := newSSEFixture(t)
 							first := f.open(t, "", "")
 							seen := publish(f, 2)
 							if got, _ := first.read(t); !slices.Equal(got, seen) {
@@ -262,7 +254,7 @@ func TestSSEHandler(t *testing.T) {
 			})
 			t.Run("a native reconnect before any change resumes", func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
-					f := member(t)
+					f := newSSEFixture(t)
 					first := f.open(t, "", "")
 					first.stop()
 					synctest.Wait()
@@ -277,7 +269,7 @@ func TestSSEHandler(t *testing.T) {
 				for _, name := range []string{"none", "garbage", "another process", "older than the history", "another workspace"} {
 					t.Run(name, func(t *testing.T) {
 						synctest.Test(t, func(t *testing.T) {
-							f := member(t)
+							f := newSSEFixture(t)
 							first := f.open(t, "", "")
 							cursor := first.server.ChangeID
 							first.stop()
@@ -317,12 +309,11 @@ func TestSSEHandler(t *testing.T) {
 				for _, change := range []string{"workspace membership", "organization membership", "new member", "promotion to admin"} {
 					t.Run(change, func(t *testing.T) {
 						synctest.Test(t, func(t *testing.T) {
-							f := member(t)
+							f := newSSEFixture(t)
 							first := f.open(t, "", "")
 							first.stop()
 							synctest.Wait()
 							publish(f, 1)
-							time.Sleep(time.Millisecond)
 							switch change {
 							case "new member":
 								f.admitUser(t, "newcomer@example.com")
@@ -334,7 +325,6 @@ func TestSSEHandler(t *testing.T) {
 							default:
 								f.readmit(t, change)
 							}
-							time.Sleep(time.Millisecond)
 							publish(f, 1)
 							next := f.open(t, first.server.ChangeID, "")
 							if got, _ := next.read(t); next.server.Resumed || len(got) != 0 {
@@ -344,10 +334,70 @@ func TestSSEHandler(t *testing.T) {
 					})
 				}
 			})
-			t.Run("an admin's access dates from the organization membership only", func(t *testing.T) {
+			t.Run("a member admitted after the last change resumes from its first server event", func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
-					// A role set at creation leaves RoleSince zero, as in rows
-					// released binaries wrote; Created dates the access.
+					f := newSSEFixture(t)
+					// The first viewer's stream starts the history the change enters.
+					f.open(t, "", "")
+					publish(f, 1)
+					f.admitUser(t, "newcomer@example.com")
+					first := f.open(t, "", "")
+					first.stop()
+					synctest.Wait()
+					missed := publish(f, 1)
+					next := f.open(t, first.server.ChangeID, "")
+					if got, _ := next.read(t); !next.server.Resumed || !slices.Equal(got, missed) {
+						t.Fatalf("server event = %+v, changes %q, want resumed with %q", next.server, got, missed)
+					}
+				})
+			})
+			t.Run("a clock stepped backwards", func(t *testing.T) {
+				t.Run("between admission and publication still resumes", func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						// The membership was written an hour before the clock
+						// stepped back by an hour, so it dates after every change.
+						f := newSSEFixture(t)
+						f.shiftAdmission(t, time.Hour)
+						first := f.open(t, "", "")
+						live := publish(f, 1)
+						got, cursor := first.read(t)
+						if !slices.Equal(got, live) {
+							t.Fatalf("live = %q, want %q", got, live)
+						}
+						first.stop()
+						synctest.Wait()
+						missed := publish(f, 1)
+						next := f.open(t, cursor, "")
+						if got, _ := next.read(t); !next.server.Resumed || !slices.Equal(got, missed) {
+							t.Fatalf("server event = %+v, changes %q, want resumed with %q", next.server, got, missed)
+						}
+					})
+				})
+				t.Run("between publication and re-admission replays nothing", func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						// The change is published while the viewer has no access; the
+						// clock then steps back an hour and the viewer is admitted
+						// again, so the new membership dates before the change.
+						f := newSSEFixture(t)
+						first := f.open(t, "", "")
+						first.stop()
+						synctest.Wait()
+						f.dropWorkspaceMembership(t)
+						publish(f, 1)
+						if _, err := f.svc.WSMembership.Create(f.user.ID, f.wsID, identityv1.WSRoleViewer); err != nil {
+							t.Fatal(err)
+						}
+						f.shiftAdmission(t, -time.Hour)
+						next := f.open(t, first.server.ChangeID, "")
+						if got, _ := next.read(t); next.server.Resumed || len(got) != 0 {
+							t.Fatalf("server event = %+v, replayed %q", next.server, got)
+						}
+					})
+				})
+			})
+			t.Run("an admin's access rests on the organization membership only", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					// A role set at creation leaves RoleVersion zero.
 					f := newSSEFixture(t)
 					ws, err := f.svc.Workspace.Get(f.wsID)
 					if err != nil {
@@ -365,15 +415,13 @@ func TestSSEHandler(t *testing.T) {
 						t.Fatal(err)
 					}
 					f.dropWorkspaceMembership(t)
-					want := WorkspaceAccess{Role: identityv1.WSRoleAdmin, Since: m.Created.AsTime()}
-					if access, apiErr := f.svc.WorkspaceAccess(f.user, f.wsID); apiErr != nil || m.RoleSince.UnixMilli() != 0 || access != want {
+					want := WorkspaceAccess{Role: identityv1.WSRoleAdmin, Grant: sse.Grant{OrgMembership: m.ID}}
+					if access, apiErr := f.svc.WorkspaceAccess(f.user, f.wsID); apiErr != nil || m.RoleVersion != 0 || access != want {
 						t.Fatalf("access %+v, %v; membership %+v", access, apiErr, m)
 					}
-					time.Sleep(time.Millisecond)
 					first := f.open(t, "", "")
 					// A workspace membership does not admit an admin: adding one
-					// neither moves Since nor ends the open stream.
-					time.Sleep(time.Millisecond)
+					// neither changes Grant nor ends the open stream.
 					if _, err := f.svc.WSMembership.Create(f.user.ID, f.wsID, identityv1.WSRoleViewer); err != nil {
 						t.Fatal(err)
 					}
@@ -396,7 +444,7 @@ func TestSSEHandler(t *testing.T) {
 			})
 			t.Run("a cursor does not bypass admission", func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
-					f := member(t)
+					f := newSSEFixture(t)
 					first := f.open(t, "", "")
 					first.stop()
 					synctest.Wait()
@@ -572,8 +620,6 @@ func (f *sseFixture) change(t *testing.T, change string) {
 			t.Fatal(err)
 		}
 	case "re-admission":
-		// Memberships record their creation in milliseconds.
-		time.Sleep(time.Millisecond)
 		f.readmit(t, "workspace membership")
 	case "session":
 		if err := f.svc.Session.Revoke(f.session.ID); err != nil {
@@ -624,6 +670,21 @@ func (f *sseFixture) dropWorkspaceMembership(t *testing.T) {
 	m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
 	if err == nil {
 		err = f.svc.WSMembership.Delete(m.ID)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// shiftAdmission moves the recorded creation of the viewer's workspace
+// membership by d, as a wall clock stepped by -d after the write would.
+func (f *sseFixture) shiftAdmission(t *testing.T, d time.Duration) {
+	m, err := f.svc.WSMembership.Get(f.user.ID, f.wsID)
+	if err == nil {
+		_, err = f.svc.WSMembership.Modify(m.ID, func(m *identityv1.WorkspaceMembership) error {
+			m.Created = apidto.FromTime(m.Created.AsTime().Add(d))
+			return nil
+		})
 	}
 	if err != nil {
 		t.Fatal(err)

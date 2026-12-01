@@ -44,7 +44,6 @@ type Change struct {
 	dto.WorkspaceEvent
 
 	id        int64
-	published time.Time
 	frameOnce sync.Once
 	frame     []byte
 	frameErr  error
@@ -194,16 +193,24 @@ func NewBroker() *Broker {
 // streams use zero and retain their transport-owned session admission. Overflow discards queued effects
 // and delivers a scope-local resync without actor, request or target identities.
 //
-// A non-nil resume continues the feed when its cursor comes from this process
-// and workspace, the retained history still covers it, and the reader has had
-// access since the cursor's position: that position was reached strictly
-// after resume.AccessSince, at the millisecond precision of stored
-// memberships, so a tie fails. The position's time is the publication of the
-// latest retained change at or before it, or the start of the history: a lower
-// bound, so the check errs toward refusing. A resumed feed's Events then
-// receives, under the publisher lock, the retained changes after the cursor
-// that interest selects, then every later publication, without a gap or a
-// duplicate. Otherwise the feed is not Resumed and the reader must resync.
+// A non-nil resume needs a nonzero screenUser, the reader it identifies. For
+// each reader of the retained history, the broker remembers the position at
+// which a subscription first presented the reader's current resume.Grant. The
+// caller read the grant before subscribing, so the access it names began
+// before that position. The feed resumes when its cursor comes from this
+// process and workspace, the retained history still covers it, and it is at
+// or after that position: every change after the cursor was then published
+// after the grant's access began. The broker does not know whether that
+// access stayed in effect: the grant may have ended between the caller's read
+// and the subscription. The caller must therefore reread the access before it
+// delivers each change and end the feed once the grant is no longer current,
+// as the SSE handler does. Another grant restarts the position, so a cursor
+// from an earlier access does not resume. The decision compares positions,
+// never wall-clock times, so a clock step cannot misorder it. A resumed feed's
+// Events then receives, under the publisher lock, the retained changes after
+// the cursor that interest selects, then every later publication, without a
+// gap or a duplicate. Otherwise the feed is not Resumed and the reader must
+// resync.
 func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, interest *EventInterest, resume *Resume) (*Feed, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -216,7 +223,7 @@ func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, intere
 		// A new history starts at a position of its own, so a cursor issued for
 		// a forgotten history of this workspace is older than its floor.
 		b.eventID++
-		w = &workspaceFeed{subs: make(map[*subscriber]struct{}), floor: b.eventID, floorTime: time.Now()}
+		w = &workspaceFeed{subs: make(map[*subscriber]struct{}), admitted: make(map[ksid.ID]admission), floor: b.eventID}
 		b.workspaces[wsID] = w
 	}
 	if screenUser != 0 {
@@ -234,7 +241,12 @@ func (b *Broker) Subscribe(ctx context.Context, wsID, screenUser ksid.ID, intere
 	sub.setInterest(interest)
 	feed := &Feed{Events: sub.ch, Wake: sub.wake, Cursor: b.cursorLocked(wsID, b.eventID), broker: b, sub: sub, ctx: ctx}
 	if resume != nil {
-		if after, ok := b.parseCursorLocked(wsID, resume.Cursor); ok && after >= w.floor && w.reachedAt(after).UnixMilli() > resume.AccessSince.UnixMilli() {
+		a, ok := w.admitted[screenUser]
+		if !ok || a.grant != resume.Grant {
+			a = admission{grant: resume.Grant, at: b.eventID}
+			w.admitted[screenUser] = a
+		}
+		if after, ok := b.parseCursorLocked(wsID, resume.Cursor); ok && after >= w.floor && after >= a.at {
 			for _, c := range w.recent {
 				if c.id > after && sub.matches(&c.WorkspaceEvent) {
 					sub.ch <- c
@@ -272,7 +284,7 @@ func (b *Broker) Publish(wsID ksid.ID, event *dto.WorkspaceEvent) {
 		// Nobody receives this change, and a later history starts after it.
 		return
 	}
-	change := &Change{WorkspaceEvent: *event, id: b.eventID, published: time.Now()}
+	change := &Change{WorkspaceEvent: *event, id: b.eventID}
 	change.Aspects = slices.Clone(event.Aspects)
 	change.AffectedIDs = slices.Clone(event.AffectedIDs)
 	change.SummaryParents = slices.Clone(event.SummaryParents)
@@ -339,20 +351,32 @@ func (b *Broker) parseCursorLocked(wsID ksid.ID, cursor string) (int64, bool) {
 type Resume struct {
 	// Cursor is the latest change_id the reader handled.
 	Cursor string
-	// AccessSince is when the reader's current, uninterrupted access to the
-	// workspace began, from the admission that the caller performed.
-	AccessSince time.Time
+	// Grant is the reader's current access to the workspace, from the
+	// admission that the caller performed.
+	Grant Grant
+}
+
+// Grant identifies one uninterrupted access of a reader to a workspace: the
+// memberships that admit it and the version of its organization role. Every
+// field changes when that access ends and begins again: a recreated membership
+// gets a new ID, and a role change increments the version.
+type Grant struct {
+	OrgMembership  ksid.ID
+	OrgRoleVersion uint64
+	// WSMembership is zero when the organization role alone admits the reader.
+	WSMembership ksid.ID
 }
 
 // workspaceFeed holds the subscribers of a workspace and its recent changes.
 type workspaceFeed struct {
 	subs map[*subscriber]struct{}
+	// admitted holds, for each resuming reader of this history, its latest
+	// grant and the position at which a subscription first presented it.
+	admitted map[ksid.ID]admission
 	// recent holds the latest changes, oldest first. It holds every change of
-	// the workspace published after floor. floorTime is when the history
-	// reached floor: its creation, or the publication of the evicted change.
-	recent    []*Change
-	floor     int64
-	floorTime time.Time
+	// the workspace published after floor.
+	recent []*Change
+	floor  int64
 	// idleSince is when the latest departure left subs empty.
 	idleSince time.Time
 }
@@ -363,22 +387,15 @@ func (w *workspaceFeed) record(c *Change) {
 		return
 	}
 	w.floor = w.recent[0].id
-	w.floorTime = w.recent[0].published
 	copy(w.recent, w.recent[1:])
 	w.recent[len(w.recent)-1] = c
 }
 
-// reachedAt returns a lower bound of when the history reached position after,
-// which must be at least floor.
-func (w *workspaceFeed) reachedAt(after int64) time.Time {
-	t := w.floorTime
-	for _, c := range w.recent {
-		if c.id > after {
-			break
-		}
-		t = c.published
-	}
-	return t
+// admission is the position at which a subscription first presented a
+// reader's grant.
+type admission struct {
+	grant Grant
+	at    int64
 }
 
 // idleWorkspace records the departure of the last subscriber of a workspace.

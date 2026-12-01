@@ -54,11 +54,11 @@ type SSEHandler struct {
 // replays the changes after the cursor that the broker still retains, then
 // continues live. A missing, malformed, foreign or expired cursor starts a
 // stream that is not resumed: the client must refresh over REST. So does a
-// cursor whose position predates the memberships that admit the user now, as
-// after a removal and re-admission: a live stream would not have delivered
-// the changes in between. The server
-// event's id is the position the stream starts after, so a native reconnect
-// before the first change still resumes.
+// cursor older than the first stream the user opened under the memberships and
+// organization role that admit it now, as after a removal and re-admission: a live stream would
+// not have delivered the changes in between. The server event's id is the
+// position the stream starts after, so a reconnect from it resumes, even
+// before the first change and for a user admitted after the latest one.
 //
 // Revocation contract. Admission binds a stream to its login session, its
 // workspace and the user's effective role there; switching the account's
@@ -107,7 +107,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	resume := &workspacefeed.Resume{Cursor: r.Header.Get("Last-Event-ID"), AccessSince: access.Since}
+	resume := &workspacefeed.Resume{Cursor: r.Header.Get("Last-Event-ID"), Grant: access.Grant}
 	if resume.Cursor == "" {
 		resume.Cursor = r.URL.Query().Get("cursor")
 	}
