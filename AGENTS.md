@@ -9,6 +9,8 @@ data as Markdown, JSONL, and assets in git repositories. Read [backend/AGENTS.md
 - Run `make git-hooks` before the first change.
 - After a change, run `make fix`, then `make verify`, the read-only pre-push gate. `make test` runs Go and
   frontend unit tests; `make coverage` reports their coverage.
+- `make verify` lints the default Go build. After a change to an `e2e`-tagged or Windows-only Go file, also run
+  `make lint-variants`; CI runs it after `make verify`.
 - After a UI or API change, also run `make test-e2e`. The server log is at `data-e2e/server.log`.
 - After a visible UI change, run `make screenshots-update` and commit the documentation captures.
 - `make` lists the common targets and their cost.

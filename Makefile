@@ -1,7 +1,7 @@
 # Build, verify, test, and development commands.
 
 .DEFAULT_GOAL := help
-.PHONY: help build coverage fix git-hooks frontend-build screenshots-update test test-smoke test-e2e test-e2e-go types verify custom-gcl benchmark
+.PHONY: help build coverage fix git-hooks frontend-build lint-variants screenshots-update test test-smoke test-e2e test-e2e-go types verify custom-gcl benchmark
 
 FRONTEND_STAMP=node_modules/.modules.yaml
 
@@ -28,6 +28,7 @@ help:
 	@echo 'Available targets:'
 	@printf '  %-24s - %s\n' 'make fix' 'Apply every autofix and regenerate the SDK, storage schemas, and file index'
 	@printf '  %-24s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
+	@printf '  %-24s - %s\n' 'make lint-variants' 'Lint the e2e and Windows Go variants that verify skips (CI runs it)'
 	@printf '  %-24s - %s\n' 'make test' 'Run unit tests'
 	@printf '  %-24s - %s\n' 'make test-e2e' 'Run Playwright e2e tests (slow, parallel); FILES=e2e/x.spec.ts[:LINE] runs only those'
 	@printf '  %-24s - %s\n' 'make test-smoke' 'Run the live Gemini voice gateway smoke test (slow, needs GEMINI_API_KEY)'
@@ -116,12 +117,22 @@ verify: custom-gcl $(FRONTEND_STAMP)
 		'files=$$(git ls-files "*.sh" "scripts/hooks/*"); [ -z "$$files" ] || go tool shfmt -d $$files' \
 		'uv run --locked python scripts/lint_binaries.py && uv run --locked python scripts/update_agents_file_index.py --check'
 
+# verify and fix lint the default build, which selects the !e2e files. These
+# passes lint the other variants: the e2e build and the Windows (!unix) files.
+# They stay out of verify to keep it fast; CI runs them after verify.
+lint-variants: custom-gcl
+	@./custom-gcl run --show-stats=false --build-tags e2e ./...
+	@GOOS=windows ./custom-gcl run --show-stats=false ./...
+
 # Regenerate the SDK and storage schemas, apply every autofix, then refresh the
 # generated file index. Order matters:
 # the stylelint fixer runs last because its cascade-sensitive rewrites must not
 # be undone by another formatter, and the index refresh runs after fixes so the
 # index matches the fixed tree. Does not re-check; run verify for that.
 fix: custom-gcl $(FRONTEND_STAMP) types
+	@# The plugin fixes only within a file; the standalone fixer also moves code
+	@# across files. It runs the version .custom-gcl.yml pins.
+	@go run github.com/maruel/methodfilecheck/cmd/methodfilecheck@$$(awk '/maruel\/methodfilecheck$$/ {getline; print $$2}' .custom-gcl.yml) -fix ./...
 	@./custom-gcl run --show-stats=false ./... --fix
 	@go tool golangci-lint fmt
 	@# Type-aware ESLint reads the CSS Module declarations, so regenerate them

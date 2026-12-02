@@ -66,6 +66,8 @@ jobs:
       - name: Verify (format check and lint)
         if: runner.os == 'Linux'
         run: make verify
+      - if: runner.os == 'Linux'
+        run: make lint-variants
       # Build & Test
       - name: Build and verify the generated files are committed
         if: runner.os == 'Linux'
