@@ -6,11 +6,15 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BUILD_MARKER = ROOT_DIR / "backend" / "frontend" / "dist" / "index.html.br"
+# The manifest and lockfile stand for the installed packages: a dependency roll
+# changes the bundle without touching a frontend source.
 SOURCES = (
     "frontend/index.html",
     "frontend/manifest.json",
     "frontend/public",
     "frontend/src",
+    "package.json",
+    "pnpm-lock.yaml",
     "sdk/mddb/ts",
     "vite.config.ts",
 )
