@@ -168,7 +168,6 @@ func TestIndex(t *testing.T) {
 
 		// Test lookup - multiple rows with same key
 		ids := collectIDs(byFirstLetter.Iter("a"))
-		slices.Sort(ids)
 		if !slices.Equal(ids, []int{1, 2}) {
 			t.Errorf("Iter(a) = %v, want [1, 2]", ids)
 		}
@@ -223,7 +222,6 @@ func TestIndex(t *testing.T) {
 		})
 
 		ids := collectIDs(byFirstLetter.Iter("a"))
-		slices.Sort(ids)
 		if !slices.Equal(ids, []int{1, 2}) {
 			t.Errorf("Iter(a) = %v, want [1, 2]", ids)
 		}
@@ -257,6 +255,28 @@ func TestIndex(t *testing.T) {
 		}
 		if count != 2 {
 			t.Errorf("Early termination count = %d, want 2", count)
+		}
+	})
+
+	t.Run("IterIDOrder", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "test.jsonl")
+		table, err := NewTable[*testRow](path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		byFirstLetter := NewIndex(table, func(r *testRow) string {
+			return string(r.Name[0])
+		})
+		// Enough rows that map iteration order would almost surely differ.
+		want := make([]int, 64)
+		for i := range want {
+			want[i] = i + 1
+			if err := table.Append(&testRow{ID: i + 1, Name: "a"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := collectIDs(byFirstLetter.Iter("a")); !slices.Equal(got, want) {
+			t.Errorf("Iter(a) = %v, want ascending %v", got, want)
 		}
 	})
 

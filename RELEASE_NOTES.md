@@ -18,6 +18,7 @@
 - The page tree stays reachable with Tab after another client deletes the page that had keyboard focus. In a table, opening a row or column menu closes an open filter panel or options editor; only one table menu or panel is open at a time.
 - Changing a role no longer adds a member. Joining an organization or a workspace takes an invitation that the person accepts. Only an owner can grant the owner role, invite an owner, or change or remove an owner; an administrator could previously make itself owner. The last owner cannot step down.
 - The organization member list shows each member's role; it used to show an empty role selector.
+- Workspace member lists show members in the order they joined; the order used to change between loads.
 - Page history, the Git remote's last synchronization, and notification ages show the correct time; they used to read seconds as milliseconds.
 
 ## Upgrading

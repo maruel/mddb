@@ -4,6 +4,7 @@ package jsonldb
 
 import (
 	"iter"
+	"slices"
 	"sync"
 
 	"github.com/maruel/ksid"
@@ -99,7 +100,9 @@ func NewIndex[K comparable, T Row[T]](table *Table[T], keyFunc func(T) K) *Index
 	return idx
 }
 
-// Iter returns an iterator over all rows matching the given key.
+// Iter returns an iterator over all rows matching the given key, in ascending
+// ID order, as the table stores them. Callers list rows in this stable order,
+// so a list shows the same sequence on every load.
 func (idx *Index[K, T]) Iter(key K) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		// Copy IDs under lock to avoid holding lock during iteration.
@@ -109,6 +112,7 @@ func (idx *Index[K, T]) Iter(key K) iter.Seq[T] {
 			ids = append(ids, id)
 		}
 		idx.mu.Unlock()
+		slices.Sort(ids)
 
 		for _, id := range ids {
 			row := idx.table.Get(id)
