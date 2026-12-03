@@ -6,6 +6,7 @@ import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/typ
 import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 import type { APIClient } from "../sdk/mddb/ts/v1/api.gen";
 import { nodeUrl } from "../frontend/src/utils/urls";
+import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "./docs-voice";
 
 // Fixed viewport, scheme, locale, timezone, and clock keep every pixel repeatable. Partial raster repaints
 // only invalidated tile regions, which makes antialiased rounded edges depend on paint history.
@@ -240,26 +241,25 @@ test.screenshot("workspace members with a guest", async ({ page, request, takeSc
   await capturePair(page, "settings-members", takeScreenshot);
 });
 
-// Point the Go Mode manifest at this server's voice gateway and offer one model, so the browser voice bar appears.
-async function enableBrowserVoice(page: Page, baseURL: string) {
+// Point the Go Mode manifest at this server's voice gateway and offer the scene's models, so the browser voice bar
+// appears.
+async function enableBrowserVoice(page: Page, baseURL: string, choices: VoiceChoicesResp) {
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();
     manifest.webShell.voiceGateway = { url: baseURL };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
-    route.fulfill({
-      json: {
-        choices: [{ id: "live", label: "Gemini Live", transports: ["webrtc"] }],
-        defaults: [{ transport: "webrtc", id: "live" }],
-      } satisfies VoiceChoicesResp,
-    }),
-  );
+  await page.route("**/api/voicegateway/v2/voice/choices", (route) => route.fulfill({ json: choices }));
 }
 
+const LIVE_VOICE: VoiceChoicesResp = {
+  choices: [{ id: "live", label: "Gemini Live", transports: ["webrtc"] }],
+  defaults: [{ transport: "webrtc", id: "live" }],
+};
+
 test.screenshot("document page with the idle voice bar", async ({ page, request, baseURL, takeScreenshot }) => {
-  await enableBrowserVoice(page, baseURL!);
+  await enableBrowserVoice(page, baseURL!, LIVE_VOICE);
   const demo = await openDemoWorkspace(page, request);
   await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
   await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
@@ -271,7 +271,7 @@ test.screenshot("document page with the idle voice bar", async ({ page, request,
 });
 
 test.screenshot("voice settings over a document", async ({ page, request, baseURL, takeScreenshot }) => {
-  await enableBrowserVoice(page, baseURL!);
+  await enableBrowserVoice(page, baseURL!, LIVE_VOICE);
   const demo = await openDemoWorkspace(page, request);
   await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
   await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
@@ -283,3 +283,105 @@ test.screenshot("voice settings over a document", async ({ page, request, baseUR
   await settleWorkspace(page);
   await capturePair(page, "voice-settings", takeScreenshot);
 });
+
+// Open checklist items of a page body, in order.
+function openTasks(content: string): string[] {
+  return [...content.matchAll(/^- \[ \] (.+)$/gm)].map((match) => match[1]!);
+}
+
+// Join items the way a spoken reply lists them, lowercasing each sentence-cased item.
+function spokenList(items: string[]): string {
+  const phrases = items.map((item) => item.charAt(0).toLowerCase() + item.slice(1));
+  return phrases.length < 2 ? (phrases[0] ?? "") : `${phrases.slice(0, -1).join(", ")} and ${phrases.at(-1)}`;
+}
+
+function readNode(name: string, result: unknown) {
+  const node = (result as { node?: unknown }).node as Record<string, unknown> | undefined;
+  const { id, title, content, revision } = node ?? {};
+  if (
+    typeof id !== "string" ||
+    typeof title !== "string" ||
+    typeof content !== "string" ||
+    typeof revision !== "string"
+  )
+    throw new Error(`${name} returned ${JSON.stringify(result)}`);
+  return { id, title, content, revision };
+}
+
+const TEXT_VOICE: VoiceChoicesResp = {
+  choices: [
+    {
+      id: "gemma",
+      label: "Gemma",
+      composable: true,
+      transports: ["text"],
+      speechModes: [{ input: "client", output: "client" }],
+    },
+  ],
+  defaults: [{ transport: "text", id: "gemma" }],
+};
+
+// The user asks what is left on the open plan, then checks an item off by voice. Recognition hears both
+// requests; the scripted model calls the session's real mddb tools, words each reply from their results, and the
+// open page shows the edit as it lands.
+test.screenshot(
+  "live voice session that reads and edits a document",
+  async ({ page, request, baseURL, takeScreenshot }) => {
+    await enableBrowserVoice(page, baseURL!, TEXT_VOICE);
+    await fakeBrowserSpeech(page, [
+      "What's left on the spring launch checklist?",
+      "Mark the product walkthrough as done.",
+    ]);
+    let plan: ReturnType<typeof readNode> | undefined;
+    const status: VoiceTurn = async (_question, tool) => {
+      const { nodes } = (await tool("nodes_list", {})) as { nodes?: { id: string; title: string }[] };
+      const listed = nodes?.find((node) => /spring launch plan/i.test(node.title));
+      if (!listed) throw new Error(`nodes_list has no launch plan: ${JSON.stringify(nodes)}`);
+      plan = readNode("node_read", await tool("node_read", { nodeId: listed.id }));
+      return `You still need to ${spokenList(openTasks(plan.content))}.`;
+    };
+    const check: VoiceTurn = async (question, tool) => {
+      // The model already read the page this conversation, so it edits that revision.
+      if (!plan) throw new Error("The plan was not read");
+      const asked = /^Mark (?:the )?(.+) as done\.$/.exec(question)?.[1];
+      const task = openTasks(plan.content).find((item) => asked && item.toLowerCase().includes(asked));
+      if (!task) throw new Error(`No open task matches ${question}`);
+      const updated = readNode(
+        "node_update",
+        await tool("node_update", {
+          nodeId: plan.id,
+          expectedRevision: plan.revision,
+          title: plan.title,
+          content: plan.content.replace(`- [ ] ${task}`, `- [x] ${task}`),
+        }),
+      );
+      return `Done, the ${asked} is checked off. You still need to ${spokenList(openTasks(updated.content))}.`;
+    };
+    const gateway = await scriptTextGateway(page, [status, check]);
+    const demo = await openDemoWorkspace(page, request);
+    await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
+    const editor = page.getByTestId("wysiwyg-editor");
+    const walkthrough = editor.locator('.block-row[data-type="task"]', { hasText: "Record the product walkthrough" });
+    await expect(walkthrough).toHaveAttribute("data-checked", "false");
+    const overlay = page.getByTestId("voice-overlay");
+    await overlay.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
+    const tools = (await gateway.setup).tools.map((tool) => tool.name);
+    for (const name of ["nodes_list", "node_read", "node_update"]) expect(tools).toContain(name);
+    const turns = await gateway.played;
+    // The edit reaches the open page live, without a reload.
+    await expect(walkthrough).toHaveAttribute("data-checked", "true");
+    const helpCenter = editor.locator('.block-row[data-type="task"]', { hasText: "Update the help center" });
+    await expect(helpCenter).toHaveAttribute("data-checked", "false");
+    const transcript = overlay.getByRole("region", { name: "Transcript", exact: true });
+    for (const turn of turns) {
+      await expect(transcript).toContainText(`You: ${turn.question}`);
+      await expect(transcript).toContainText(`Assistant: ${turn.answer}`);
+    }
+    // Speech output has ended and recognition listens for the next request.
+    await expect(overlay.getByRole("status", { name: "Voice activity", exact: true })).toContainText("Listening…");
+    // The transcript panel shortens the page; bring the whole checklist above it.
+    await helpCenter.scrollIntoViewIfNeeded();
+    await settleWorkspace(page);
+    await capturePair(page, "document-voice-session", takeScreenshot);
+  },
+);
