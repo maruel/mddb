@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
 import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
+import type { APIClient } from "../sdk/mddb/ts/v1/api.gen";
 import { nodeUrl } from "../frontend/src/utils/urls";
 
 // Fixed viewport, scheme, locale, timezone, and clock keep every pixel repeatable. Partial raster repaints
@@ -83,6 +84,7 @@ git clone https://github.com/acme/handbook.git
 }
 
 interface DemoWorkspace {
+  client: APIClient;
   workspaceId: string;
   launchPlanId: string;
   roadmapId: string;
@@ -90,10 +92,15 @@ interface DemoWorkspace {
   boardViewId: string;
 }
 
-// Each scene owns an account with a fixed display name; no scene shows its unique email.
-async function openDemoWorkspace(page: Page, request: APIRequestContext): Promise<DemoWorkspace> {
+// Each scene owns an account with a fixed display name. A scene that shows the email passes a fixed one; the
+// default is unique so that scenes sharing a server never collide.
+async function openDemoWorkspace(
+  page: Page,
+  request: APIRequestContext,
+  email = `alex.morgan-${randomUUID()}@example.com`,
+): Promise<DemoWorkspace> {
   const auth = await createClient(request).register({
-    email: `alex.morgan-${randomUUID()}@example.com`,
+    email,
     password: "demo-password-1",
     name: "Alex Morgan",
   });
@@ -138,6 +145,7 @@ async function openDemoWorkspace(page: Page, request: APIRequestContext): Promis
   await createPage("0", "Meeting notes", "📝", "Decisions and follow-ups from each weekly sync.");
   await ws.updateGitRemote({ url: "https://github.com/acme/handbook.git", type: "github", auth_type: "token" });
   return {
+    client,
     workspaceId,
     launchPlanId,
     roadmapId: roadmap.id,
@@ -204,11 +212,40 @@ test.screenshot("workspace Git sync settings", async ({ page, request, takeScree
   await capturePair(page, "settings-git-sync", takeScreenshot);
 });
 
-test.screenshot("voice settings over a document", async ({ page, request, baseURL, takeScreenshot }) => {
+test.screenshot("workspace members with a guest", async ({ page, request, takeScreenshot }) => {
+  // The member table shows emails, so this scene's accounts use fixed ones; each run starts a fresh server.
+  const demo = await openDemoWorkspace(page, request, "alex.morgan@example.com");
+  const org = demo.client.org((await demo.client.getMe()).organization_id!);
+  const ws = demo.client.ws(demo.workspaceId);
+  const join = async (name: string, email: string) => {
+    const auth = await createClient(request).register({ email, password: "demo-password-1", name });
+    return createClient(request, auth.token);
+  };
+  // Join serially: the table lists members in the order they joined.
+  const member = await join("Jordan Lee", "jordan.lee@example.com");
+  const orgInvitation = await org.createOrgInvitation({ email: "", role: "org:member" });
+  await member.acceptOrgInvitation({ token: new URL(orgInvitation.invite_url).searchParams.get("token")! });
+  const memberInvitation = await ws.createWSInvitation({ email: "", role: "ws:editor" });
+  await member.acceptWSInvitation({ token: new URL(memberInvitation.invite_url).searchParams.get("token")! });
+  // An outsider who accepts a workspace invitation joins the organization as a guest.
+  const guest = await join("Sam Rivera", "sam.rivera@partner.example");
+  const guestInvitation = await ws.createWSInvitation({ email: "", role: "ws:viewer" });
+  await guest.acceptWSInvitation({ token: new URL(guestInvitation.invite_url).searchParams.get("token")! });
+
+  await page.goto(`/settings/workspace/${demo.workspaceId}`);
+  const guestRow = page.getByRole("row").filter({ hasText: "sam.rivera@partner.example" });
+  await expect(guestRow.getByText("Guest", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "jordan.lee@example.com" })).toBeVisible();
+  await settle(page);
+  await capturePair(page, "settings-members", takeScreenshot);
+});
+
+// Point the Go Mode manifest at this server's voice gateway and offer one model, so the browser voice bar appears.
+async function enableBrowserVoice(page: Page, baseURL: string) {
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();
-    manifest.webShell.voiceGateway = { url: baseURL! };
+    manifest.webShell.voiceGateway = { url: baseURL };
     await route.fulfill({ response, json: manifest });
   });
   await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
@@ -219,6 +256,22 @@ test.screenshot("voice settings over a document", async ({ page, request, baseUR
       } satisfies VoiceChoicesResp,
     }),
   );
+}
+
+test.screenshot("document page with the idle voice bar", async ({ page, request, baseURL, takeScreenshot }) => {
+  await enableBrowserVoice(page, baseURL!);
+  const demo = await openDemoWorkspace(page, request);
+  await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
+  await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
+  await expect(
+    page.getByTestId("voice-overlay").getByRole("button", { name: "Voice settings", exact: true }),
+  ).toBeVisible();
+  await settleWorkspace(page);
+  await capturePair(page, "document-editor-voice", takeScreenshot);
+});
+
+test.screenshot("voice settings over a document", async ({ page, request, baseURL, takeScreenshot }) => {
+  await enableBrowserVoice(page, baseURL!);
   const demo = await openDemoWorkspace(page, request);
   await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
   await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
