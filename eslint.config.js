@@ -144,7 +144,7 @@ export default tseslint.config(
   },
   // Node-side build scripts and reporters
   {
-    files: ["frontend/scripts/**/*.mjs", "scripts/**/*.mjs"],
+    files: ["frontend/scripts/**/*.mjs", "scripts/**/*.mjs", "scripts/**/*.ts"],
     languageOptions: {
       globals: {
         ...globals.node,
