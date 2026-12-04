@@ -6,7 +6,9 @@ data as Markdown, JSONL, and assets in git repositories. Read [backend/AGENTS.md
 
 ## Workflow
 
-- Run `make git-hooks` before the first change.
+- Run `make git-hooks` before the first change. Use `git rbr <upstream>` (or `git rbr --continue` after resolving
+  source conflicts) to rebase while automatically regenerating conflicting `backend/frontend/dist`, `sdk/mddb`, and
+  `*.module.css.d.ts` files.
 - After a change, run `make fix`, then `make verify`, the read-only pre-push gate. `make test` runs Go and
   frontend unit tests; `make coverage` reports their coverage.
 - `make verify` lints the default Go build. After a change to an `e2e`-tagged or Windows-only Go file, also run
