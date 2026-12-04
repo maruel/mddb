@@ -49,7 +49,7 @@ types:
 # Rebuild backend/frontend/dist when stale so a server compiled afterwards embeds
 # the current frontend sources instead of a superseded dist snapshot.
 frontend-build: $(FRONTEND_STAMP) types
-	@uv run --locked python scripts/check_frontend_build.py >/dev/null 2>&1 || go generate ./backend/frontend
+	@pnpm --silent build
 
 build: $(FRONTEND_STAMP) types
 	@go generate ./...

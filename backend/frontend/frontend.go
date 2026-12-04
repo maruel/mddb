@@ -1,4 +1,4 @@
-//go:generate uv run --locked python ../../scripts/build_frontend.py
+//go:generate pnpm --silent build
 
 // Package frontend embeds the compiled SolidJS web UI assets.
 //

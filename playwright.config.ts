@@ -1,5 +1,13 @@
 // Configures the complete browser suite against one isolated real backend.
 import { defineConfig, devices } from "@playwright/test";
+import { staleBundle } from "./scripts/frontend_bundle";
+
+// Workers reload this config; the runner process checks once.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  const stale = staleBundle(import.meta.dirname);
+  if (stale !== null)
+    throw new Error(`Stale frontend bundle: ${stale}. Rebuild with make frontend-build or make test-e2e.`);
+}
 
 export default defineConfig({
   testDir: "./e2e",
@@ -37,7 +45,7 @@ export default defineConfig({
   // temporary config, never an environment variable. Server logs are captured
   // to data-e2e/server.log (copied to report by make e2e).
   webServer: {
-    command: `uv run --locked python scripts/check_frontend_build.py && uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
+    command: `uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
     url: "http://localhost:8080/api/v1/health",
     reuseExistingServer: false, // Always start fresh so the server uses this config's settings
     timeout: 30000,
