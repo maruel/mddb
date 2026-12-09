@@ -19,6 +19,8 @@ import (
 )
 
 func TestAssetHandler(t *testing.T) {
+	t.Parallel()
+
 	cfg := &Config{
 		ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{
 			JWTSecret: []byte("test-secret-key-32-bytes-long!!!"),
@@ -28,6 +30,8 @@ func TestAssetHandler(t *testing.T) {
 	ah := &AssetHandler{Svc: &Services{}, Cfg: cfg}
 
 	t.Run("GenerateSignedAssetURL", func(t *testing.T) {
+		t.Parallel()
+
 		wsID := ksid.ID(123)
 		nodeID := ksid.ID(456)
 		name := "test-image.png"
@@ -56,10 +60,14 @@ func TestAssetHandler(t *testing.T) {
 	})
 
 	t.Run("SignatureVerification", func(t *testing.T) {
+		t.Parallel()
+
 		expiry := time.Now().Add(time.Hour).Unix()
 		path := "123/456/test.png"
 
 		t.Run("valid_signature", func(t *testing.T) {
+			t.Parallel()
+
 			sig := cfg.generateSignature(path, "parent", expiry)
 			if !cfg.VerifyAssetSignature(path, "parent", sig, expiry) {
 				t.Error("Expected valid signature to verify")
@@ -67,12 +75,16 @@ func TestAssetHandler(t *testing.T) {
 		})
 
 		t.Run("invalid_signature", func(t *testing.T) {
+			t.Parallel()
+
 			if cfg.VerifyAssetSignature(path, "parent", "invalid-signature", expiry) {
 				t.Error("Expected invalid signature to fail verification")
 			}
 		})
 
 		t.Run("wrong_path", func(t *testing.T) {
+			t.Parallel()
+
 			sig := cfg.generateSignature(path, "parent", expiry)
 			if cfg.VerifyAssetSignature("wrong/path/test.png", "parent", sig, expiry) {
 				t.Error("Expected signature with wrong path to fail verification")
@@ -80,6 +92,8 @@ func TestAssetHandler(t *testing.T) {
 		})
 
 		t.Run("wrong_expiry", func(t *testing.T) {
+			t.Parallel()
+
 			sig := cfg.generateSignature(path, "parent", expiry)
 			if cfg.VerifyAssetSignature(path, "parent", sig, expiry+1000) {
 				t.Error("Expected signature with wrong expiry to fail verification")
@@ -88,8 +102,12 @@ func TestAssetHandler(t *testing.T) {
 	})
 
 	t.Run("ServeAssetFile", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("missing_signature", func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/assets/123/456/test.png", http.NoBody)
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/assets/123/456/test.png", http.NoBody)
 			req.SetPathValue("wsID", "123")
 			req.SetPathValue("id", "456")
 			req.SetPathValue("name", "test.png")
@@ -103,11 +121,13 @@ func TestAssetHandler(t *testing.T) {
 		})
 
 		t.Run("expired_signature", func(t *testing.T) {
+			t.Parallel()
+
 			expiry := time.Now().Add(-time.Hour).Unix() // Expired
 			path := "123/456/test.png"
 			sig := cfg.generateSignature(path, "parent", expiry)
 
-			req := httptest.NewRequest(http.MethodGet, "/assets/123/456/test.png", http.NoBody)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/assets/123/456/test.png", http.NoBody)
 			req.SetPathValue("wsID", "123")
 			req.SetPathValue("id", "456")
 			req.SetPathValue("name", "test.png")
@@ -126,9 +146,11 @@ func TestAssetHandler(t *testing.T) {
 		})
 
 		t.Run("invalid_signature", func(t *testing.T) {
+			t.Parallel()
+
 			expiry := time.Now().Add(time.Hour).Unix()
 
-			req := httptest.NewRequest(http.MethodGet, "/assets/123/456/test.png", http.NoBody)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/assets/123/456/test.png", http.NoBody)
 			req.SetPathValue("wsID", "123")
 			req.SetPathValue("id", "456")
 			req.SetPathValue("name", "test.png")

@@ -15,6 +15,8 @@ import (
 )
 
 func TestNotificationService(t *testing.T) {
+	t.Parallel()
+
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "notifications.jsonl")
 
@@ -27,6 +29,8 @@ func TestNotificationService(t *testing.T) {
 	actorID := ksid.NewID()
 
 	t.Run("Create", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifOrgInvite, "You were invited", "To Acme org", "org123", actorID)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -46,6 +50,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("Get", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifWSInvite, "Workspace invite", "", "", 0)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -60,6 +66,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("GetNotFound", func(t *testing.T) {
+		t.Parallel()
+
 		_, err := svc.Get(ksid.NewID())
 		if err == nil {
 			t.Fatal("expected error for missing notification")
@@ -67,6 +75,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUser", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -96,6 +106,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUserWithLimitOffset", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -115,6 +127,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("ListByUserUnreadOnly", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -138,6 +152,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("CountByUser", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -156,6 +172,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("CountUnread", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -178,6 +196,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("MarkRead", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifOrgInvite, "mark me", "", "", 0)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -195,6 +215,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("MarkReadWrongUser", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifOrgInvite, "wrong user", "", "", 0)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -205,6 +227,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("MarkAllRead", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -225,6 +249,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("Delete", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifOrgInvite, "delete me", "", "", 0)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -238,6 +264,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteWrongUser", func(t *testing.T) {
+		t.Parallel()
+
 		n, err := svc.Create(userID, identityv1.NotifOrgInvite, "wrong user", "", "", 0)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -248,6 +276,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteOlderThan", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -272,6 +302,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteExcessPerUser", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewNotificationService(filepath.Join(t.TempDir(), "n.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewNotificationService failed: %v", err)
@@ -309,6 +341,8 @@ func TestNotificationService(t *testing.T) {
 	})
 
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name    string
 			n       *identityv1.Notification
@@ -342,6 +376,8 @@ func TestNotificationService(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				err := tt.n.Validate()
 				if (err != nil) != tt.wantErr {
 					t.Errorf("Validate() error = %v, wantErr %v", err, tt.wantErr)
@@ -352,7 +388,11 @@ func TestNotificationService(t *testing.T) {
 }
 
 func TestNotificationPreferences(t *testing.T) {
+	t.Parallel()
+
 	t.Run("DefaultChannels", func(t *testing.T) {
+		t.Parallel()
+
 		cs := DefaultChannels(identityv1.NotifOrgInvite)
 		if !cs.Email || !cs.Web {
 			t.Errorf("org_invite defaults: got email=%v web=%v, want both true", cs.Email, cs.Web)
@@ -365,6 +405,8 @@ func TestNotificationPreferences(t *testing.T) {
 	})
 
 	t.Run("EffectiveChannelsNoOverride", func(t *testing.T) {
+		t.Parallel()
+
 		prefs := &identityv1.NotificationPreferences{}
 		cs := EffectiveChannels(prefs, identityv1.NotifOrgInvite)
 		if !cs.Email || !cs.Web {
@@ -373,6 +415,8 @@ func TestNotificationPreferences(t *testing.T) {
 	})
 
 	t.Run("EffectiveChannelsWithOverride", func(t *testing.T) {
+		t.Parallel()
+
 		prefs := &identityv1.NotificationPreferences{
 			Overrides: map[identityv1.NotificationType]identityv1.ChannelSet{
 				identityv1.NotifOrgInvite: {Email: false, Web: true},
@@ -388,6 +432,8 @@ func TestNotificationPreferences(t *testing.T) {
 	})
 
 	t.Run("EffectiveChannelsNilPrefs", func(t *testing.T) {
+		t.Parallel()
+
 		var prefs *identityv1.NotificationPreferences
 		cs := EffectiveChannels(prefs, identityv1.NotifOrgInvite)
 		if !cs.Email || !cs.Web {
@@ -396,6 +442,8 @@ func TestNotificationPreferences(t *testing.T) {
 	})
 
 	t.Run("AllNotificationTypes", func(t *testing.T) {
+		t.Parallel()
+
 		types := AllNotificationTypes()
 		if len(types) != 6 {
 			t.Errorf("AllNotificationTypes: got %d, want 6", len(types))

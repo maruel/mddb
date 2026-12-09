@@ -91,6 +91,33 @@ func (cw *compressWriter) Write(b []byte) (int, error) {
 	return cw.writer.Write(b)
 }
 
+// Flush flushes compressed data to the wire. Calls initOnce so that
+// Content-Encoding is set before the first flush sends headers.
+func (cw *compressWriter) Flush() {
+	_ = cw.FlushError()
+}
+
+// FlushError flushes compressed data to the wire and returns the compressor's
+// or the connection's flush error.
+func (cw *compressWriter) FlushError() error {
+	cw.initOnce()
+	var err error
+	if cw.writer != nil {
+		if f, ok := cw.writer.(interface{ Flush() error }); ok {
+			err = f.Flush()
+		}
+	}
+	if flushErr := http.NewResponseController(cw.ResponseWriter).Flush(); flushErr != nil && !errors.Is(flushErr, http.ErrNotSupported) {
+		err = errors.Join(err, flushErr)
+	}
+	return err
+}
+
+// Unwrap returns the underlying ResponseWriter for http.ResponseController.
+func (cw *compressWriter) Unwrap() http.ResponseWriter {
+	return cw.ResponseWriter
+}
+
 // initOnce inspects response headers to decide whether to compress.
 // Called once before the first Write, WriteHeader, or Flush.
 func (cw *compressWriter) initOnce() {
@@ -130,31 +157,4 @@ func (cw *compressWriter) finish() error {
 		return nil
 	}
 	return cw.writer.Close()
-}
-
-// Flush flushes compressed data to the wire. Calls initOnce so that
-// Content-Encoding is set before the first flush sends headers.
-func (cw *compressWriter) Flush() {
-	_ = cw.FlushError()
-}
-
-// FlushError flushes compressed data to the wire and returns the compressor's
-// or the connection's flush error.
-func (cw *compressWriter) FlushError() error {
-	cw.initOnce()
-	var err error
-	if cw.writer != nil {
-		if f, ok := cw.writer.(interface{ Flush() error }); ok {
-			err = f.Flush()
-		}
-	}
-	if flushErr := http.NewResponseController(cw.ResponseWriter).Flush(); flushErr != nil && !errors.Is(flushErr, http.ErrNotSupported) {
-		err = errors.Join(err, flushErr)
-	}
-	return err
-}
-
-// Unwrap returns the underlying ResponseWriter for http.ResponseController.
-func (cw *compressWriter) Unwrap() http.ResponseWriter {
-	return cw.ResponseWriter
 }

@@ -1,32 +1,39 @@
-# golangci-lint configuration.
+# Static analysis and formatting rules for the Go code.
 version: "2"
 run:
-  tests: true
   allow-parallel-runners: true
   # Without e2e here, the default run lints the production !e2e files. make
   # lint-variants lints the e2e and Windows variants: --build-tags adds to this
   # list and cannot remove a tag from it.
   build-tags:
     - smoke
+  tests: true
 linters:
   enable:
     - asasalint
     - asciicheck
     - bidichk
     - bodyclose
+    - canonicalheader
     - commentcheck
     - contextcheck
     - copyloopvar
+    - dupl
     - dupword
     - durationcheck
     - embeddedstructfieldcheck
+    - errchkjson
     - errname
     - errorlint
     - exhaustive
     - exptostd
+    - fatcontext
+    - forcetypeassert
+    - funcorder
     - gocheckcompilerdirectives
     - gochecksumtype
     - gocritic
+    - godoclint
     - godot
     - gomoddirectives
     - goprintffuncname
@@ -37,29 +44,35 @@ linters:
     - iface
     - importas
     - inamedparam
+    - intrange
     - iotamixing
     - loggercheck
     - makezero
     - methodfilecheck
     - mirror
+    - modernize
     - musttag
     - nakedret
     - nilerr
     - nilnesserr
     - nilnil
+    - noctx
     - nolintlint
     - nosprintfhostport
+    - paralleltest
     - perfsprint
     - prealloc
     - predeclared
     - reassign
+    - recvcheck
     - revive
     - sloglint
     - sqlclosecheck
+    - tparallel
     - unconvert
     - unparam
-    - unused
     - usestdlibvars
+    - usetesting
     - wastedassign
     - whitespace
   settings:
@@ -70,19 +83,12 @@ linters:
         settings: {}
       idiomcheck:
         type: module
-        description: Owner's Go idioms for sets, test helpers, cleanups, sleeps and method tests.
+        description: Owner Go idioms for test helpers, sets, test defers and sleeps, method tests, typed constants and test logs.
         settings: {}
       methodfilecheck:
         type: module
         description: Methods must be declared in the same file as their receiver type, in one contiguous block.
         settings: {}
-    gosec:
-      excludes:
-        - G117 # Struct fields named Password/Secret are not leaked secrets.
-        - G703 # Taint-based path traversal: too many false positives.
-        - G704 # Taint-based SSRF: flags all http.Client.Do calls.
-        - G705 # Taint-based XSS: flags all ResponseWriter.Write calls.
-        - G706 # Taint-based log injection: flags structured slog calls.
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:
@@ -90,32 +96,25 @@ linters:
         - diagnostic
         - style
         - performance
+    gosec:
+      excludes:
+        - G117 # Struct fields named Password/Secret are not leaked secrets.
+        - G703 # Taint-based path traversal: too many false positives.
+        - G704 # Taint-based SSRF: flags all http.Client.Do calls.
+        - G705 # Taint-based XSS: flags all ResponseWriter.Write calls.
+        - G706 # Taint-based log injection: flags structured slog calls.
     revive:
       rules:
         - name: exported
           disabled: false
   exclusions:
-    generated: lax
     rules:
-      - path: (.+)\.go$
-        text: should have a package comment
+      # Persisted schemas own their types, so parallel rows stay independent.
+      - path: /data/v[0-9]+/
+        linters: [dupl]
       - path: _test\.go$
         text: "G101:"
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
 formatters:
   enable:
     - gofmt
     - goimports
-  settings:
-    gofmt:
-      # Simplify the code the way gofmt -s does.
-      simplify: true
-  exclusions:
-    generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$

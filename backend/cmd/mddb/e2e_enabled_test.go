@@ -14,6 +14,8 @@ import (
 )
 
 func TestE2ERateLimits(t *testing.T) {
+	t.Parallel()
+
 	if !e2eBuild {
 		t.Error("an e2e build must select the e2e behavior")
 	}
@@ -23,7 +25,11 @@ func TestE2ERateLimits(t *testing.T) {
 }
 
 func TestResolveConfigFakeOAuth(t *testing.T) {
+	t.Parallel()
+
 	t.Run("empty credentials become fakes", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		got, err := resolveConfig(&tc, t.TempDir())
 		if err != nil {
@@ -43,6 +49,8 @@ func TestResolveConfigFakeOAuth(t *testing.T) {
 	})
 
 	t.Run("configured credentials win", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		tc.OAuth.Google = mddbv1.OAuthProvider{ClientID: "google-id", ClientSecret: "google-secret"}
 		got, err := resolveConfig(&tc, t.TempDir())
@@ -59,6 +67,8 @@ func TestResolveConfigFakeOAuth(t *testing.T) {
 }
 
 func TestDefaultServerQuotas(t *testing.T) {
+	t.Parallel()
+
 	if got := storage.DefaultServerQuotas(e2eBuild).MaxUsers; got != 1000 {
 		t.Errorf("got max users %d, want 1000", got)
 	}

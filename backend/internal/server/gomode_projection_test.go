@@ -29,6 +29,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/git"
 )
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestWorkspaceRegistry(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -284,7 +285,11 @@ func TestWorkspaceRegistry(t *testing.T) {
 		if tool.IsError {
 			t.Fatalf("node_read failed: %+v", tool)
 		}
-		toolJSON, err := json.Marshal(tool.Structured.(mcpschema.ReadNodeOutput).Node)
+		read, ok := tool.Structured.(mcpschema.ReadNodeOutput)
+		if !ok {
+			t.Fatalf("node_read output %T", tool.Structured)
+		}
+		toolJSON, err := json.Marshal(read.Node)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -488,6 +493,8 @@ func TestWorkspaceRegistry(t *testing.T) {
 }
 
 func TestGoModeSubscriptionSetupRoleChange(t *testing.T) {
+	t.Parallel()
+
 	for _, beforeSubscribe := range []bool{true, false} {
 		t.Run(fmt.Sprintf("beforeSubscribe=%t", beforeSubscribe), func(t *testing.T) {
 			t.Parallel()

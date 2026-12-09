@@ -26,8 +26,12 @@ import (
 )
 
 func TestSnapshotRevisionFreshness(t *testing.T) {
+	t.Parallel()
+
 	for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 		t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := git.NewManagerWithBackend(dir, "Test", "test@example.com", backend).WorkspaceRepo(t.Context(), "workspace", true)
 			if err != nil {
@@ -129,8 +133,12 @@ func TestSnapshotRevisionFreshness(t *testing.T) {
 }
 
 func TestSnapshotBodyLayout(t *testing.T) {
+	t.Parallel()
+
 	for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 		t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := git.NewManagerWithBackend(dir, "Test", "test@example.com", backend).WorkspaceRepo(t.Context(), "workspace", true)
 			if err != nil {
@@ -505,7 +513,11 @@ func BenchmarkColdWorkspaceDiscovery(b *testing.B) {
 }
 
 func TestRevision(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		got, err := Revision(t.Context(), "Title", strings.NewReader("Body"), 4)
 		if err != nil {
 			t.Fatal(err)
@@ -515,6 +527,8 @@ func TestRevision(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		for _, n := range []int64{-1, 3, 5, math.MaxInt64} {
 			if _, err := Revision(t.Context(), "Title", strings.NewReader("Body"), n); err == nil {
 				t.Fatalf("accepted length %d", n)

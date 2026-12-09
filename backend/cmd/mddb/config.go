@@ -1,4 +1,5 @@
 // Loads mddb's config.toml instance configuration.
+
 package main
 
 import (
@@ -84,8 +85,7 @@ func loadTOMLConfig(cfgDir string) (mddbv1.File, error) {
 	dec := toml.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&tc); err != nil {
-		var strict *toml.StrictMissingError
-		if errors.As(err, &strict) {
+		if strict, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			return mddbv1.File{}, fmt.Errorf("parse %s: unknown keys: %s", path, unknownKeys(strict.Errors))
 		}
 		return mddbv1.File{}, fmt.Errorf("parse %s: %w", path, err)

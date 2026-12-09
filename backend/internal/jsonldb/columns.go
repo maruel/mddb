@@ -50,8 +50,7 @@ func schemaFromType[T any]() ([]jsonldbv1.Column, error) {
 
 		// Find the Go field for type inference
 		colType := jsonldbv1.ColumnTypeText
-		for i := range structType.NumField() {
-			field := structType.Field(i)
+		for field := range structType.Fields() {
 			if jsonFieldName(&field) == name {
 				colType = goTypeToColumnType(field.Type)
 				break

@@ -292,34 +292,6 @@ func (h *InvitationHandler) AcceptWSInvitation(ctx context.Context, user *identi
 	return userResp, nil
 }
 
-// notifyWSJoined tells the workspace's explicit administrators that user
-// joined it. When user is a guest that this acceptance added to the workspace,
-// it also tells the organization's owners and administrators: they hold
-// workspace administration implicitly, so the workspace list rarely names
-// them, and a guest widens outside access, possibly taking a guest seat. A
-// retry that completes a partial grant still counts as the guest joining.
-func (h *InvitationHandler) notifyWSJoined(ctx context.Context, user *identityv1.User, ws *identityv1.Workspace, joined bool) {
-	title := user.Name + " joined " + ws.Name
-	recipients := map[ksid.ID]struct{}{}
-	for m := range h.Svc.WSMembership.IterByWorkspace(ws.ID) {
-		if m.Role == identityv1.WSRoleAdmin {
-			recipients[m.UserID] = struct{}{}
-		}
-	}
-	if joined && h.Svc.isOrgGuest(user.ID, ws.OrganizationID) {
-		title += " as a guest"
-		for m := range h.Svc.OrgMembership.IterByOrg(ws.OrganizationID) {
-			if m.Role == identityv1.OrgRoleOwner || m.Role == identityv1.OrgRoleAdmin {
-				recipients[m.UserID] = struct{}{}
-			}
-		}
-	}
-	delete(recipients, user.ID)
-	for id := range recipients {
-		h.Svc.Emit(ctx, h.Cfg.VAPIDKeys(), id, identityv1.NotifMemberJoined, title, "", ws.ID.String(), user.ID)
-	}
-}
-
 // GetOrgInvitationInfo describes a grant selected by its secret without claiming it.
 func (h *InvitationHandler) GetOrgInvitationInfo(_ context.Context, req *dto.OrgInvitationInfoRequest) (*dto.OrgInvitationInfoResponse, error) {
 	inv, err := h.Svc.OrgInvitation.GetByToken(req.Token)
@@ -372,6 +344,34 @@ func (h *InvitationHandler) DeleteWSInvitation(_ context.Context, wsID ksid.ID, 
 		return nil, dto.InternalWithError("Failed to revoke invitation", err)
 	}
 	return &dto.OkResponse{Ok: true}, nil
+}
+
+// notifyWSJoined tells the workspace's explicit administrators that user
+// joined it. When user is a guest that this acceptance added to the workspace,
+// it also tells the organization's owners and administrators: they hold
+// workspace administration implicitly, so the workspace list rarely names
+// them, and a guest widens outside access, possibly taking a guest seat. A
+// retry that completes a partial grant still counts as the guest joining.
+func (h *InvitationHandler) notifyWSJoined(ctx context.Context, user *identityv1.User, ws *identityv1.Workspace, joined bool) {
+	title := user.Name + " joined " + ws.Name
+	recipients := map[ksid.ID]struct{}{}
+	for m := range h.Svc.WSMembership.IterByWorkspace(ws.ID) {
+		if m.Role == identityv1.WSRoleAdmin {
+			recipients[m.UserID] = struct{}{}
+		}
+	}
+	if joined && h.Svc.isOrgGuest(user.ID, ws.OrganizationID) {
+		title += " as a guest"
+		for m := range h.Svc.OrgMembership.IterByOrg(ws.OrganizationID) {
+			if m.Role == identityv1.OrgRoleOwner || m.Role == identityv1.OrgRoleAdmin {
+				recipients[m.UserID] = struct{}{}
+			}
+		}
+	}
+	delete(recipients, user.ID)
+	for id := range recipients {
+		h.Svc.Emit(ctx, h.Cfg.VAPIDKeys(), id, identityv1.NotifMemberJoined, title, "", ws.ID.String(), user.ID)
+	}
 }
 
 // Workspace invitations that cannot make their recipient a guest.

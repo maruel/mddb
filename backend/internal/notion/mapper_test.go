@@ -12,7 +12,10 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/content"
 )
 
+//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 func TestMapper(t *testing.T) {
+	t.Parallel()
+
 	t.Run("MapDatabase", func(t *testing.T) {
 		m := NewMapper()
 		now := time.Now()
@@ -193,6 +196,8 @@ func TestMapper(t *testing.T) {
 }
 
 func testMapDBProperty(t *testing.T) {
+	t.Parallel()
+
 	m := NewMapper()
 
 	tests := []struct {
@@ -224,6 +229,8 @@ func testMapDBProperty(t *testing.T) {
 }
 
 func TestRichTextToPlain(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		rt   []RichText
@@ -237,6 +244,8 @@ func TestRichTextToPlain(t *testing.T) {
 	for i := range tests {
 		tt := &tests[i]
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := richTextToPlain(tt.rt)
 			if got != tt.want {
 				t.Errorf("richTextToPlain() = %q, want %q", got, tt.want)
@@ -246,6 +255,8 @@ func TestRichTextToPlain(t *testing.T) {
 }
 
 func TestMapRollupAggregation(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		notionFunc string
 		want       contentv1.RollupAggregation
@@ -262,6 +273,8 @@ func TestMapRollupAggregation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.notionFunc, func(t *testing.T) {
+			t.Parallel()
+
 			got := mapRollupAggregation(tt.notionFunc)
 			if got != tt.want {
 				t.Errorf("mapRollupAggregation(%q) = %q, want %q", tt.notionFunc, got, tt.want)
@@ -271,6 +284,8 @@ func TestMapRollupAggregation(t *testing.T) {
 }
 
 func testMapDBPropertyRelational(t *testing.T) {
+	t.Parallel()
+
 	m := NewMapper()
 
 	t.Run("relation", func(t *testing.T) {
@@ -354,6 +369,8 @@ func testMapDBPropertyRelational(t *testing.T) {
 }
 
 func testResolveRelations(t *testing.T) {
+	t.Parallel()
+
 	m := NewMapper()
 
 	// Simulate mapping two databases
@@ -403,6 +420,8 @@ func testResolveRelations(t *testing.T) {
 }
 
 func testClearPendingRelations(t *testing.T) {
+	t.Parallel()
+
 	m := NewMapper()
 	m.PendingRelations["Tasks"] = "db-123"
 	m.PendingRelations["Projects"] = "db-456"
@@ -415,6 +434,8 @@ func testClearPendingRelations(t *testing.T) {
 }
 
 func TestExtractPageTitle(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		page *Page
@@ -444,6 +465,8 @@ func TestExtractPageTitle(t *testing.T) {
 	for i := range tests {
 		tt := &tests[i]
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := extractPageTitle(tt.page)
 			if got != tt.want {
 				t.Errorf("extractPageTitle() = %q, want %q", got, tt.want)

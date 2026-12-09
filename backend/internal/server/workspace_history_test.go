@@ -18,6 +18,8 @@ import (
 )
 
 func TestWorkspaceHistory(t *testing.T) {
+	t.Parallel()
+
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	var auth dto.AuthResponse

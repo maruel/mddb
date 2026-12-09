@@ -97,20 +97,6 @@ func (h *UserHandler) RemoveOrgMember(ctx context.Context, orgID ksid.ID, user *
 	return &dto.OkResponse{Ok: true}, nil
 }
 
-// administersWorkspace reports whether the user is an administrator of a
-// workspace of the organization through its workspace membership.
-func (h *UserHandler) administersWorkspace(userID, orgID ksid.ID) bool {
-	for m := range h.Svc.WSMembership.IterByUser(userID) {
-		if m.Role != identityv1.WSRoleAdmin {
-			continue
-		}
-		if ws, err := h.Svc.Workspace.Get(m.WorkspaceID); err == nil && ws.OrganizationID == orgID {
-			return true
-		}
-	}
-	return false
-}
-
 // UpdateWSMemberRole changes the role of an existing workspace member.
 func (h *UserHandler) UpdateWSMemberRole(ctx context.Context, wsID ksid.ID, _ *identityv1.User, req *dto.UpdateWSMemberRoleRequest) (*dto.UserResponse, error) {
 	// A role change never adds a member: joining takes the recipient's consent
@@ -215,6 +201,20 @@ func (h *UserHandler) UpdateUserSettings(ctx context.Context, user *identityv1.U
 	response := userWithMembershipsToResponse(uwm)
 	response.SessionID = reqctx.SessionID(ctx)
 	return response, nil
+}
+
+// administersWorkspace reports whether the user is an administrator of a
+// workspace of the organization through its workspace membership.
+func (h *UserHandler) administersWorkspace(userID, orgID ksid.ID) bool {
+	for m := range h.Svc.WSMembership.IterByUser(userID) {
+		if m.Role != identityv1.WSRoleAdmin {
+			continue
+		}
+		if ws, err := h.Svc.Workspace.Get(m.WorkspaceID); err == nil && ws.OrganizationID == orgID {
+			return true
+		}
+	}
+	return false
 }
 
 // bestAvatarURL returns the first non-empty avatar URL from a user's OAuth identities.

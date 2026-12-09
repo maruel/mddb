@@ -32,11 +32,6 @@ import (
 // Filters nest with and/or lists; operators are listed in mapFilterOp.
 // Validate requires version 1, a notion_id per database, and a name and a
 // valid type per view.
-//
-// TODO: date_property, cover_property, and title_property parse but
-// configToView ignores them, and mapFilterOp silently maps an unknown operator
-// to equals. Apply the properties once views support them, and reject unknown
-// operators in Validate.
 type ViewManifest struct {
 	Version   int                  `yaml:"version"`
 	Databases []DatabaseViewConfig `yaml:"databases"`
@@ -175,6 +170,10 @@ type FilterConfig struct {
 
 // configToView converts a ViewConfig to a content.View.
 func configToView(cfg *ViewConfig) contentv1.View {
+	// TODO: date_property, cover_property, and title_property parse but
+	// configToView ignores them, and mapFilterOp silently maps an unknown operator
+	// to equals. Apply the properties once views support them, and reject unknown
+	// operators in Validate.
 	view := contentv1.View{
 		ID:      ksid.NewID(),
 		Name:    cfg.Name,

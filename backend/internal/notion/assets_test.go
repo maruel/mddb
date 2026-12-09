@@ -15,8 +15,14 @@ import (
 )
 
 func TestAssetDownloader(t *testing.T) {
+	t.Parallel()
+
 	t.Run("DownloadAsset", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("external URLs pass through", func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "image/png")
 				_, err := w.Write([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})
@@ -40,6 +46,8 @@ func TestAssetDownloader(t *testing.T) {
 			}
 		})
 		t.Run("names stay inside the node directory", func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = w.Write([]byte("data"))
 			}))
@@ -80,6 +88,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestIsNotionAssetURL(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		url  string
 		want bool
@@ -100,6 +110,8 @@ func TestIsNotionAssetURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
+			t.Parallel()
+
 			got := isNotionAssetURL(tt.url)
 			if got != tt.want {
 				t.Errorf("isNotionAssetURL(%q) = %v, want %v", tt.url, got, tt.want)

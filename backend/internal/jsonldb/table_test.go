@@ -164,8 +164,14 @@ func (m *mockObserver) OnDelete(row *testRow) {
 
 // TestTable tests all Table methods using table-driven tests.
 func TestTable(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Replace", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			for _, row := range []*testRow{{ID: 10, Name: "ten"}, {ID: 20, Name: "twenty"}} {
 				if err := table.Append(row); err != nil {
@@ -198,6 +204,8 @@ func TestTable(t *testing.T) {
 			}
 		})
 		t.Run("empty properties buffer", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			if err := table.Replace(jsontext.Value{}, nil); err != nil {
 				t.Fatal(err)
@@ -211,12 +219,18 @@ func TestTable(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("failed publication", func(t *testing.T) {
+				t.Parallel()
+
 				checkFailedPublication(t, func(table *Table[*testRow]) error {
 					return table.Replace(jsontext.Value(`{"label":"after"}`), []*testRow{{ID: 20, Name: "twenty"}, {ID: 40, Name: "forty"}})
 				})
 			})
 			t.Run("invalid rows", func(t *testing.T) {
+				t.Parallel()
+
 				table, path := setupTable(t)
 				for name, rows := range map[string][]*testRow{
 					"duplicate": {{ID: 1, Name: "a"}, {ID: 1, Name: "b"}},
@@ -231,10 +245,18 @@ func TestTable(t *testing.T) {
 				}
 			})
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "Replace") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "Replace")
+		})
 	})
 	t.Run("Len", func(t *testing.T) {
+		t.Parallel()
+
+		//nolint:paralleltest // The cases build on the rows earlier cases wrote.
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			tests := []struct {
@@ -263,7 +285,11 @@ func TestTable(t *testing.T) {
 	})
 
 	t.Run("Get", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			// Add test data
@@ -284,6 +310,8 @@ func TestTable(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+
 					got := table.Get(tt.id)
 					if tt.found {
 						if got == nil || got.ID != tt.wantID {
@@ -299,6 +327,8 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("returns clone", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "Original"})
@@ -313,14 +343,23 @@ func TestTable(t *testing.T) {
 	})
 
 	t.Run("UpdateFunc", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error {
 				_, err := table.UpdateFunc(func(row *testRow) bool { row.Name += "!"; return row.ID == 10 })
 				return err
 			})
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "UpdateFunc") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "UpdateFunc")
+		})
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			for _, row := range []*testRow{{ID: 1, Name: "One"}, {ID: 2, Name: "Two"}, {ID: 3, Name: "Three"}} {
 				if err := table.Append(row); err != nil {
@@ -357,11 +396,15 @@ func TestTable(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for name, update := range map[string]func(*validatingRow) bool{
 				"changed ID": func(row *validatingRow) bool { row.ID++; return true },
 				"invalid":    func(row *validatingRow) bool { row.FailValidate = true; return true },
 			} {
 				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+
 					table, err := NewTable[*validatingRow](filepath.Join(t.TempDir(), "table.jsonl"), nil)
 					if err != nil {
 						t.Fatal(err)
@@ -380,14 +423,23 @@ func TestTable(t *testing.T) {
 		})
 	})
 	t.Run("DeleteFunc", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error {
 				_, err := table.DeleteFunc(func(row *testRow) bool { return row.ID == 10 })
 				return err
 			})
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "DeleteFunc") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "DeleteFunc")
+		})
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			for _, row := range []*testRow{{ID: 1, Name: "One"}, {ID: 2, Name: "Two"}, {ID: 3, Name: "Three"}, {ID: 4, Name: "Four"}} {
 				if err := table.Append(row); err != nil {
@@ -426,11 +478,21 @@ func TestTable(t *testing.T) {
 		})
 	})
 	t.Run("Delete", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error { _, err := table.Delete(10); return err })
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "Delete") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "Delete")
+		})
+		//nolint:paralleltest // The cases build on the rows earlier cases wrote.
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 
 			// Add test data
@@ -483,6 +545,8 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("delete first row", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "One"})
@@ -504,6 +568,8 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("delete last row", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "One"})
@@ -525,6 +591,8 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("returns clone", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "Original"})
@@ -543,14 +611,23 @@ func TestTable(t *testing.T) {
 	})
 
 	t.Run("Update", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error {
 				_, err := table.Update(&testRow{ID: 10, Name: "changed"})
 				return err
 			})
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "Update") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "Update")
+		})
 		t.Run("open reader keeps its snapshot", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			if err := table.Append(&testRow{ID: 1, Name: "Original"}); err != nil {
 				t.Fatal(err)
@@ -599,7 +676,10 @@ func TestTable(t *testing.T) {
 			}
 		})
 
+		//nolint:paralleltest // The cases build on the rows earlier cases wrote.
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 
 			// Add test data
@@ -643,6 +723,8 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("errors", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*validatingRow](path, nil)
 			if err != nil {
@@ -652,6 +734,8 @@ func TestTable(t *testing.T) {
 			_ = table.Append(&validatingRow{ID: 1, Name: "Valid"})
 
 			t.Run("validation error", func(t *testing.T) {
+				t.Parallel()
+
 				_, err := table.Update(&validatingRow{ID: 1, Name: "Invalid", FailValidate: true})
 				if err == nil {
 					t.Error("Update() expected validation error, got nil")
@@ -661,8 +745,14 @@ func TestTable(t *testing.T) {
 	})
 
 	t.Run("NewTable", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("creates new table", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "new.jsonl")
 				table, err := NewTable[*testRow](path, nil)
 				if err != nil {
@@ -674,6 +764,8 @@ func TestTable(t *testing.T) {
 			})
 
 			t.Run("loads existing table", func(t *testing.T) {
+				t.Parallel()
+
 				table, path := setupTable(t)
 
 				_ = table.Append(&testRow{ID: 1, Name: "One"})
@@ -690,7 +782,11 @@ func TestTable(t *testing.T) {
 		})
 
 		t.Run("errors", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("unreadable file", func(t *testing.T) {
+				t.Parallel()
+
 				// Create a directory where we expect a file
 				path := filepath.Join(t.TempDir(), "not-a-file")
 				_ = os.Mkdir(path, 0o750)
@@ -702,6 +798,8 @@ func TestTable(t *testing.T) {
 			})
 
 			t.Run("invalid schema header", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "bad-schema.jsonl")
 				_ = os.WriteFile(path, []byte("not valid json\n"), 0o600)
 
@@ -712,6 +810,8 @@ func TestTable(t *testing.T) {
 			})
 
 			t.Run("invalid row data", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "bad-row.jsonl")
 				// Valid schema header, invalid row
 				_ = os.WriteFile(path, []byte(`{"version":"1.0","columns":[]}
@@ -725,6 +825,8 @@ not valid json
 			})
 
 			t.Run("row with zero ID", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "zero-id.jsonl")
 				_ = os.WriteFile(path, []byte(`{"version":"1.0","columns":[]}
 {"id":0,"name":"Zero"}
@@ -737,6 +839,8 @@ not valid json
 			})
 
 			t.Run("duplicate ID", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "dup-id.jsonl")
 				_ = os.WriteFile(path, []byte(`{"version":"1.0","columns":[]}
 {"id":1,"name":"First"}
@@ -750,6 +854,8 @@ not valid json
 			})
 
 			t.Run("invalid schema version", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "bad-version.jsonl")
 				_ = os.WriteFile(path, []byte(`{"version":"","columns":[]}
 `), 0o600)
@@ -761,6 +867,8 @@ not valid json
 			})
 
 			t.Run("row fails validation on load", func(t *testing.T) {
+				t.Parallel()
+
 				// Use alwaysInvalidRow which always fails validation
 				path := filepath.Join(t.TempDir(), "invalid-row.jsonl")
 				_ = os.WriteFile(path, []byte(`{"version":"1.0","columns":[]}
@@ -776,7 +884,11 @@ not valid json
 	})
 
 	t.Run("Iter", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			iterRows := []*testRow{
@@ -804,6 +916,8 @@ not valid json
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+
 					result := slices.Collect(table.Iter(tt.startID))
 					if len(result) != tt.wantCount {
 						t.Errorf("Iter(%d) returned %d rows, want %d", tt.startID, len(result), tt.wantCount)
@@ -816,6 +930,8 @@ not valid json
 		})
 
 		t.Run("early termination", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			for i := 1; i <= 10; i++ {
@@ -836,6 +952,8 @@ not valid json
 		})
 
 		t.Run("returns clones", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "Original"})
@@ -851,6 +969,8 @@ not valid json
 		})
 
 		t.Run("does not hold read lock during yield", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 			if err := table.Append(&testRow{ID: 1, Name: "First"}); err != nil {
 				t.Fatal(err)
@@ -897,7 +1017,11 @@ not valid json
 	})
 
 	t.Run("Append", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("partial write", func(t *testing.T) {
+			t.Parallel()
+
 			if os.Getenv("JSONLDB_LIMIT_APPEND") != "1" {
 				if runtime.GOOS == "windows" {
 					t.Skip("requires POSIX file size limits")
@@ -949,12 +1073,19 @@ not valid json
 			}
 		})
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error { return table.Append(&testRow{ID: 40, Name: "forty"}) })
 		})
 		t.Run("out-of-order failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error { return table.Append(&testRow{ID: 20, Name: "twenty"}) })
 		})
+		//nolint:paralleltest // The cases build on the rows earlier cases wrote.
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 
 			t.Run("append to empty table", func(t *testing.T) {
@@ -989,7 +1120,11 @@ not valid json
 		})
 
 		t.Run("errors", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("zero ID", func(t *testing.T) {
+				t.Parallel()
+
 				table, _ := setupTable(t)
 
 				err := table.Append(&testRow{ID: 0, Name: "Zero"})
@@ -999,6 +1134,8 @@ not valid json
 			})
 
 			t.Run("duplicate ID", func(t *testing.T) {
+				t.Parallel()
+
 				table, _ := setupTable(t)
 
 				_ = table.Append(&testRow{ID: 1, Name: "First"})
@@ -1009,6 +1146,8 @@ not valid json
 			})
 
 			t.Run("validation error", func(t *testing.T) {
+				t.Parallel()
+
 				path := filepath.Join(t.TempDir(), "test.jsonl")
 				table, err := NewTable[*validatingRow](path, nil)
 				if err != nil {
@@ -1022,6 +1161,8 @@ not valid json
 			})
 
 			t.Run("non-existent directory", func(t *testing.T) {
+				t.Parallel()
+
 				// Don't create subdir - Append should fail when trying to create file
 				table := &Table[*testRow]{
 					path:   filepath.Join(t.TempDir(), "subdir", "test.jsonl"),
@@ -1039,7 +1180,11 @@ not valid json
 	})
 
 	t.Run("Blob", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("create and read", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1088,6 +1233,8 @@ not valid json
 		})
 
 		t.Run("reload preserves blobs", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1139,6 +1286,8 @@ not valid json
 		})
 
 		t.Run("unset blob field", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1156,6 +1305,8 @@ not valid json
 		})
 
 		t.Run("delete row deletes blob", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1193,6 +1344,8 @@ not valid json
 		})
 
 		t.Run("shared blob not deleted when one row deleted", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1244,6 +1397,8 @@ not valid json
 		})
 
 		t.Run("update with same blob preserves blob", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1294,6 +1449,8 @@ not valid json
 		})
 
 		t.Run("GC removes orphaned blobs on reload", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1361,6 +1518,8 @@ not valid json
 		})
 
 		t.Run("lazy store creation", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*blobTestRow](path, nil)
 			if err != nil {
@@ -1390,14 +1549,23 @@ not valid json
 	})
 
 	t.Run("Modify", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("failed publication", func(t *testing.T) {
+			t.Parallel()
+
 			checkFailedPublication(t, func(table *Table[*testRow]) error {
 				_, err := table.Modify(10, func(row *testRow) error { row.Name = "changed"; return nil })
 				return err
 			})
 		})
-		t.Run("blob cleanup failure", func(t *testing.T) { checkBlobCleanupFailure(t, "Modify") })
+		t.Run("blob cleanup failure", func(t *testing.T) {
+			t.Parallel()
+			checkBlobCleanupFailure(t, "Modify")
+		})
 		t.Run("success", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 			_ = table.Append(&testRow{ID: 1, Name: "original"})
 
@@ -1420,6 +1588,8 @@ not valid json
 		})
 
 		t.Run("not found", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_, err := table.Modify(ksid.ID(999), func(row *testRow) error {
@@ -1431,6 +1601,8 @@ not valid json
 		})
 
 		t.Run("callback error", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 			_ = table.Append(&testRow{ID: 1, Name: "original"})
 
@@ -1449,6 +1621,8 @@ not valid json
 		})
 
 		t.Run("validation error", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, _ := NewTable[*validatingRow](path, nil)
 			_ = table.Append(&validatingRow{ID: 1, Name: "valid"})
@@ -1463,6 +1637,8 @@ not valid json
 		})
 
 		t.Run("notifies observers", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 			_ = table.Append(&testRow{ID: 1, Name: "original"})
 
@@ -1480,6 +1656,8 @@ not valid json
 		})
 
 		t.Run("returns clone", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 			_ = table.Append(&testRow{ID: 1, Name: "original"})
 
@@ -1500,7 +1678,11 @@ not valid json
 	})
 
 	t.Run("Observers", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("notifies on operations", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			obs := &mockObserver{}
@@ -1532,6 +1714,8 @@ not valid json
 		})
 
 		t.Run("multiple observers", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			obs1 := &mockObserver{}
@@ -1552,6 +1736,8 @@ not valid json
 		})
 
 		t.Run("with existing data", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			// Add data before observer
@@ -1574,7 +1760,11 @@ not valid json
 	})
 
 	t.Run("Sort", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("on append out-of-order", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			// Append rows in order
@@ -1611,6 +1801,8 @@ not valid json
 		})
 
 		t.Run("on append in order", func(t *testing.T) {
+			t.Parallel()
+
 			table, _ := setupTable(t)
 
 			_ = table.Append(&testRow{ID: 1, Name: "one"})
@@ -1629,6 +1821,8 @@ not valid json
 		})
 
 		t.Run("on load out-of-order", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			path := filepath.Join(dir, "unsorted.jsonl")
 
@@ -1673,6 +1867,8 @@ not valid json
 		})
 
 		t.Run("on load already sorted", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			path := filepath.Join(dir, "sorted.jsonl")
 
@@ -1705,7 +1901,11 @@ not valid json
 	})
 
 	t.Run("OnDiskFormat", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("map keys keep their order across rewrites", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*mapRow](path, nil)
 			if err != nil {
@@ -1738,6 +1938,8 @@ not valid json
 			}
 		})
 		t.Run("schema header columns", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "test.jsonl")
 			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
@@ -1803,6 +2005,8 @@ not valid json
 }
 
 func TestDeriveBlobDir(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		path string
 		want string
@@ -1814,6 +2018,8 @@ func TestDeriveBlobDir(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
+			t.Parallel()
+
 			if got := deriveBlobDir(tt.path); got != tt.want {
 				t.Errorf("deriveBlobDir(%q) = %q, want %q", tt.path, got, tt.want)
 			}
@@ -1982,8 +2188,14 @@ func obstructBlobRemoval(t *testing.T, table *Table[*blobTestRow], blob Blob) {
 }
 
 func TestReadSchemaHeader(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("published table", func(t *testing.T) {
+			t.Parallel()
+
 			table, path := setupTable(t)
 			props := jsontext.Value(`[{"name":"Name","type":"text"}]`)
 			if err := table.Replace(props, []*testRow{{ID: 1, Name: "a"}}); err != nil {
@@ -1998,6 +2210,8 @@ func TestReadSchemaHeader(t *testing.T) {
 			}
 		})
 		t.Run("blank lines precede the header", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "t.jsonl")
 			if err := os.WriteFile(path, []byte("\n\n{\"version\":\"1.2\",\"columns\":[]}\n{\"id\":1}\n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -2007,6 +2221,8 @@ func TestReadSchemaHeader(t *testing.T) {
 			}
 		})
 		t.Run("empty file", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "t.jsonl")
 			if err := os.WriteFile(path, nil, 0o600); err != nil {
 				t.Fatal(err)
@@ -2017,6 +2233,8 @@ func TestReadSchemaHeader(t *testing.T) {
 		})
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		dir := t.TempDir()
 		if _, err := ReadSchemaHeader(filepath.Join(dir, "missing.jsonl")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("missing file: %v", err)

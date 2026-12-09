@@ -77,7 +77,7 @@ func TestStaticHandlerDocumentRevalidates(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			req := httptest.NewRequest(http.MethodGet, test.path, http.NoBody)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)
 			req.Header.Set("Accept-Encoding", "br")
 			rec := httptest.NewRecorder()
 			handler(rec, req)

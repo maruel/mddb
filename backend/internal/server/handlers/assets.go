@@ -41,7 +41,7 @@ type AssetHandler struct {
 }
 
 // UploadNodeAssetHandler handles asset uploading (multipart/form-data).
-// This is a raw http.HandlerFunc because it handles multipart forms.
+// This is a raw [http.HandlerFunc] because it handles multipart forms.
 func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Request) {
 	wsIDStr := r.PathValue("wsID")
 	nodeIDStr := r.PathValue("id")
@@ -68,8 +68,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	}
 	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: MaxBytesReader enforces the configured body limit; zero explicitly permits unlimited requests.
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			WriteError(w, r, dto.PayloadTooLarge(maxBytes))
 			return
 		}
@@ -139,7 +138,7 @@ func (h *AssetHandler) UploadNodeAssetHandler(w http.ResponseWriter, r *http.Req
 }
 
 // ServeAssetFile serves the binary data of an asset.
-// This is a raw http.HandlerFunc for direct file serving.
+// This is a raw [http.HandlerFunc] for direct file serving.
 // The signature binds path, parent session, and expiry. Every read rechecks the
 // parent lifecycle and current workspace membership, without authorization caching.
 // Revocation applies to reads that start after it: a response whose checks

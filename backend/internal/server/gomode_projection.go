@@ -93,7 +93,7 @@ func snapshotFilters(filters []contentv1.Filter) []mcpschema.Filter {
 }
 
 func encodeMCPCursor(c *mcpschema.Cursor) string {
-	b, _ := json.Marshal(c)
+	b, _ := json.Marshal(c) //nolint:errchkjson // IDs, integers, a constant kind and a hex revision always encode.
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 

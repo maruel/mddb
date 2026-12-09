@@ -27,6 +27,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestVoiceContext(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -184,7 +185,7 @@ func TestVoiceContext(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPost, "/focus", bytes.NewReader(body)).WithContext(reqctx.WithUser(ctx, user))
+			req := httptest.NewRequestWithContext(reqctx.WithUser(ctx, user), http.MethodPost, "/focus", bytes.NewReader(body))
 			req.SetPathValue("wsID", ws.String())
 			response := httptest.NewRecorder()
 			handler(response, req)
@@ -283,7 +284,7 @@ func TestVoiceContext(t *testing.T) {
 		}
 		// All reads share the same feed, while a bounded LRU evicts identities
 		// without claiming their documents were removed.
-		for i := 0; i < maxVoiceContextResources; i++ {
+		for i := range maxVoiceContextResources {
 			id := ksid.NewID()
 			ticket, err := reg.beginResourceRead(ctx, reg.nodeURI(id), id, 0, watchNode)
 			if err != nil {
@@ -372,7 +373,11 @@ func TestVoiceContext(t *testing.T) {
 		if result.IsError {
 			t.Fatalf("write: %+v", result)
 		}
-		projection := result.Structured.(mcpschema.WriteNodeOutput).Node
+		written, ok := result.Structured.(mcpschema.WriteNodeOutput)
+		if !ok {
+			t.Fatalf("write output %T", result.Structured)
+		}
+		projection := written.Node
 		fresh, _, err := reg.readSnapshot(ctx, page.ID, "")
 		if err != nil {
 			t.Fatal(err)

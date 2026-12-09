@@ -16,6 +16,8 @@ import (
 )
 
 func TestBrowserSessions(t *testing.T) {
+	t.Parallel()
+
 	e := setupTestEnv(t)
 	request := func(method, path string, body any, cookie *http.Cookie, bearer, origin, site string) (int, http.Header, map[string]jsontext.Value) {
 		b, err := json.Marshal(body)
@@ -165,6 +167,8 @@ func TestBrowserSessions(t *testing.T) {
 }
 
 func TestBrowserAuthenticationRateLimit(t *testing.T) {
+	t.Parallel()
+
 	e := setupTestEnv(t)
 	registration := dto.RegisterRequest{Email: "rate@example.com", Password: "password123", Name: "Rate"}
 	if got := e.doJSON(t, "POST", "/api/v1/auth/browser/register", registration, nil, ""); got != 200 {

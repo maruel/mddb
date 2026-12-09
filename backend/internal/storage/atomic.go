@@ -53,7 +53,7 @@ func WriteFileReader(path string, data io.Reader, size int64) error {
 }
 
 // StagedFile is complete private content awaiting publication on the
-// filesystem it was staged on. Its name starts with AtomicFilePrefix, so
+// filesystem it was staged on. Its name starts with [AtomicFilePrefix], so
 // usage scans and asset listings exclude it.
 type StagedFile struct {
 	// Size is the exact staged byte count. Immutable.
@@ -142,7 +142,7 @@ func (s *StagedFile) Discard() error {
 }
 
 // publishedMode is the permission of a new published file.
-const publishedMode = fs.FileMode(0o644)
+const publishedMode fs.FileMode = 0o644
 
 func writeFile(path string, write func(*os.File) error) error {
 	s, err := stage(filepath.Dir(path), write)

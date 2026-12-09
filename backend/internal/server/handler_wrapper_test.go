@@ -16,9 +16,13 @@ import (
 )
 
 func TestReadAndDecodeBody(t *testing.T) {
+	t.Parallel()
+
 	e := setupTestEnv(t)
 	for name, body := range map[string]string{"malformed JSON": "{", "unknown field": `{"email":"a@example.com","password":"x","extra":1}`} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/v1/auth/login", strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)
@@ -40,9 +44,13 @@ func TestReadAndDecodeBody(t *testing.T) {
 // TestErrorRequestID checks that an error response carries the request ID that
 // the router echoes: the client's when valid, else one the server generated.
 func TestErrorRequestID(t *testing.T) {
+	t.Parallel()
+
 	e := setupTestEnv(t)
 	for name, sent := range map[string]string{"client": "client-id_1", "invalid": "not a token", "missing": ""} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/v1/auth/login", strings.NewReader("{"))
 			if err != nil {
 				t.Fatal(err)
@@ -74,12 +82,16 @@ func TestErrorRequestID(t *testing.T) {
 // TestAPICatchAll checks that an unmatched API path or method gets a JSON 404
 // with the request ID instead of the SPA or a plain-text 405.
 func TestAPICatchAll(t *testing.T) {
+	t.Parallel()
+
 	e := setupTestEnv(t)
 	for name, tc := range map[string]struct{ method, path string }{
 		"unknown path":   {http.MethodGet, "/api/v1/nonexistent/route"},
 		"unknown method": {http.MethodGet, "/api/v1/auth/login"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			req, err := http.NewRequestWithContext(t.Context(), tc.method, e.server.URL+tc.path, http.NoBody)
 			if err != nil {
 				t.Fatal(err)

@@ -18,7 +18,7 @@ const (
 // DefaultLocale is used when no locale is specified or the locale is unsupported.
 const DefaultLocale = LocaleEN
 
-// ParseLocale converts a string to a Locale, returning DefaultLocale if unsupported.
+// ParseLocale converts a string to a Locale, returning [DefaultLocale] if unsupported.
 func ParseLocale(s string) Locale {
 	switch Locale(s) {
 	case LocaleEN, LocaleFR, LocaleDE, LocaleES:

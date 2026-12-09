@@ -13,7 +13,11 @@ import (
 )
 
 func TestWriteFile(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "index.md")
 		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 			t.Fatal(err)
@@ -47,6 +51,8 @@ func TestWriteFile(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		dir := filepath.Join(t.TempDir(), "target")
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -62,7 +68,11 @@ func TestWriteFile(t *testing.T) {
 }
 
 func TestWriteFileReader(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid exact stream retains an opened snapshot", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "asset")
 		if err := WriteFile(path, []byte("before")); err != nil {
 			t.Fatal(err)
@@ -89,11 +99,15 @@ func TestWriteFileReader(t *testing.T) {
 		}
 	})
 	t.Run("final bytes retain their source error", func(t *testing.T) {
+		t.Parallel()
+
 		for _, sample := range []struct {
 			name, data string
 			size       int64
 		}{{"exact", "new", 3}, {"short", "ne", 3}, {"overlong probe", "new!", 3}, {"empty", "", 0}} {
 			t.Run(sample.name, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				path := filepath.Join(dir, "asset")
 				if err := WriteFile(path, []byte("before")); err != nil {
@@ -116,6 +130,8 @@ func TestWriteFileReader(t *testing.T) {
 		}
 	})
 	t.Run("EOF accompanying final bytes completes a valid stream", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "asset")
 		source := &atomicFinalErrorReader{data: []byte("new"), err: io.EOF}
 		if err := WriteFileReader(path, source, 3); err != nil {
@@ -128,8 +144,12 @@ func TestWriteFileReader(t *testing.T) {
 	})
 
 	t.Run("invalid stream preserves publication and removes staging", func(t *testing.T) {
+		t.Parallel()
+
 		for _, kind := range []string{"short", "long", "failed", "negative"} {
 			t.Run(kind, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				path := filepath.Join(dir, "asset")
 				if err := WriteFile(path, []byte("before")); err != nil {
@@ -164,9 +184,15 @@ func TestWriteFileReader(t *testing.T) {
 }
 
 func TestStageFile(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		for _, data := range []string{"", "abc", "abcd"} {
 			t.Run(strconv.Itoa(len(data)), func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				path := filepath.Join(dir, "asset")
 				if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
@@ -204,8 +230,12 @@ func TestStageFile(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		for _, kind := range []string{"too large", "failed", "discarded"} {
 			t.Run(kind, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				var source io.Reader = strings.NewReader("abcde")
 				switch kind {

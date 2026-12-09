@@ -16,6 +16,7 @@ import (
 
 func TestServerSettings(t *testing.T) {
 	t.Parallel()
+	//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 	t.Run("Update", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()

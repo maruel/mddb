@@ -8,6 +8,8 @@ import (
 )
 
 func TestBlocksToMarkdown(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		blocks []Block
@@ -83,6 +85,8 @@ func TestBlocksToMarkdown(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := BlocksToMarkdown(tt.blocks)
 			if got != tt.want {
 				t.Errorf("BlocksToMarkdown() =\n%q\nwant\n%q", got, tt.want)
@@ -92,6 +96,8 @@ func TestBlocksToMarkdown(t *testing.T) {
 }
 
 func TestRichTextToMarkdown(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		rt   []RichText
@@ -120,7 +126,7 @@ func TestRichTextToMarkdown(t *testing.T) {
 		},
 		{
 			"link",
-			[]RichText{{PlainText: "link", Href: ptrStr("https://example.com")}},
+			[]RichText{{PlainText: "link", Href: new("https://example.com")}},
 			"[link](https://example.com)",
 		},
 		{
@@ -132,6 +138,8 @@ func TestRichTextToMarkdown(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := richTextToMarkdown(tt.rt)
 			if got != tt.want {
 				t.Errorf("richTextToMarkdown() = %q, want %q", got, tt.want)
@@ -141,6 +149,8 @@ func TestRichTextToMarkdown(t *testing.T) {
 }
 
 func TestBlockToMarkdownImage(t *testing.T) {
+	t.Parallel()
+
 	block := Block{
 		Type: "image",
 		Image: &MediaBlock{
@@ -157,6 +167,8 @@ func TestBlockToMarkdownImage(t *testing.T) {
 }
 
 func TestBlockToMarkdownCallout(t *testing.T) {
+	t.Parallel()
+
 	block := Block{
 		Type: "callout",
 		Callout: &CalloutBlock{
@@ -169,8 +181,4 @@ func TestBlockToMarkdownCallout(t *testing.T) {
 	if !strings.Contains(result, "> 💡 Important note") {
 		t.Errorf("expected callout markdown, got %q", result)
 	}
-}
-
-func ptrStr(s string) *string {
-	return &s
 }

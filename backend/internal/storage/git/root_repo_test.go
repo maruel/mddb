@@ -73,6 +73,8 @@ func TestRootRepo(t *testing.T) {
 
 	t.Run("RunCommitRecovery", func(t *testing.T) {
 		t.Run("recovers pending snapshot without another mutation", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				dir := t.TempDir()
 				if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
@@ -112,11 +114,11 @@ func TestRootRepo(t *testing.T) {
 				if rr.HasPendingDBChanges() {
 					t.Fatal("pending snapshot was not recovered")
 				}
-				out, err := gitOutput(dir, "show", "HEAD:db/rows.jsonl")
+				out, err := gitOutput(t.Context(), dir, "show", "HEAD:db/rows.jsonl")
 				if err != nil || string(out) != "persisted mutation\n" {
 					t.Fatalf("recovered snapshot: %q %v", out, err)
 				}
-				out, err = gitOutput(dir, "rev-list", "--count", "HEAD")
+				out, err = gitOutput(t.Context(), dir, "rev-list", "--count", "HEAD")
 				if err != nil || string(out) != "2\n" {
 					t.Fatalf("history count: %q %v", out, err)
 				}
@@ -226,6 +228,8 @@ func TestRootRepo(t *testing.T) {
 			}
 		})
 		t.Run("stops while request owns repository", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				dir := t.TempDir()
 				if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
@@ -254,6 +258,8 @@ func TestRootRepo(t *testing.T) {
 		})
 	})
 	t.Run("restart reconciles database history", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
@@ -288,7 +294,7 @@ func TestRootRepo(t *testing.T) {
 			if rr.HasPendingDBChanges() {
 				t.Fatal("restart snapshot was not recovered")
 			}
-			out, err := gitOutput(dir, "show", "HEAD:db/rows.jsonl")
+			out, err := gitOutput(t.Context(), dir, "show", "HEAD:db/rows.jsonl")
 			if err != nil || string(out) != "survives restart\n" {
 				t.Fatalf("restart snapshot: %q %v", out, err)
 			}
@@ -330,7 +336,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Verify initial commit
-		out, err := gitOutput(dir, "log", "--oneline")
+		out, err := gitOutput(t.Context(), dir, "log", "--oneline")
 		if err != nil {
 			t.Fatalf("git log failed: %v", err)
 		}
@@ -339,7 +345,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Verify files are tracked
-		out, err = gitOutput(dir, "ls-files")
+		out, err = gitOutput(t.Context(), dir, "ls-files")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -374,7 +380,7 @@ func TestRootRepo(t *testing.T) {
 			t.Fatal("empty root incorrectly reports pending history")
 		}
 
-		out, err := gitOutput(dir, "log", "--oneline")
+		out, err := gitOutput(t.Context(), dir, "log", "--oneline")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,7 +421,7 @@ func TestRootRepo(t *testing.T) {
 		if err := rr.CommitDBChanges(ctx, author, "POST /api/v1/auth/register"); err != nil {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
-		out, err := gitOutput(dir, "ls-tree", "--name-only", "-r", "HEAD", "db/")
+		out, err := gitOutput(t.Context(), dir, "ls-tree", "--name-only", "-r", "HEAD", "db/")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -424,7 +430,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Verify commit
-		out, err = gitOutput(dir, "log", "-1", "--format=%s")
+		out, err = gitOutput(t.Context(), dir, "log", "-1", "--format=%s")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -433,7 +439,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Verify author
-		out, err = gitOutput(dir, "log", "-1", "--format=%an <%ae>")
+		out, err = gitOutput(t.Context(), dir, "log", "-1", "--format=%an <%ae>")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -456,7 +462,7 @@ func TestRootRepo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		head, err := gitOutput(dir, "rev-parse", "HEAD")
+		head, err := gitOutput(t.Context(), dir, "rev-parse", "HEAD")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -498,7 +504,7 @@ func TestRootRepo(t *testing.T) {
 			t.Fatalf("CommitDBChanges(noop) failed: %v", err)
 		}
 
-		out, err := gitOutput(dir, "log", "--oneline")
+		out, err := gitOutput(t.Context(), dir, "log", "--oneline")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -542,7 +548,7 @@ func TestRootRepo(t *testing.T) {
 		if err := rr.CommitDBChangesIfDirty(ctx, Author{}, "committed"); err != nil {
 			t.Fatalf("CommitDBChangesIfDirty retry failed: %v", err)
 		}
-		out, err := gitOutput(dir, "log", "-1", "--format=%s")
+		out, err := gitOutput(t.Context(), dir, "log", "-1", "--format=%s")
 		if err != nil || strings.TrimSpace(string(out)) != "committed" {
 			t.Fatalf("got commit %q (%v), want committed", out, err)
 		}
@@ -591,7 +597,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Verify submodule status
-		out, err := gitOutput(dir, "submodule", "status")
+		out, err := gitOutput(t.Context(), dir, "submodule", "status")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -671,7 +677,7 @@ func TestRootRepo(t *testing.T) {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
 
-		out, err := gitOutput(dir, "log", "-1", "--format=%an <%ae>")
+		out, err := gitOutput(t.Context(), dir, "log", "-1", "--format=%an <%ae>")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -701,7 +707,7 @@ func TestRootRepo(t *testing.T) {
 		if err := rr.CommitDBChanges(ctx, Author{}, "login"); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := gitOutput(dir, "log", "--all", "--format=%h", "--", "db/sessions.jsonl"); err != nil || len(out) != 0 {
+		if out, err := gitOutput(t.Context(), dir, "log", "--all", "--format=%h", "--", "db/sessions.jsonl"); err != nil || len(out) != 0 {
 			t.Fatalf("sessions history = %q, %v; want none", out, err)
 		}
 	})
@@ -723,7 +729,7 @@ func TestRootRepo(t *testing.T) {
 			}
 		}
 		for _, args := range [][]string{{"add", "-f", "--", ".gitignore", "db/sessions.jsonl"}, {"commit", "-m", "older version"}} {
-			if out, err := gitOutput(dir, args...); err != nil {
+			if out, err := gitOutput(t.Context(), dir, args...); err != nil {
 				t.Fatalf("git %v: %v\n%s", args, err, out)
 			}
 		}
@@ -731,10 +737,10 @@ func TestRootRepo(t *testing.T) {
 		if _, err := NewRootRepo(ctx, dir, "", ""); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := gitOutput(dir, "ls-files", "--", "db/sessions.jsonl"); err != nil || len(out) != 0 {
+		if out, err := gitOutput(t.Context(), dir, "ls-files", "--", "db/sessions.jsonl"); err != nil || len(out) != 0 {
 			t.Fatalf("tracked sessions = %q, %v; want none", out, err)
 		}
-		if out, err := gitOutput(dir, "status", "--porcelain"); err != nil || len(out) != 0 {
+		if out, err := gitOutput(t.Context(), dir, "status", "--porcelain"); err != nil || len(out) != 0 {
 			t.Fatalf("status = %q, %v; want clean", out, err)
 		}
 		if _, err := os.Stat(sessions); err != nil {
@@ -773,7 +779,7 @@ func TestRootRepo(t *testing.T) {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
 
-		out, err := gitOutput(dir, "ls-files")
+		out, err := gitOutput(t.Context(), dir, "ls-files")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -786,7 +792,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// The settings file stays in the working tree as an untracked file.
-		out, err = gitOutput(dir, "status", "--porcelain")
+		out, err = gitOutput(t.Context(), dir, "status", "--porcelain")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -804,7 +810,7 @@ func initGitRepo(t *testing.T, dir string) {
 		{"config", "user.name", "Test"},
 	} {
 		// #nosec G204
-		cmd := exec.Command("git", args...)
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v failed: %v\n%s", args, err, out)
@@ -814,22 +820,22 @@ func initGitRepo(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	// #nosec G204
-	cmd := exec.Command("git", "add", ".")
+	cmd := exec.CommandContext(t.Context(), "git", "add", ".")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git add failed: %v\n%s", err, out)
 	}
 	// #nosec G204
-	cmd = exec.Command("git", "commit", "-m", "init ws")
+	cmd = exec.CommandContext(t.Context(), "git", "commit", "-m", "init ws")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git commit failed: %v\n%s", err, out)
 	}
 }
 
-func gitOutput(dir string, args ...string) ([]byte, error) {
+func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	// #nosec G204
-	cmd := exec.Command("git", args...)
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	return cmd.CombinedOutput()
 }

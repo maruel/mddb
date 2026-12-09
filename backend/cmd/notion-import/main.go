@@ -9,7 +9,7 @@
 // data.jsonl, metadata.json for manifest views, and downloaded assets. It does
 // not register a workspace or commit to git; the web import
 // (handlers.NotionImportHandler) imports into a running server. -views takes a
-// notion.ViewManifest file. User documentation:
+// [notion.ViewManifest] file. User documentation:
 // https://docs.mddb.app/guide/notion-import.
 package main
 

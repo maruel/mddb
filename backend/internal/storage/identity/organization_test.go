@@ -13,8 +13,14 @@ import (
 )
 
 func TestOrganization(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.Organization{
 				ID:   ksid.ID(1),
 				Name: "Test Org",
@@ -31,6 +37,8 @@ func TestOrganization(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.Organization{
 				ID:   ksid.ID(0),
 				Name: "Test Org",
@@ -47,6 +55,8 @@ func TestOrganization(t *testing.T) {
 		})
 
 		t.Run("empty name", func(t *testing.T) {
+			t.Parallel()
+
 			emptyName := &identityv1.Organization{
 				ID:   ksid.ID(1),
 				Name: "",
@@ -62,6 +72,8 @@ func TestOrganization(t *testing.T) {
 			}
 		})
 		t.Run("invalid quota", func(t *testing.T) {
+			t.Parallel()
+
 			invalidQuota := &identityv1.Organization{
 				ID:   ksid.ID(1),
 				Name: "Test Org",
@@ -79,6 +91,8 @@ func TestOrganization(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		original := &identityv1.Organization{
 			ID:   ksid.ID(1),
 			Name: "Test Org",
@@ -95,6 +109,8 @@ func TestOrganization(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		org := &identityv1.Organization{ID: ksid.ID(42)}
 		if org.GetID() != ksid.ID(42) {
 			t.Errorf("GetID() = %v, want %v", org.GetID(), ksid.ID(42))
@@ -103,8 +119,14 @@ func TestOrganization(t *testing.T) {
 }
 
 func TestGitRemote(t *testing.T) {
+	t.Parallel()
+
 	t.Run("IsZero", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("empty URL", func(t *testing.T) {
+			t.Parallel()
+
 			empty := &identityv1.GitRemote{}
 			if !empty.IsZero() {
 				t.Error("Expected IsZero() = true for empty GitRemote")
@@ -112,6 +134,8 @@ func TestGitRemote(t *testing.T) {
 		})
 
 		t.Run("configured URL", func(t *testing.T) {
+			t.Parallel()
+
 			configured := &identityv1.GitRemote{URL: "https://github.com/example/repo.git"}
 			if configured.IsZero() {
 				t.Error("Expected IsZero() = false for configured GitRemote")
@@ -120,7 +144,10 @@ func TestGitRemote(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestOrganizationService(t *testing.T) {
+	t.Parallel()
+
 	tempDir := t.TempDir()
 
 	service, err := NewOrganizationService(filepath.Join(tempDir, "organizations.jsonl"), nil)
@@ -242,6 +269,7 @@ func TestOrganizationService(t *testing.T) {
 		}
 	})
 
+	//nolint:dupl // Each identity table has its own corrupt-file recovery test.
 	t.Run("InvalidJSONL", func(t *testing.T) {
 		t.Run("malformed JSON", func(t *testing.T) {
 			tempDir := t.TempDir()

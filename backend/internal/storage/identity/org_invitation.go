@@ -86,6 +86,8 @@ func (s *OrganizationInvitationService) GetByToken(token string) (*identityv1.Or
 // A failed grant is retryable only by the same account, including after restart.
 // Revocation is serialized with the complete acceptance attempt. Completed
 // attempts never execute grant again, even when invitation cleanup failed.
+//
+//nolint:dupl // Organization and workspace invitations are parallel types over separate tables.
 func (s *OrganizationInvitationService) Accept(token string, user *identityv1.User, grant func(*identityv1.OrganizationInvitation) error) (*identityv1.OrganizationInvitation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

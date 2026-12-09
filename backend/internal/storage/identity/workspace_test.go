@@ -12,8 +12,14 @@ import (
 )
 
 func TestWorkspaceService(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Create/limit", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("deletion releases, restart recounts, limit changes apply", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			it := openIdentityTables(t, dir)
 			org := it.org(t, func(q *identityv1.OrganizationQuotas) { q.MaxWorkspacesPerOrg = 1 })
@@ -47,6 +53,8 @@ func TestWorkspaceService(t *testing.T) {
 			}
 		})
 		t.Run("unknown organization", func(t *testing.T) {
+			t.Parallel()
+
 			it := openIdentityTables(t, t.TempDir())
 			if _, err := it.workspaces.Create(t.Context(), ksid.NewID(), "Orphan", 0); !errors.Is(err, errOrgNotFound) {
 				t.Fatalf("unknown organization: %v", err)

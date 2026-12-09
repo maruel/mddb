@@ -172,11 +172,10 @@ func checkWSMembership(
 	return nil
 }
 
-// Wrap wraps a handler function to work as an http.Handler.
-// The function must have signature: func(context.Context, *In) (*Out, error)
-// where In can be unmarshalled from JSON and Out is a struct.
+// Wrap wraps a handler function to work as an [http.Handler].
+// In is unmarshalled from JSON and Out is a struct.
 // Path parameters can be extracted by tagging struct fields with `path:"name"`.
-// *In must implement dto.Validatable.
+// *In must implement [dto.Validatable].
 //
 // Example:
 //
@@ -253,17 +252,15 @@ func WrapWithSvc[In any, PtrIn interface {
 
 // checkMaxBytesError checks if an error is a MaxBytesError and returns it, or nil.
 func checkMaxBytesError(err error) *http.MaxBytesError {
-	var maxBytesErr *http.MaxBytesError
-	if errors.As(err, &maxBytesErr) {
+	if maxBytesErr, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return maxBytesErr
 	}
 	return nil
 }
 
-// WrapAuth wraps an authenticated handler function to work as an http.Handler.
+// WrapAuth wraps an authenticated handler function to work as an [http.Handler].
 // Use this for endpoints that require authentication but no organization context.
-// The function must have signature: func(context.Context, *identity.User, *In) (*Out, error)
-// *In must implement dto.Validatable.
+// *In must implement [dto.Validatable].
 func WrapAuth[In any, PtrIn interface {
 	*In
 	dto.Validatable
@@ -355,9 +352,8 @@ func WrapOptionalAuth[In any, PtrIn interface {
 
 // WrapOrgAuth wraps an authenticated handler function for organization-scoped routes.
 // It validates JWT, checks organization membership with required role, and parses the request.
-// The function must have signature: func(context.Context, ksid.ID, *identity.User, *In) (*Out, error)
-// where orgID is the organization ID from the path.
-// *In must implement dto.Validatable.
+// fn receives the organization ID from the path.
+// *In must implement [dto.Validatable].
 func WrapOrgAuth[In any, PtrIn interface {
 	*In
 	dto.Validatable
@@ -429,10 +425,9 @@ func WrapOrgAuth[In any, PtrIn interface {
 
 // WrapWSAuth wraps an authenticated handler function for workspace-scoped routes.
 // It validates JWT, checks workspace membership (or org admin access), and parses the request.
-// The function must have signature: func(context.Context, ksid.ID, *identity.User, *In) (*Out, error)
-// where wsID is the workspace ID from the path, user is the authenticated user.
+// fn receives the workspace ID from the path and the authenticated user.
 // Org admins/owners automatically have admin access to workspaces within their org.
-// *In must implement dto.Validatable.
+// *In must implement [dto.Validatable].
 func WrapWSAuth[In any, PtrIn interface {
 	*In
 	dto.Validatable
@@ -598,7 +593,7 @@ func wrapAuthRaw(
 // WrapGlobalAdmin wraps a handler that requires global admin privileges.
 // These endpoints are for server-wide administration (stats, all users, all orgs).
 // No organization context is required - just valid JWT and IsGlobalAdmin flag.
-// *In must implement dto.Validatable.
+// *In must implement [dto.Validatable].
 func WrapGlobalAdmin[In any, PtrIn interface {
 	*In
 	dto.Validatable
@@ -693,9 +688,9 @@ func validateJWTAndSession(r *http.Request, userService *identity.UserService, s
 	if err != nil || sessionID.IsZero() {
 		return nil, 0, "", errInvalidToken
 	}
-	expected := r.Header.Get("X-MDDB-Session")
+	expected := r.Header.Get("X-Mddb-Session")
 	querySession := r.URL.Query().Get("session_id")
-	if len(r.Header.Values("X-MDDB-Session")) > 1 || (expected != "" && querySession != "" && expected != querySession) {
+	if len(r.Header.Values("X-Mddb-Session")) > 1 || (expected != "" && querySession != "" && expected != querySession) {
 		return nil, 0, "", errInvalidToken
 	}
 	if expected == "" {
@@ -821,7 +816,7 @@ func populateQueryParams(r *http.Request, input any) {
 		default:
 			// Try to use encoding.TextUnmarshaler interface for custom types
 			if fieldVal.CanAddr() {
-				if unmarshaler, ok := fieldVal.Addr().Interface().(encoding.TextUnmarshaler); ok {
+				if unmarshaler, ok := reflect.TypeAssert[encoding.TextUnmarshaler](fieldVal.Addr()); ok {
 					_ = unmarshaler.UnmarshalText([]byte(paramValue))
 				}
 			}

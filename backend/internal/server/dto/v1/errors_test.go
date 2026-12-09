@@ -9,7 +9,11 @@ import (
 )
 
 func TestErrorConstructors(t *testing.T) {
+	t.Parallel()
+
 	t.Run("NotFound", func(t *testing.T) {
+		t.Parallel()
+
 		err := NotFound("page")
 		if err.Status != http.StatusNotFound {
 			t.Errorf("Expected status code %d, got %d", http.StatusNotFound, err.Status)
@@ -22,6 +26,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("BadRequest", func(t *testing.T) {
+		t.Parallel()
+
 		err := BadRequest("invalid input")
 		if err.Status != http.StatusBadRequest {
 			t.Errorf("Expected status code %d, got %d", http.StatusBadRequest, err.Status)
@@ -34,6 +40,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("MissingField", func(t *testing.T) {
+		t.Parallel()
+
 		err := MissingField("email")
 		if err.Status != http.StatusBadRequest {
 			t.Errorf("Expected status code %d, got %d", http.StatusBadRequest, err.Status)
@@ -46,6 +54,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("EmailNotVerified", func(t *testing.T) {
+		t.Parallel()
+
 		err := EmailNotVerified()
 		if err.Status != http.StatusForbidden {
 			t.Errorf("Expected status code %d, got %d", http.StatusForbidden, err.Status)
@@ -55,6 +65,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("Forbidden", func(t *testing.T) {
+		t.Parallel()
+
 		err := Forbidden("access denied")
 		if err.Status != http.StatusForbidden {
 			t.Errorf("Expected status code %d, got %d", http.StatusForbidden, err.Status)
@@ -64,6 +76,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("Unauthorized", func(t *testing.T) {
+		t.Parallel()
+
 		err := Unauthorized()
 		if err.Status != http.StatusUnauthorized {
 			t.Errorf("Expected status code %d, got %d", http.StatusUnauthorized, err.Status)
@@ -73,6 +87,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("Internal", func(t *testing.T) {
+		t.Parallel()
+
 		err := Internal("server error")
 		if err.Status != http.StatusInternalServerError {
 			t.Errorf("Expected status code %d, got %d", http.StatusInternalServerError, err.Status)
@@ -82,6 +98,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("InternalWithError", func(t *testing.T) {
+		t.Parallel()
+
 		origErr := errors.New("database connection failed")
 		err := InternalWithError("failed to fetch data", origErr)
 		if err.Status != http.StatusInternalServerError {
@@ -92,6 +110,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("InvalidProvider", func(t *testing.T) {
+		t.Parallel()
+
 		err := InvalidProvider()
 		if err.Status != http.StatusNotFound {
 			t.Errorf("Expected status code %d, got %d", http.StatusNotFound, err.Status)
@@ -101,6 +121,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("OAuthError", func(t *testing.T) {
+		t.Parallel()
+
 		err := OAuthError("token exchange failed", nil)
 		if err.Status != http.StatusInternalServerError {
 			t.Errorf("Expected status code %d, got %d", http.StatusInternalServerError, err.Status)
@@ -110,6 +132,8 @@ func TestErrorConstructors(t *testing.T) {
 		}
 	})
 	t.Run("Expired", func(t *testing.T) {
+		t.Parallel()
+
 		err := Expired("invitation")
 		if err.Status != http.StatusBadRequest {
 			t.Errorf("Expected status code %d, got %d", http.StatusBadRequest, err.Status)

@@ -17,7 +17,7 @@ import (
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 )
 
-// GitAuthor returns the git.Author for a user.
+// GitAuthor returns the [git.Author] for a user.
 func GitAuthor(u *identityv1.User) git.Author {
 	return git.Author{Name: u.Name, Email: identity.PreferredEmail(u)}
 }

@@ -37,30 +37,6 @@ func newExecRepo(ctx context.Context, dir, defaultName, defaultEmail string) (*E
 	return r, nil
 }
 
-func (r *ExecRepo) init(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	gitDir := filepath.Join(r.dir, ".git")
-	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
-		if err := os.MkdirAll(r.dir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for data directories
-			return fmt.Errorf("failed to create repo directory: %w", err)
-		}
-		if err := r.gitRun(ctx, "init"); err != nil {
-			return fmt.Errorf("failed to initialize git repo: %w", err)
-		}
-		if err := r.gitRun(ctx, "config", "user.email", r.defaultEmail); err != nil {
-			return fmt.Errorf("failed to configure git user.email: %w", err)
-		}
-		if err := r.gitRun(ctx, "config", "user.name", r.defaultName); err != nil {
-			return fmt.Errorf("failed to configure git user.name: %w", err)
-		}
-	} else if err != nil {
-		return fmt.Errorf("inspect git directory: %w", err)
-	}
-	return nil
-}
-
 // FS returns a read-only filesystem view of the repository's working directory.
 func (r *ExecRepo) FS() fs.FS {
 	return os.DirFS(r.dir)
@@ -117,42 +93,6 @@ func (r *ExecRepo) CommitTx(ctx context.Context, author Author, fn func() (msg s
 	return r.commit(ctx, author, msg, files)
 }
 
-func (r *ExecRepo) commit(ctx context.Context, author Author, message string, files []string) error {
-	// Recovery can have only already-staged deletions and no remaining paths.
-	if len(files) > 0 {
-		args := append([]string{"add", "--"}, files...)
-		if out, err := r.gitCombinedOutput(ctx, args...); err != nil {
-			return fmt.Errorf("failed to stage files: %w\nOutput: %s", err, string(out))
-		}
-	}
-
-	// Check if there are staged changes
-	out, err := r.gitCombinedOutput(ctx, "diff", "--cached", "--quiet")
-	if err == nil {
-		return nil
-	}
-	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
-		return fmt.Errorf("inspect staged changes: %w: %s", err, out)
-	}
-
-	// Use defaults if not provided
-	name := author.Name
-	email := author.Email
-	if name == "" {
-		name = r.defaultName
-	}
-	if email == "" {
-		email = r.defaultEmail
-	}
-
-	authorStr := fmt.Sprintf("%s <%s>", name, email)
-	if err := r.gitRun(ctx, "commit", "-q", "--no-status", "-m", message, "--author", authorStr); err != nil {
-		return fmt.Errorf("failed to commit: %w", err)
-	}
-
-	return nil
-}
-
 // CommitCount returns the total number of commits in the repository.
 func (r *ExecRepo) CommitCount(ctx context.Context) (int, error) {
 	out, err := r.gitOutput(ctx, "rev-list", "--count", "HEAD")
@@ -170,23 +110,6 @@ func (r *ExecRepo) CommitCount(ctx context.Context) (int, error) {
 		return 0, errors.New("git returned a negative commit count")
 	}
 	return n, nil
-}
-
-// isUnborn distinguishes an absent current branch from broken or unavailable
-// repository metadata. A detached HEAD is never an unborn branch.
-func (r *ExecRepo) isUnborn(ctx context.Context) (bool, error) {
-	out, err := r.gitOutput(ctx, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil {
-		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
-			return false, nil
-		}
-		return false, err
-	}
-	_, err = r.gitOutput(ctx, "show-ref", "--verify", "--quiet", strings.TrimSpace(string(out)))
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
-		return true, nil
-	}
-	return false, err
 }
 
 // GetHistory returns commit history for a specific path, limited to n commits.
@@ -311,7 +234,7 @@ func (r *ExecRepo) Fetch(ctx context.Context, remoteName, branch string) error {
 	return nil
 }
 
-// Pull fetches branch and merges it; Repository.Pull defines the contract.
+// Pull fetches branch and merges it; [Repository.Pull] defines the contract.
 // A conflicted merge is aborted, so no merge stays in progress.
 func (r *ExecRepo) Pull(ctx context.Context, remoteName, branch string) (bool, error) {
 	r.mu.Lock()
@@ -368,6 +291,83 @@ func (r *ExecRepo) HasUnmergedFiles(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(string(out)) != "", nil
+}
+
+func (r *ExecRepo) init(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	gitDir := filepath.Join(r.dir, ".git")
+	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
+		if err := os.MkdirAll(r.dir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for data directories
+			return fmt.Errorf("failed to create repo directory: %w", err)
+		}
+		if err := r.gitRun(ctx, "init"); err != nil {
+			return fmt.Errorf("failed to initialize git repo: %w", err)
+		}
+		if err := r.gitRun(ctx, "config", "user.email", r.defaultEmail); err != nil {
+			return fmt.Errorf("failed to configure git user.email: %w", err)
+		}
+		if err := r.gitRun(ctx, "config", "user.name", r.defaultName); err != nil {
+			return fmt.Errorf("failed to configure git user.name: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("inspect git directory: %w", err)
+	}
+	return nil
+}
+
+func (r *ExecRepo) commit(ctx context.Context, author Author, message string, files []string) error {
+	// Recovery can have only already-staged deletions and no remaining paths.
+	if len(files) > 0 {
+		args := append([]string{"add", "--"}, files...)
+		if out, err := r.gitCombinedOutput(ctx, args...); err != nil {
+			return fmt.Errorf("failed to stage files: %w\nOutput: %s", err, string(out))
+		}
+	}
+
+	// Check if there are staged changes
+	out, err := r.gitCombinedOutput(ctx, "diff", "--cached", "--quiet")
+	if err == nil {
+		return nil
+	}
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
+		return fmt.Errorf("inspect staged changes: %w: %s", err, out)
+	}
+
+	// Use defaults if not provided
+	name := author.Name
+	email := author.Email
+	if name == "" {
+		name = r.defaultName
+	}
+	if email == "" {
+		email = r.defaultEmail
+	}
+
+	authorStr := fmt.Sprintf("%s <%s>", name, email)
+	if err := r.gitRun(ctx, "commit", "-q", "--no-status", "-m", message, "--author", authorStr); err != nil {
+		return fmt.Errorf("failed to commit: %w", err)
+	}
+
+	return nil
+}
+
+// isUnborn distinguishes an absent current branch from broken or unavailable
+// repository metadata. A detached HEAD is never an unborn branch.
+func (r *ExecRepo) isUnborn(ctx context.Context) (bool, error) {
+	out, err := r.gitOutput(ctx, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+			return false, nil
+		}
+		return false, err
+	}
+	_, err = r.gitOutput(ctx, "show-ref", "--verify", "--quiet", strings.TrimSpace(string(out)))
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+		return true, nil
+	}
+	return false, err
 }
 
 // gitCmd creates an exec.Cmd for git with standard environment settings.

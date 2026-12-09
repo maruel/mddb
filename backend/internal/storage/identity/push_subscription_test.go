@@ -12,6 +12,8 @@ import (
 )
 
 func TestPushSubscriptionService(t *testing.T) {
+	t.Parallel()
+
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "push_subscriptions.jsonl")
 
@@ -24,6 +26,8 @@ func TestPushSubscriptionService(t *testing.T) {
 	login := ksid.NewID()
 
 	t.Run("Create", func(t *testing.T) {
+		t.Parallel()
+
 		sub, err := svc.Create(userID, login, "https://push.example.com/1", "p256dh-key", "auth-secret")
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -43,6 +47,8 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("UpsertByEndpoint", func(t *testing.T) {
+		t.Parallel()
+
 		endpoint := "https://push.example.com/upsert"
 		sub1, err := svc.Create(userID, login, endpoint, "key1", "auth1")
 		if err != nil {
@@ -63,6 +69,8 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("ListByUser", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewPushSubscriptionService failed: %v", err)
@@ -90,6 +98,8 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("DeleteByEndpoint", func(t *testing.T) {
+		t.Parallel()
+
 		svc2, err := NewPushSubscriptionService(filepath.Join(t.TempDir(), "ps.jsonl"), nil)
 		if err != nil {
 			t.Fatalf("NewPushSubscriptionService failed: %v", err)
@@ -118,18 +128,24 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("DeleteByEndpointNotFound", func(t *testing.T) {
+		t.Parallel()
+
 		if err := svc.DeleteByEndpoint(userID, "https://nonexistent.com"); err == nil {
 			t.Fatal("expected error for missing endpoint")
 		}
 	})
 
 	t.Run("CreateWithoutLogin", func(t *testing.T) {
+		t.Parallel()
+
 		if _, err := svc.Create(userID, 0, "https://push.example.com/no-login", "k", "a"); err == nil {
 			t.Fatal("created a subscription without a login")
 		}
 	})
 
 	t.Run("Delete", func(t *testing.T) {
+		t.Parallel()
+
 		sub, err := svc.Create(userID, login, "https://push.example.com/del-id", "k", "a")
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -140,6 +156,8 @@ func TestPushSubscriptionService(t *testing.T) {
 	})
 
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name    string
 			sub     *identityv1.PushSubscription
@@ -168,6 +186,8 @@ func TestPushSubscriptionService(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				err := tt.sub.Validate()
 				if (err != nil) != tt.wantErr {
 					t.Errorf("Validate() error = %v, wantErr %v", err, tt.wantErr)

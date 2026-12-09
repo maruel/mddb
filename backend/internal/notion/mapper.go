@@ -183,6 +183,100 @@ func (m *Mapper) MapDatabaseIconCover(ctx context.Context, node *content.Node, d
 	}
 }
 
+// MapPage converts a Notion page (standalone) to an mddb Node.
+func (m *Mapper) MapPage(page *Page) (*content.Node, error) {
+	nodeID := m.AssignNodeID(page.ID)
+
+	title := extractPageTitle(page)
+
+	node := &content.Node{
+		ID:       nodeID,
+		ParentID: m.resolveParentID(page.Parent),
+		Title:    title,
+		Type:     content.NodeTypeDocument,
+		Created:  apidto.FromTime(page.CreatedTime),
+		Modified: apidto.FromTime(page.LastEditedTime),
+	}
+
+	return node, nil
+}
+
+// mapSelectOptions converts Notion select options to mddb SelectOptions.
+func mapSelectOptions(opts []SelectOption) []contentv1.SelectOption {
+	result := make([]contentv1.SelectOption, 0, len(opts))
+	for i := range opts {
+		result = append(result, contentv1.SelectOption{
+			ID:    opts[i].ID,
+			Name:  opts[i].Name,
+			Color: opts[i].Color,
+		})
+	}
+	return result
+}
+
+// mapStatusOptions converts Notion status options to mddb SelectOptions.
+func mapStatusOptions(opts []StatusOption) []contentv1.SelectOption {
+	result := make([]contentv1.SelectOption, 0, len(opts))
+	for i := range opts {
+		result = append(result, contentv1.SelectOption{
+			ID:    opts[i].ID,
+			Name:  opts[i].Name,
+			Color: opts[i].Color,
+		})
+	}
+	return result
+}
+
+// MapPageIconCover downloads and sets the icon and cover for a page node.
+// Call this after MapPage when you have an AssetDownloader available.
+func (m *Mapper) MapPageIconCover(ctx context.Context, node *content.Node, page *Page, assets *AssetDownloader) {
+	if assets == nil {
+		return
+	}
+
+	// Process icon
+	if page.Icon != nil {
+		if icon, err := assets.ProcessIcon(ctx, node.ID, page.Icon); err == nil && icon != "" {
+			node.Icon = icon
+		}
+	}
+
+	// Process cover
+	if page.Cover != nil {
+		if cover, err := assets.ProcessCover(ctx, node.ID, page.Cover); err == nil && cover != "" {
+			node.Cover = cover
+		}
+	}
+}
+
+// MapDatabasePage converts a Notion page (database row) to an mddb DataRecord.
+func (m *Mapper) MapDatabasePage(ctx context.Context, page *Page, schema map[string]DBProperty) (*contentv1.DataRecord, error) {
+	// Use pre-assigned ID if available (from AssignRecordID), otherwise create new
+	recordID, ok := m.NotionToMddb[page.ID]
+	if !ok {
+		recordID = ksid.NewID()
+		m.NotionToMddb[page.ID] = recordID
+	}
+
+	record := &contentv1.DataRecord{
+		ID:       recordID,
+		Data:     make(map[string]any),
+		Created:  apidto.FromTime(page.CreatedTime),
+		Modified: apidto.FromTime(page.LastEditedTime),
+	}
+
+	// Map each property value
+	for name := range page.Properties {
+		propValue := page.Properties[name]
+		value := m.mapPropertyValue(ctx, &propValue, schema[name].Type)
+		if value != nil {
+			record.Data[name] = value
+		}
+	}
+
+	return record, nil
+}
+
 // mapDBProperty converts a Notion database property definition to mddb Property.
 func (m *Mapper) mapDBProperty(name string, prop *DBProperty) *contentv1.Property {
 	mddbProp := &contentv1.Property{
@@ -266,72 +360,6 @@ func (m *Mapper) mapDBProperty(name string, prop *DBProperty) *contentv1.Propert
 	return mddbProp
 }
 
-// mapSelectOptions converts Notion select options to mddb SelectOptions.
-func mapSelectOptions(opts []SelectOption) []contentv1.SelectOption {
-	result := make([]contentv1.SelectOption, 0, len(opts))
-	for i := range opts {
-		result = append(result, contentv1.SelectOption{
-			ID:    opts[i].ID,
-			Name:  opts[i].Name,
-			Color: opts[i].Color,
-		})
-	}
-	return result
-}
-
-// mapStatusOptions converts Notion status options to mddb SelectOptions.
-func mapStatusOptions(opts []StatusOption) []contentv1.SelectOption {
-	result := make([]contentv1.SelectOption, 0, len(opts))
-	for i := range opts {
-		result = append(result, contentv1.SelectOption{
-			ID:    opts[i].ID,
-			Name:  opts[i].Name,
-			Color: opts[i].Color,
-		})
-	}
-	return result
-}
-
-// MapPage converts a Notion page (standalone) to an mddb Node.
-func (m *Mapper) MapPage(page *Page) (*content.Node, error) {
-	nodeID := m.AssignNodeID(page.ID)
-
-	title := extractPageTitle(page)
-
-	node := &content.Node{
-		ID:       nodeID,
-		ParentID: m.resolveParentID(page.Parent),
-		Title:    title,
-		Type:     content.NodeTypeDocument,
-		Created:  apidto.FromTime(page.CreatedTime),
-		Modified: apidto.FromTime(page.LastEditedTime),
-	}
-
-	return node, nil
-}
-
-// MapPageIconCover downloads and sets the icon and cover for a page node.
-// Call this after MapPage when you have an AssetDownloader available.
-func (m *Mapper) MapPageIconCover(ctx context.Context, node *content.Node, page *Page, assets *AssetDownloader) {
-	if assets == nil {
-		return
-	}
-
-	// Process icon
-	if page.Icon != nil {
-		if icon, err := assets.ProcessIcon(ctx, node.ID, page.Icon); err == nil && icon != "" {
-			node.Icon = icon
-		}
-	}
-
-	// Process cover
-	if page.Cover != nil {
-		if cover, err := assets.ProcessCover(ctx, node.ID, page.Cover); err == nil && cover != "" {
-			node.Cover = cover
-		}
-	}
-}
-
 // resolveParentID converts a Notion Parent to an mddb node ID.
 // Returns zero ID for workspace-level items or unresolved parents.
 func (m *Mapper) resolveParentID(parent Parent) ksid.ID {
@@ -368,34 +396,6 @@ func (m *Mapper) resolveParentID(parent Parent) ksid.ID {
 	// - Child pages/databases whose parents weren't selected for import
 	// - Block-level inline databases
 	return 0
-}
-
-// MapDatabasePage converts a Notion page (database row) to an mddb DataRecord.
-func (m *Mapper) MapDatabasePage(ctx context.Context, page *Page, schema map[string]DBProperty) (*contentv1.DataRecord, error) {
-	// Use pre-assigned ID if available (from AssignRecordID), otherwise create new
-	recordID, ok := m.NotionToMddb[page.ID]
-	if !ok {
-		recordID = ksid.NewID()
-		m.NotionToMddb[page.ID] = recordID
-	}
-
-	record := &contentv1.DataRecord{
-		ID:       recordID,
-		Data:     make(map[string]any),
-		Created:  apidto.FromTime(page.CreatedTime),
-		Modified: apidto.FromTime(page.LastEditedTime),
-	}
-
-	// Map each property value
-	for name := range page.Properties {
-		propValue := page.Properties[name]
-		value := m.mapPropertyValue(ctx, &propValue, schema[name].Type)
-		if value != nil {
-			record.Data[name] = value
-		}
-	}
-
-	return record, nil
 }
 
 // mapPropertyValue converts a Notion property value to an mddb value.

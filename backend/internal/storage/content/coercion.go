@@ -4,6 +4,7 @@ package content
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"strconv"
 
@@ -318,8 +319,8 @@ func CompareValues(a, b any, aff affinity) int {
 		return compareNumbers(float64(ba), float64(bb))
 	default:
 		// Fallback for complex types (BLOB affinity)
-		sa := coerceToText(ca).(string)
-		sb := coerceToText(cb).(string)
+		sa := fmt.Sprint(coerceToText(ca))
+		sb := fmt.Sprint(coerceToText(cb))
 		if sa < sb {
 			return -1
 		}

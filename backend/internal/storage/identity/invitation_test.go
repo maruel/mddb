@@ -18,9 +18,16 @@ import (
 	"github.com/maruel/ksid"
 )
 
+//nolint:dupl // Organization and workspace invitations are parallel types; each has its own concrete tests.
 func TestOrganizationInvitation(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.OrganizationInvitation{
 				ID:             ksid.ID(1),
 				Email:          "test@example.com",
@@ -34,6 +41,8 @@ func TestOrganizationInvitation(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.OrganizationInvitation{
 				ID:             ksid.ID(0),
 				Email:          "test@example.com",
@@ -47,6 +56,8 @@ func TestOrganizationInvitation(t *testing.T) {
 		})
 
 		t.Run("empty email", func(t *testing.T) {
+			t.Parallel()
+
 			emptyEmail := &identityv1.OrganizationInvitation{
 				ID:             ksid.ID(1),
 				Email:          "",
@@ -60,6 +71,8 @@ func TestOrganizationInvitation(t *testing.T) {
 		})
 
 		t.Run("zero org ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroOrg := &identityv1.OrganizationInvitation{
 				ID:             ksid.ID(1),
 				Email:          "test@example.com",
@@ -73,6 +86,8 @@ func TestOrganizationInvitation(t *testing.T) {
 		})
 
 		t.Run("empty token", func(t *testing.T) {
+			t.Parallel()
+
 			emptyToken := &identityv1.OrganizationInvitation{
 				ID:             ksid.ID(1),
 				Email:          "test@example.com",
@@ -87,6 +102,8 @@ func TestOrganizationInvitation(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		original := &identityv1.OrganizationInvitation{
 			ID:             ksid.ID(1),
 			Email:          "test@example.com",
@@ -111,6 +128,8 @@ func TestOrganizationInvitation(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		inv := &identityv1.OrganizationInvitation{ID: ksid.ID(42)}
 		if inv.GetID() != ksid.ID(42) {
 			t.Errorf("GetID() = %v, want %v", inv.GetID(), ksid.ID(42))
@@ -118,8 +137,13 @@ func TestOrganizationInvitation(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestOrganizationInvitationService(t *testing.T) {
-	t.Run("Accept", func(t *testing.T) { testInvitationClaims(t, "org") })
+	t.Parallel()
+
+	t.Run("Accept", func(t *testing.T) {
+		testInvitationClaims(t, "org")
+	})
 
 	service, err := NewOrganizationInvitationService(filepath.Join(t.TempDir(), "org_invitations.jsonl"), nil)
 	if err != nil {
@@ -265,9 +289,16 @@ func TestOrganizationInvitationService(t *testing.T) {
 	})
 }
 
+//nolint:dupl // Organization and workspace invitations are parallel types; each has its own concrete tests.
 func TestWorkspaceInvitation(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.WorkspaceInvitation{
 				ID:          ksid.ID(1),
 				Email:       "test@example.com",
@@ -281,6 +312,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.WorkspaceInvitation{
 				ID:          ksid.ID(0),
 				Email:       "test@example.com",
@@ -294,6 +327,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 		})
 
 		t.Run("empty email", func(t *testing.T) {
+			t.Parallel()
+
 			emptyEmail := &identityv1.WorkspaceInvitation{
 				ID:          ksid.ID(1),
 				Email:       "",
@@ -307,6 +342,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 		})
 
 		t.Run("zero workspace ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroWS := &identityv1.WorkspaceInvitation{
 				ID:          ksid.ID(1),
 				Email:       "test@example.com",
@@ -320,6 +357,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 		})
 
 		t.Run("empty token", func(t *testing.T) {
+			t.Parallel()
+
 			emptyToken := &identityv1.WorkspaceInvitation{
 				ID:          ksid.ID(1),
 				Email:       "test@example.com",
@@ -334,6 +373,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		original := &identityv1.WorkspaceInvitation{
 			ID:          ksid.ID(1),
 			Email:       "test@example.com",
@@ -358,6 +399,8 @@ func TestWorkspaceInvitation(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		inv := &identityv1.WorkspaceInvitation{ID: ksid.ID(42)}
 		if inv.GetID() != ksid.ID(42) {
 			t.Errorf("GetID() = %v, want %v", inv.GetID(), ksid.ID(42))
@@ -365,8 +408,13 @@ func TestWorkspaceInvitation(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestWorkspaceInvitationService(t *testing.T) {
-	t.Run("Accept", func(t *testing.T) { testInvitationClaims(t, "ws") })
+	t.Parallel()
+
+	t.Run("Accept", func(t *testing.T) {
+		testInvitationClaims(t, "ws")
+	})
 
 	service, err := NewWorkspaceInvitationService(filepath.Join(t.TempDir(), "ws_invitations.jsonl"), nil)
 	if err != nil {
@@ -533,6 +581,7 @@ func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsS
 		if err != nil {
 			t.Fatal(err)
 		}
+		//nolint:dupl // Each branch adapts one concrete invitation service.
 		return invitationClaimsStore{
 			create: func() (string, ksid.ID, error) {
 				inv, err := svc.Create("", ksid.ID(1), identityv1.OrgRoleMember, ksid.ID(2))
@@ -566,6 +615,7 @@ func newInvitationClaimsStore(t *testing.T, kind, path string) invitationClaimsS
 	if err != nil {
 		t.Fatal(err)
 	}
+	//nolint:dupl // Each branch adapts one concrete invitation service.
 	return invitationClaimsStore{
 		create: func() (string, ksid.ID, error) {
 			inv, err := svc.Create("", ksid.ID(1), identityv1.WSRoleViewer, ksid.ID(2))

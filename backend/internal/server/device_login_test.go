@@ -33,6 +33,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
+//nolint:paralleltest // KSID's process-wide generator must not interleave real and frozen clocks.
 func TestDeviceLogin(t *testing.T) {
 	// KSID's process-wide generator must not interleave real and frozen clocks.
 	// The real HTTP fixture owns sessions and background workers outside each
@@ -86,7 +87,7 @@ func TestDeviceLogin(t *testing.T) {
 		}
 	})
 	post := func(h http.Handler, name, body, token, csrf string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPost, deviceLoginPrefix+name, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, deviceLoginPrefix+name, strings.NewReader(body))
 		r.RemoteAddr = "192.0.2.123:1234"
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("User-Agent", "Display browser")
@@ -94,7 +95,7 @@ func TestDeviceLogin(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
 		if csrf != "" {
-			r.Header.Set("X-Device-Login-CSRF", csrf)
+			r.Header.Set("X-Device-Login-Csrf", csrf)
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -207,7 +208,7 @@ func TestDeviceLogin(t *testing.T) {
 			t.Fatal(w.Body.String())
 		}
 		afterPollInterval(t, func(t *testing.T) {
-			r := httptest.NewRequest(http.MethodPost, deviceLoginPrefix+"poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, deviceLoginPrefix+"poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
 			r.RemoteAddr = "192.0.2.123:1234"
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Accept-Encoding", "gzip")
@@ -257,15 +258,17 @@ func TestDeviceLogin(t *testing.T) {
 			if display.User.ID != auth.User.ID || display.Token == auth.Token {
 				t.Fatal("session identity/independence mismatch")
 			}
-			parsed, err := jwt.Parse(display.Token, func(_ *jwt.Token) (any, error) { return testJWTSecret, nil })
-			if err != nil {
+			claims := jwt.MapClaims{}
+			if _, err := jwt.ParseWithClaims(display.Token, claims, func(_ *jwt.Token) (any, error) { return testJWTSecret, nil }); err != nil {
 				t.Fatal(err)
 			}
-			claims := parsed.Claims.(jwt.MapClaims)
-			if claims["email"] != auth.User.Email || claims["sub"] != auth.User.ID.String() || claims["sid"] == nil || claims["exp"].(float64)-claims["iat"].(float64) != 31*24*3600 {
+			exp, expErr := claims.GetExpirationTime()
+			iat, iatErr := claims.GetIssuedAt()
+			sidClaim, _ := claims["sid"].(string)
+			if expErr != nil || iatErr != nil || claims["email"] != auth.User.Email || claims["sub"] != auth.User.ID.String() || sidClaim == "" || exp.Sub(iat.Time) != 31*24*time.Hour {
 				t.Fatalf("unexpected claims %+v", claims)
 			}
-			sid, err := ksid.Parse(claims["sid"].(string))
+			sid, err := ksid.Parse(sidClaim)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -314,7 +317,7 @@ func TestDeviceLogin(t *testing.T) {
 				{"/api/voicegateway/v2/voice/rtc/offer", `{"sdp":"m=audio 9"}`},
 				{"/api/v1/auth/oauth/link", `{"provider":"google"}`},
 			} {
-				r := httptest.NewRequest(http.MethodPost, action.path, strings.NewReader(action.body))
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, action.path, strings.NewReader(action.body))
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("Authorization", "Bearer "+display.Token)
 				response := httptest.NewRecorder()

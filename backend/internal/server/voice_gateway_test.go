@@ -163,6 +163,8 @@ func (b *testTextVoiceBridge) ServeTextChoice(ctx context.Context, w http.Respon
 }
 
 func TestVoiceGateway(t *testing.T) {
+	t.Parallel()
+
 	t.Run("admission", func(t *testing.T) {
 		t.Parallel()
 		g := newTestVoiceGateway(t, &testVoiceBridge{})
@@ -265,6 +267,8 @@ func TestVoiceGateway(t *testing.T) {
 	t.Run("offer rates", func(t *testing.T) {
 		t.Parallel()
 		t.Run("per user", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				g := newTestVoiceGateway(t, &testVoiceBridge{})
 				for range voiceOffersUser {
@@ -284,6 +288,8 @@ func TestVoiceGateway(t *testing.T) {
 			})
 		})
 		t.Run("global", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				g := newTestVoiceGateway(t, &testVoiceBridge{})
 				for i := 1; i <= voiceOffersAll; i++ {
@@ -414,6 +420,7 @@ func TestVoiceGateway(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 	t.Run("text sessions", func(t *testing.T) {
 		t.Parallel()
 		b := &testTextVoiceBridge{started: make(chan ksid.ID, 2)}
@@ -566,6 +573,8 @@ func TestVoiceGateway(t *testing.T) {
 			}
 		}
 		t.Run("revocation ends a media session", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				bridge := &testVoiceBridge{}
 				g := newTestVoiceGateway(t, bridge)
@@ -581,6 +590,8 @@ func TestVoiceGateway(t *testing.T) {
 			})
 		})
 		t.Run("a session ends after voiceSessionTTL", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				bridge := &testVoiceBridge{}
 				g := newTestVoiceGateway(t, bridge)
@@ -599,6 +610,8 @@ func TestVoiceGateway(t *testing.T) {
 			})
 		})
 		t.Run("revocation ends a text session", func(t *testing.T) {
+			t.Parallel()
+
 			b := &testTextVoiceBridge{started: make(chan ksid.ID, 1)}
 			g := newTestVoiceGateway(t, b)
 			ctx := voiceLogin(t, g, ksid.NewID())
@@ -630,6 +643,8 @@ func TestVoiceGateway(t *testing.T) {
 			}
 		})
 		t.Run("an inactive login cannot offer", func(t *testing.T) {
+			t.Parallel()
+
 			bridge := &testVoiceBridge{}
 			g := newTestVoiceGateway(t, bridge)
 			ctx := voiceLogin(t, g, 1)

@@ -81,23 +81,22 @@ func (b *Blob) Clone() Blob {
 	return Blob{Ref: b.Ref, store: b.store}
 }
 
-// MarshalJSON implements json.Marshaler. Only the ref is serialized.
-//
-// TODO: no production row type holds a Blob yet; the subsystem is reserved for
-// planned inline images and similar data. Each data/vN package publishes a
-// schema of its rows. When a persisted type first reaches Blob, give Blob a
-// SpecialTypes entry in that package's Storage, or drop the codecs so Blob
-// encodes as the object {"ref": ...} instead of today's bare string; storage
-// schema generation fails until one is done. The refcount hooks in table.go
-// are the other part of this subsystem.
+// MarshalJSON implements [json.Marshaler]. Only the ref is serialized.
 func (b *Blob) MarshalJSON() ([]byte, error) {
+	// TODO: no production row type holds a Blob yet; the subsystem is reserved for
+	// planned inline images and similar data. Each data/vN package publishes a
+	// schema of its rows. When a persisted type first reaches Blob, give Blob a
+	// SpecialTypes entry in that package's Storage, or drop the codecs so Blob
+	// encodes as the object {"ref": ...} instead of today's bare string; storage
+	// schema generation fails until one is done. The refcount hooks in table.go
+	// are the other part of this subsystem.
 	if b.IsZero() {
 		return []byte("null"), nil
 	}
 	return json.Marshal(b.Ref)
 }
 
-// UnmarshalJSON implements json.Unmarshaler. Only the ref is deserialized.
+// UnmarshalJSON implements [json.Unmarshaler]. Only the ref is deserialized.
 func (b *Blob) UnmarshalJSON(data []byte) error {
 	// Handle null.
 	if string(data) == "null" {
@@ -151,7 +150,8 @@ func collectBlobValues(v reflect.Value) []*Blob {
 	switch v.Kind() { //nolint:exhaustive // Only handle types that can contain Blob fields
 	case reflect.Struct:
 		if v.Type() == blobType {
-			return []*Blob{v.Addr().Interface().(*Blob)}
+			b, _ := reflect.TypeAssert[*Blob](v.Addr())
+			return []*Blob{b}
 		}
 		return collectBlobFields(v)
 	case reflect.Pointer:

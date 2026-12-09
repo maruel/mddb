@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,16 +91,6 @@ func newFakeProviders() *fakeProviders {
 	}
 }
 
-// setEmail makes every provider return email, verified or not. Google and
-// Microsoft keep the fake account ID.
-func (f *fakeProviders) setEmail(email string, verified bool) {
-	v, _ := json.Marshal(verified)
-	f.apis[githubEmailsAPI] = `[{"email":"` + email + `","primary":true,"verified":` + string(v) + `}]`
-	f.apis[googleUserAPI] = `{"id":"g4242","email":"` + email + `","verified_email":` + string(v) + `}`
-	f.idClaims["email"] = email
-	f.idClaims["xms_edov"] = verified
-}
-
 func (f *fakeProviders) RoundTrip(r *http.Request) (*http.Response, error) {
 	key := r.URL.Host + r.URL.Path
 	body, ok := f.apis[key]
@@ -132,6 +124,16 @@ func (f *fakeProviders) RoundTrip(r *http.Request) (*http.Response, error) {
 		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    r,
 	}, nil
+}
+
+// setEmail makes every provider return email, verified or not. Google and
+// Microsoft keep the fake account ID.
+func (f *fakeProviders) setEmail(email string, verified bool) {
+	v := strconv.FormatBool(verified)
+	f.apis[githubEmailsAPI] = `[{"email":"` + email + `","primary":true,"verified":` + v + `}]`
+	f.apis[googleUserAPI] = `{"id":"g4242","email":"` + email + `","verified_email":` + v + `}`
+	f.idClaims["email"] = email
+	f.idClaims["xms_edov"] = verified
 }
 
 type oauthTestEnv struct {
@@ -456,6 +458,8 @@ func TestOAuthHandler(t *testing.T) {
 				{"https://mddb.example.com", true},
 			} {
 				t.Run(tc.baseURL, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, tc.baseURL)
 					state, c := e.loginRedirect(t, identityv1.OAuthProviderGitHub)
 					if got, ok := oauthserver.ValidateState(c.Value, e.h.stateKey); !ok || got != state {
@@ -470,6 +474,7 @@ func TestOAuthHandler(t *testing.T) {
 				})
 			}
 		})
+		//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 		t.Run("destination", func(t *testing.T) {
 			t.Parallel()
 			for _, p := range providers {
@@ -534,6 +539,8 @@ func TestOAuthHandler(t *testing.T) {
 				{"unconfigured provider", `{"provider":"google"}`, http.StatusNotFound},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					delete(e.h.providers, identityv1.OAuthProviderGoogle)
 					w := e.linkOAuth(t, tc.body)
@@ -553,6 +560,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, p := range providers {
 				t.Run(string(p), func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					e.linkIdentity(t, e.caller, p)
 					e.fake.setEmail(e.caller.Email, true)
@@ -570,6 +579,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, address := range []string{"other@example.com", "Caller@example.com", "unverified"} {
 				t.Run(address, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					e.linkIdentity(t, e.caller, identityv1.OAuthProviderGitHub)
 					if _, err := e.svc.User.Modify(e.caller.ID, func(u *identityv1.User) error { u.OAuthIdentities[0].Email = u.Email; return nil }); err != nil {
@@ -592,6 +603,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, p := range providers {
 				t.Run(string(p), func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					e.fake.setEmail(e.caller.Email, true)
 					state, c := e.startLink(t, p)
@@ -616,6 +629,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, address := range []string{"other@example.com", "Caller@example.com", "changed@example.com"} {
 				t.Run(address, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					e.fake.setEmail(address, true)
 					state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
@@ -638,6 +653,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, kind := range []string{"org", "ws"} {
 				t.Run(kind, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					next := "/accept-invitation/" + kind + "?token=secret"
 					body, err := json.Marshal(dto.LinkOAuthAccountRequest{Provider: dto.OAuthProviderGitHub, Next: next})
@@ -663,6 +680,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, failure := range []string{"cancelled", "identity_claimed"} {
 				t.Run(failure, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					next := "/accept-invitation/ws?token=secret"
 					body, err := json.Marshal(dto.LinkOAuthAccountRequest{Provider: dto.OAuthProviderGitHub, Next: next})
@@ -710,6 +729,8 @@ func TestOAuthHandler(t *testing.T) {
 			t.Parallel()
 			for _, next := range []string{"https://evil.test/accept-invitation/org?token=x", "//evil.test", "/", "/settings/user", "/accept-invitation/other?token=x", "/accept-invitation/org", "/accept-invitation/org?token=x&next=//evil.test", "/accept-invitation/org?token=x&token=y", "/accept-invitation/%6frg?token=x", "/accept-invitation/ws?token=x#fragment"} {
 				t.Run(next, func(t *testing.T) {
+					t.Parallel()
+
 					e := newOAuthTestEnv(t, "http://localhost:8080")
 					body, err := json.Marshal(dto.LinkOAuthAccountRequest{Provider: dto.OAuthProviderGitHub, Next: next})
 					if err != nil {
@@ -748,6 +769,8 @@ func TestOAuthHandler(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			t.Run("sign-in at the session quota succeeds", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				limit := e.h.cfg.Snapshot().Quotas.MaxSessionsPerUser
 				var u *identityv1.User
@@ -768,8 +791,12 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("verified email creates an account", func(t *testing.T) {
+				t.Parallel()
+
 				for _, p := range providers {
 					t.Run(string(p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						// Graph attributes never become the account email.
 						e.fake.apis[graphMeAPI] = `{"id":"m4242","mail":"victim@example.com","userPrincipalName":"victim@example.com"}`
@@ -782,6 +809,8 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("verified email attaches to the matching account", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []providerAPIsCase{
 					{identityv1.OAuthProviderGitHub, map[string]string{
 						githubEmailsAPI: `[{"email":"other@example.com","primary":true,"verified":false},{"email":"victim@example.com","primary":false,"verified":true}]`,
@@ -792,14 +821,14 @@ func TestOAuthHandler(t *testing.T) {
 					{identityv1.OAuthProviderMicrosoft, nil},
 				} {
 					t.Run(string(tc.p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						if _, err := e.svc.User.Modify(e.victim.ID, func(u *identityv1.User) error { u.EmailVerified = true; return nil }); err != nil {
 							t.Fatal(err)
 						}
 						e.fake.idClaims["email"] = "victim@example.com"
-						for k, v := range tc.apis {
-							e.fake.apis[k] = v
-						}
+						maps.Copy(e.fake.apis, tc.apis)
 						u := e.wantLoggedIn(t, tc.p, e.login(t, tc.p))
 						if u.ID != e.victim.ID || !u.EmailVerified {
 							t.Errorf("identity on %s, verified %t; want victim@example.com, verified", u.Email, u.EmailVerified)
@@ -808,8 +837,12 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("verified provider cannot adopt an unverified password account", func(t *testing.T) {
+				t.Parallel()
+
 				for _, p := range providers {
 					t.Run(string(p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						e.fake.setEmail(e.victim.Email, true)
 						e.wantRefused(t, e.login(t, p), dto.ErrorCodeEmailInUse)
@@ -823,6 +856,8 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("GitHub ignores the unverified profile email", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.fake.apis[githubUserAPI] = `{"id":4242,"login":"octocat","email":"victim@example.com"}`
 				e.fake.apis[githubEmailsAPI] = `[{"email":"victim@example.com","primary":true,"verified":false},{"email":"person@example.com","primary":false,"verified":true}]`
@@ -832,8 +867,12 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("returning user signs in by provider ID", func(t *testing.T) {
+				t.Parallel()
+
 				for _, p := range providers {
 					t.Run(string(p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						e.linkIdentity(t, e.caller, p)
 						e.fake.setEmail("victim@example.com", true)
@@ -845,11 +884,15 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("returning user signs in when the email source fails", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []providerEditCase{
 					{identityv1.OAuthProviderGitHub, func(f *fakeProviders) { delete(f.apis, githubEmailsAPI) }},
 					{identityv1.OAuthProviderMicrosoft, func(f *fakeProviders) { f.idClaims = nil }},
 				} {
 					t.Run(string(tc.p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						e.linkIdentity(t, e.caller, tc.p)
 						tc.edit(e.fake)
@@ -860,11 +903,15 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("link when the email source fails", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []providerEditCase{
 					{identityv1.OAuthProviderGitHub, func(f *fakeProviders) { delete(f.apis, githubEmailsAPI) }},
 					{identityv1.OAuthProviderMicrosoft, func(f *fakeProviders) { f.idClaims = nil }},
 				} {
 					t.Run(string(tc.p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						tc.edit(e.fake)
 						state, c := e.startLink(t, tc.p)
@@ -880,8 +927,12 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("link with an unverified email", func(t *testing.T) {
+				t.Parallel()
+
 				for _, p := range providers {
 					t.Run(string(p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						e.fake.setEmail("victim@example.com", false)
 						e.fake.apis[graphMeAPI] = `{"id":"m4242","mail":"victim@example.com"}`
@@ -903,6 +954,8 @@ func TestOAuthHandler(t *testing.T) {
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
 			t.Run("unverified email", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []unverifiedEmailCase{
 					{"GitHub", identityv1.OAuthProviderGitHub, "victim@example.com", func(f *fakeProviders) {
 						f.apis[githubUserAPI] = `{"id":4242,"login":"octocat","email":"victim@example.com"}`
@@ -932,6 +985,8 @@ func TestOAuthHandler(t *testing.T) {
 					}},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						e.fake.setEmail(tc.email, false)
 						if tc.edit != nil {
@@ -942,8 +997,12 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("user limit refuses a new account", func(t *testing.T) {
+				t.Parallel()
+
 				for _, p := range providers {
 					t.Run(string(p), func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						if err := e.h.cfg.Update(t.TempDir(), func(c *storagev1.ServerConfig) error { c.Quotas.MaxUsers = 2; return nil }, nil); err != nil {
 							t.Fatal(err)
@@ -953,6 +1012,8 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("invalid Microsoft ID token", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []idClaimsCase{
 					{"missing", nil},
 					{"other audience", func(c map[string]any) { c["aud"] = "other-client" }},
@@ -968,6 +1029,8 @@ func TestOAuthHandler(t *testing.T) {
 					}},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						if tc.edit == nil {
 							e.fake.idClaims = nil
@@ -979,11 +1042,15 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("GitHub emails unavailable", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				delete(e.fake.apis, githubEmailsAPI)
 				e.wantRefused(t, e.login(t, identityv1.OAuthProviderGitHub), dto.ErrorCodeOAuthError)
 			})
 			t.Run("provider response", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []struct {
 					name  string
 					query url.Values
@@ -994,6 +1061,8 @@ func TestOAuthHandler(t *testing.T) {
 					{"missing code", url.Values{}, "/login?oauth_error=OAUTH_ERROR"},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+
 						e := newOAuthTestEnv(t, "http://localhost:8080")
 						state, c := e.loginRedirect(t, identityv1.OAuthProviderGoogle)
 						tc.query.Set("state", state)
@@ -1007,6 +1076,8 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("failure returns to the starting page", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.fake.setEmail("new@example.com", false)
 				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/google?next=%2Fdevice%3Fuser_code%3DABCD", http.NoBody)
@@ -1017,6 +1088,8 @@ func TestOAuthHandler(t *testing.T) {
 				wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, c), "/device?oauth_error=EMAIL_NOT_VERIFIED&user_code=ABCD")
 			})
 			t.Run("link of an identity another account holds", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.linkIdentity(t, e.victim, identityv1.OAuthProviderGitHub)
 				state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
@@ -1026,32 +1099,44 @@ func TestOAuthHandler(t *testing.T) {
 				}
 			})
 			t.Run("unknown provider", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				state, c := e.loginRedirect(t, identityv1.OAuthProviderGoogle)
 				wantRedirect(t, e.callback(t, "other", state, c), "/login?oauth_error=INVALID_PROVIDER")
 			})
 			t.Run("missing cookie", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				state, _ := e.loginRedirect(t, identityv1.OAuthProviderGitHub)
 				e.wantRejected(t, e.callback(t, identityv1.OAuthProviderGitHub, state))
 			})
 			t.Run("mismatched state", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				_, c := e.loginRedirect(t, identityv1.OAuthProviderGitHub)
 				other, _ := e.loginRedirect(t, identityv1.OAuthProviderGitHub)
 				e.wantRejected(t, e.callback(t, identityv1.OAuthProviderGitHub, other, c))
 			})
 			t.Run("linking state naming another user", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
 				forged := strings.Replace(state, e.caller.ID.String(), e.victim.ID.String(), 1)
 				e.wantRejected(t, e.callback(t, identityv1.OAuthProviderGitHub, forged, c))
 			})
 			t.Run("forged linking state without cookie", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.wantRejected(t, e.callback(t, identityv1.OAuthProviderGitHub, linkingStatePrefix+e.victim.ID.String()+":github:x"))
 			})
 			t.Run("linking state signed with the JWT secret", func(t *testing.T) {
+				t.Parallel()
+
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				forged := linkingStatePrefix + e.victim.ID.String() + ":github:x"
 				c := e.h.stateCookie(oauthserver.SignState(forged, e.h.cfg.Snapshot().JWTSecret), oauthStateMaxAge)

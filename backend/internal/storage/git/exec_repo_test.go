@@ -11,9 +11,14 @@ import (
 	"testing"
 )
 
+//nolint:tparallel // UnavailableExecutable calls t.Setenv, which needs every ancestor sequential.
 func TestExecRepo(t *testing.T) {
 	t.Run("Pull", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			remote, local, repo := newPullFixture(t, BackendExec, map[string]string{"a": "a\n"})
 			head := commitFiles(t, local, map[string]string{"local": "local\n"})
 			tip := commitFiles(t, remote, map[string]string{"remote": "remote\n"})
@@ -28,6 +33,8 @@ func TestExecRepo(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			remote, local, repo := newPullFixture(t, BackendExec, map[string]string{"row": "base\n"})
 			head := commitFiles(t, local, map[string]string{"row": "local\n"})
 			commitFiles(t, remote, map[string]string{"row": "remote\n"})
@@ -68,10 +75,14 @@ func TestExecRepo(t *testing.T) {
 	})
 
 	t.Run("CommitTx", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("AutomaticMaintenance", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			ctx := t.Context()
-			if out, err := gitOutput(dir, "init"); err != nil {
+			if out, err := gitOutput(t.Context(), dir, "init"); err != nil {
 				t.Fatalf("init repo: %v\n%s", err, out)
 			}
 
@@ -85,7 +96,7 @@ func TestExecRepo(t *testing.T) {
 				{"user.email", "test@example.com"},
 				{"user.name", "Test User"},
 			} {
-				if out, err := gitOutput(dir, "config", cfg[0], cfg[1]); err != nil {
+				if out, err := gitOutput(t.Context(), dir, "config", cfg[0], cfg[1]); err != nil {
 					t.Fatalf("configure %s: %v\n%s", cfg[0], err, out)
 				}
 			}
@@ -106,7 +117,7 @@ func TestExecRepo(t *testing.T) {
 				t.Fatalf("automatic maintenance did not finish before CommitTx returned: %v", err)
 			}
 			for _, key := range []string{"gc.autoDetach", "maintenance.autoDetach"} {
-				out, err := gitOutput(dir, "config", "--local", "--bool", "--get", key)
+				out, err := gitOutput(t.Context(), dir, "config", "--local", "--bool", "--get", key)
 				if err != nil {
 					t.Fatalf("read %s: %v\n%s", key, err, out)
 				}

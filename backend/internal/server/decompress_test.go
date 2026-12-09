@@ -14,6 +14,8 @@ import (
 )
 
 func TestDecompressMiddleware(t *testing.T) {
+	t.Parallel()
+
 	echo := decompressMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(w, r.Body); err != nil {
 			t.Error(err)
@@ -27,6 +29,8 @@ func TestDecompressMiddleware(t *testing.T) {
 		return w
 	}
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
 		if _, err := zw.Write([]byte("payload")); err != nil {
@@ -40,11 +44,17 @@ func TestDecompressMiddleware(t *testing.T) {
 		}
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("invalid gzip", func(t *testing.T) {
+			t.Parallel()
+
 			w := serve("gzip", []byte("not gzip"))
 			wantErrorResponse(t, w.Code, w.Body.Bytes(), http.StatusBadRequest, dto.ErrorCodeInvalidFormat)
 		})
 		t.Run("unsupported encoding", func(t *testing.T) {
+			t.Parallel()
+
 			w := serve("deflate", []byte("x"))
 			wantErrorResponse(t, w.Code, w.Body.Bytes(), http.StatusUnsupportedMediaType, dto.ErrorCodeInvalidFormat)
 		})

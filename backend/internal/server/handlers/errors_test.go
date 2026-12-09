@@ -16,7 +16,11 @@ import (
 )
 
 func TestWriteError(t *testing.T) {
+	t.Parallel()
+
 	t.Run("dto.Error", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name           string
 			err            error
@@ -63,6 +67,8 @@ func TestWriteError(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				w := httptest.NewRecorder()
 				WriteError(w, newErrorRequest(t, "rid-1"), tt.err)
 
@@ -93,6 +99,8 @@ func TestWriteError(t *testing.T) {
 	})
 
 	t.Run("GenericError", func(t *testing.T) {
+		t.Parallel()
+
 		w := httptest.NewRecorder()
 		err := errors.New("some random error")
 		WriteError(w, newErrorRequest(t, "rid-2"), err)
@@ -115,6 +123,8 @@ func TestWriteError(t *testing.T) {
 	})
 
 	t.Run("WrappedError", func(t *testing.T) {
+		t.Parallel()
+
 		// Neither the wrapping context nor the cause reaches the body.
 		w := httptest.NewRecorder()
 		WriteError(w, newErrorRequest(t, "rid-3"), fmt.Errorf("load page: %w", dto.InternalWithError("page unavailable", errors.New("/srv/data/secret.md: permission denied"))))
@@ -129,6 +139,8 @@ func TestWriteError(t *testing.T) {
 	})
 
 	t.Run("RateLimited", func(t *testing.T) {
+		t.Parallel()
+
 		w := httptest.NewRecorder()
 		WriteError(w, newErrorRequest(t, "rid-4"), dto.RateLimited(7))
 		if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "7" {
@@ -137,6 +149,8 @@ func TestWriteError(t *testing.T) {
 	})
 
 	t.Run("WithDetails", func(t *testing.T) {
+		t.Parallel()
+
 		w := httptest.NewRecorder()
 		err := dto.BadRequest("validation failed")
 		err.Details = map[string]any{"field": "email", "reason": "invalid format"}

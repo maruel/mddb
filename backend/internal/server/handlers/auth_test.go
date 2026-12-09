@@ -20,7 +20,11 @@ import (
 )
 
 func TestAuthHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("VerifyEmailRedirect", func(t *testing.T) {
+		t.Parallel()
+
 		e := newOAuthTestEnv(t, "http://localhost:8080")
 		var err error
 		e.svc.EmailVerif, err = identity.NewEmailVerificationService(filepath.Join(e.dir, "db", "email_verifications.jsonl"), nil)
@@ -49,6 +53,8 @@ func TestAuthHandler(t *testing.T) {
 		}
 	})
 	t.Run("Register", func(t *testing.T) {
+		t.Parallel()
+
 		ctx := t.Context()
 		tempDir := t.TempDir()
 

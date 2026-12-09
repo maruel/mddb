@@ -31,13 +31,13 @@ type Table struct {
 	Views      []View     `json:"views,omitempty"`
 }
 
-// Timestamp is a metadata.json time as stored: an apidto.Time number, or an
+// Timestamp is a metadata.json time as stored: an [apidto.Time] number, or an
 // RFC 3339 string in tables written before 2026-01-24. It keeps its bytes.
 type Timestamp []byte
 
 // NewTimestamp encodes t the way the store writes it.
 func NewTimestamp(t apidto.Time) Timestamp {
-	b, _ := json.Marshal(t) // Time encoding cannot fail.
+	b, _ := json.Marshal(t) //nolint:errchkjson // Time encodes as an integer and cannot fail.
 	return b
 }
 

@@ -62,7 +62,11 @@ func uploadQuotaAsset(t testing.TB, e *testEnv, token, path, contentType string,
 }
 
 func TestWorkspaceQuotas(t *testing.T) {
+	t.Parallel()
+
 	t.Run("conditional table mutations preserve quota recovery and conflicts", func(t *testing.T) {
+		t.Parallel()
+
 		e, token, ws, _ := quotaWorkspace(t)
 		base := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/"
 		var created dto.CreateTableUnderParentResponse
@@ -105,8 +109,12 @@ func TestWorkspaceQuotas(t *testing.T) {
 		}
 	})
 	t.Run("regular blobs-suffix replacements retain pooled recovery", func(t *testing.T) {
+		t.Parallel()
+
 		for _, name := range []string{"example.blobs", "photo.bin", ".user-note"} {
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
 				e, token, ws, page := quotaWorkspace(t)
 				path := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/assets"
 				upload := func(data string) int {
@@ -142,6 +150,8 @@ func TestWorkspaceQuotas(t *testing.T) {
 		}
 	})
 	t.Run("frontmatter quota errors preserve their cause", func(t *testing.T) {
+		t.Parallel()
+
 		e, token, ws, page := quotaWorkspace(t)
 		if _, err := e.wsService.Modify(ws.ID, func(w *identityv1.Workspace) error { w.Quotas.MaxStorageBytes = 0; return nil }); err != nil {
 			t.Fatal(err)

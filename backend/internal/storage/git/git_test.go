@@ -183,7 +183,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 					ctx, cancel = context.WithCancel(ctx)
 					cancel()
 				case "missing HEAD object", "missing ancestor object":
-					out, err := gitOutput(dir, "rev-parse", "HEAD")
+					out, err := gitOutput(t.Context(), dir, "rev-parse", "HEAD")
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -595,7 +595,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 		}
 
 		// #nosec G204
-		cmd := exec.Command("git", "remote", "get-url", "origin")
+		cmd := exec.CommandContext(t.Context(), "git", "remote", "get-url", "origin")
 		cmd.Dir = tmpDir
 		out, err := cmd.Output()
 		if err != nil {
@@ -612,7 +612,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 		}
 
 		// #nosec G204
-		cmd = exec.Command("git", "remote")
+		cmd = exec.CommandContext(t.Context(), "git", "remote")
 		cmd.Dir = tmpDir
 		out, err = cmd.Output()
 		if err != nil {
@@ -628,7 +628,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 		// Create "remote" bare repo
 		remoteDir := t.TempDir()
 		// #nosec G204
-		initBare := exec.Command("git", "init", "--bare")
+		initBare := exec.CommandContext(t.Context(), "git", "init", "--bare")
 		initBare.Dir = remoteDir
 		if err := initBare.Run(); err != nil {
 			t.Fatalf("failed to init bare repo: %v", err)
@@ -666,7 +666,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 
 		// Verify in remote
 		// #nosec G204
-		cmd := exec.Command("git", "log", "master", "-n", "1", "--format=%s")
+		cmd := exec.CommandContext(t.Context(), "git", "log", "master", "-n", "1", "--format=%s")
 		cmd.Dir = remoteDir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -757,7 +757,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 		// Remote
 		remoteDir := t.TempDir()
 		// #nosec G204
-		if err := exec.Command("git", "-C", remoteDir, "init", "--bare").Run(); err != nil {
+		if err := exec.CommandContext(t.Context(), "git", "-C", remoteDir, "init", "--bare").Run(); err != nil {
 			t.Fatalf("failed to init bare repo: %v", err)
 		}
 
@@ -793,7 +793,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 
 		// Verify - check all branches/refs because HEAD might point to an unborn branch (e.g. master) while we pushed main
 		// #nosec G204
-		out, err := exec.Command("git", "-C", remoteDir, "log", "--all", "-n", "1", "--format=%s").CombinedOutput()
+		out, err := exec.CommandContext(t.Context(), "git", "-C", remoteDir, "log", "--all", "-n", "1", "--format=%s").CombinedOutput()
 		if err != nil {
 			t.Fatalf("failed to read log from remote: %v, output: %s", err, string(out))
 		}
@@ -1232,7 +1232,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 
 func checkConfig(t *testing.T, dir, key, expected string) {
 	// #nosec G204
-	cmd := exec.Command("git", "config", key)
+	cmd := exec.CommandContext(t.Context(), "git", "config", key)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
@@ -1244,7 +1244,7 @@ func checkConfig(t *testing.T, dir, key, expected string) {
 }
 
 func gitCLI(t *testing.T, dir string, args ...string) string {
-	out, err := gitOutput(dir, append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
+	out, err := gitOutput(t.Context(), dir, append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}

@@ -20,7 +20,11 @@ type preferredEmailCase struct {
 }
 
 func TestUser(t *testing.T) {
+	t.Parallel()
+
 	t.Run("PreferredEmail", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []preferredEmailCase{
 			{"no identity", nil, "user@example.com"},
 			{"GitHub over Microsoft", []identityv1.OAuthIdentity{
@@ -34,6 +38,8 @@ func TestUser(t *testing.T) {
 			{"only identities without email", []identityv1.OAuthIdentity{{Provider: identityv1.OAuthProviderMicrosoft}}, "user@example.com"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				u := identityv1.User{Email: "user@example.com", OAuthIdentities: tc.identities}
 				if got := PreferredEmail(&u); got != tc.want {
 					t.Errorf("PreferredEmail() = %q, want %q", got, tc.want)
@@ -44,10 +50,16 @@ func TestUser(t *testing.T) {
 }
 
 func TestUserStorage(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.StoredUser{
-				User:         identityv1.User{ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3}},
+				ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3},
 				PasswordHash: "hash",
 			}
 			if err := valid.Validate(); err != nil {
@@ -56,8 +68,10 @@ func TestUserStorage(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.StoredUser{
-				User:         identityv1.User{ID: ksid.ID(0), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3}},
+				ID: ksid.ID(0), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3},
 				PasswordHash: "hash",
 			}
 			if err := zeroID.Validate(); err == nil {
@@ -66,8 +80,10 @@ func TestUserStorage(t *testing.T) {
 		})
 
 		t.Run("empty email", func(t *testing.T) {
+			t.Parallel()
+
 			emptyEmail := &identityv1.StoredUser{
-				User:         identityv1.User{ID: ksid.ID(1), Email: "", Quotas: identityv1.UserQuota{MaxOrganizations: 3}},
+				ID: ksid.ID(1), Email: "", Quotas: identityv1.UserQuota{MaxOrganizations: 3},
 				PasswordHash: "hash",
 			}
 			if err := emptyEmail.Validate(); err == nil {
@@ -75,8 +91,10 @@ func TestUserStorage(t *testing.T) {
 			}
 		})
 		t.Run("invalid quota", func(t *testing.T) {
+			t.Parallel()
+
 			invalidQuota := &identityv1.StoredUser{
-				User:         identityv1.User{ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 0}},
+				ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 0},
 				PasswordHash: "hash",
 			}
 			if err := invalidQuota.Validate(); err == nil {
@@ -86,14 +104,16 @@ func TestUserStorage(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("with OAuthIdentities", func(t *testing.T) {
+			t.Parallel()
+
 			original := &identityv1.StoredUser{
-				User: identityv1.User{
-					ID:    ksid.ID(1),
-					Email: "test@example.com",
-					OAuthIdentities: []identityv1.OAuthIdentity{
-						{Provider: identityv1.OAuthProviderGoogle, ProviderID: "123"},
-					},
+				ID:    ksid.ID(1),
+				Email: "test@example.com",
+				OAuthIdentities: []identityv1.OAuthIdentity{
+					{Provider: identityv1.OAuthProviderGoogle, ProviderID: "123"},
 				},
 				PasswordHash: "hash",
 			}
@@ -107,8 +127,10 @@ func TestUserStorage(t *testing.T) {
 		})
 
 		t.Run("nil OAuthIdentities", func(t *testing.T) {
+			t.Parallel()
+
 			noOAuth := &identityv1.StoredUser{
-				User:         identityv1.User{ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3}},
+				ID: ksid.ID(1), Email: "test@example.com", Quotas: identityv1.UserQuota{MaxOrganizations: 3},
 				PasswordHash: "hash",
 			}
 			cloneNoOAuth := noOAuth.Clone()
@@ -119,7 +141,10 @@ func TestUserStorage(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestUserService(t *testing.T) {
+	t.Parallel()
+
 	service, err := NewUserService(filepath.Join(t.TempDir(), "users.jsonl"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -591,6 +616,7 @@ func TestUserService(t *testing.T) {
 		})
 	})
 
+	//nolint:dupl // Each identity table has its own corrupt-file recovery test.
 	t.Run("InvalidJSONL", func(t *testing.T) {
 		t.Run("malformed JSON", func(t *testing.T) {
 			tempDir := t.TempDir()

@@ -300,7 +300,7 @@ func (b *Broker) Publish(wsID ksid.ID, event *dto.WorkspaceEvent) {
 		default:
 			drain(sub.ch)
 			if gap == nil {
-				gap = &Change{WorkspaceEvent: dto.WorkspaceEvent{Type: dto.EventResync, ChangeID: change.ChangeID}, id: change.id}
+				gap = &Change{Type: dto.EventResync, ChangeID: change.ChangeID, id: change.id}
 			}
 			sub.ch <- gap
 		}

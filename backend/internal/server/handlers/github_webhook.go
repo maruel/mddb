@@ -52,7 +52,7 @@ func (h *GitHubWebhookHandler) HandleWebhook(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Only handle push events.
-	event := r.Header.Get("X-GitHub-Event")
+	event := r.Header.Get("X-Github-Event")
 	if event != "push" {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintf(w, `{"ok":true,"event":"%s","action":"ignored"}`, event)

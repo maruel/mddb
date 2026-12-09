@@ -40,84 +40,6 @@ func NewClient(token string) *Client {
 	}
 }
 
-// throttle ensures rate limiting between requests.
-func (c *Client) throttle() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	elapsed := time.Since(c.lastRequest)
-	if elapsed < MinInterval {
-		time.Sleep(MinInterval - elapsed)
-	}
-	c.lastRequest = time.Now()
-}
-
-// do performs an HTTP request with rate limiting.
-func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte, error) {
-	c.throttle()
-
-	var bodyReader io.Reader
-	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal request body: %w", err)
-		}
-		bodyReader = bytes.NewReader(data)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, BaseURL+path, bodyReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Notion-Version", APIVersion)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode >= 400 {
-		var apiErr Error
-		if err := json.Unmarshal(respBody, &apiErr); err != nil {
-			return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(respBody))
-		}
-		return nil, &apiErr
-	}
-
-	return respBody, nil
-}
-
-// BotUser represents the bot user response from /users/me.
-type BotUser struct {
-	Object    string `json:"object"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	AvatarURL string `json:"avatar_url"`
-	Type      string `json:"type"`
-	Bot       *Bot   `json:"bot"`
-}
-
-// Bot contains bot-specific information.
-type Bot struct {
-	Owner         BotOwner `json:"owner"`
-	WorkspaceName string   `json:"workspace_name"`
-}
-
-// BotOwner represents the owner of a bot.
-type BotOwner struct {
-	Type      string `json:"type"` // "workspace" or "user"
-	Workspace bool   `json:"workspace"`
-}
-
 // GetMe retrieves information about the bot user, including workspace name.
 func (c *Client) GetMe(ctx context.Context) (*BotUser, error) {
 	data, err := c.do(ctx, http.MethodGet, "/users/me", nil)
@@ -144,18 +66,26 @@ func (c *Client) GetWorkspaceName(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// SearchFilter defines filters for the search endpoint.
-type SearchFilter struct {
-	Value    string `json:"value"`    // "page" or "database"
-	Property string `json:"property"` // "object"
+// BotUser represents the bot user response from /users/me.
+type BotUser struct {
+	Object    string `json:"object"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url"`
+	Type      string `json:"type"`
+	Bot       *Bot   `json:"bot"`
 }
 
-// SearchRequest is the request body for the search endpoint.
-type SearchRequest struct {
-	Query       string        `json:"query,omitempty"`
-	Filter      *SearchFilter `json:"filter,omitzero"`
-	StartCursor string        `json:"start_cursor,omitempty"`
-	PageSize    int           `json:"page_size,omitzero"`
+// Bot contains bot-specific information.
+type Bot struct {
+	Owner         BotOwner `json:"owner"`
+	WorkspaceName string   `json:"workspace_name"`
+}
+
+// BotOwner represents the owner of a bot.
+type BotOwner struct {
+	Type      string `json:"type"` // "workspace" or "user"
+	Workspace bool   `json:"workspace"`
 }
 
 // Search searches for pages and databases.
@@ -205,6 +135,20 @@ func (c *Client) SearchAll(ctx context.Context, query string, filter *SearchFilt
 	return results, nil
 }
 
+// SearchFilter defines filters for the search endpoint.
+type SearchFilter struct {
+	Value    string `json:"value"`    // "page" or "database"
+	Property string `json:"property"` // "object"
+}
+
+// SearchRequest is the request body for the search endpoint.
+type SearchRequest struct {
+	Query       string        `json:"query,omitempty"`
+	Filter      *SearchFilter `json:"filter,omitzero"`
+	StartCursor string        `json:"start_cursor,omitempty"`
+	PageSize    int           `json:"page_size,omitzero"`
+}
+
 // GetDatabase retrieves a database by ID.
 func (c *Client) GetDatabase(ctx context.Context, id string) (*Database, error) {
 	data, err := c.do(ctx, http.MethodGet, "/databases/"+id, nil)
@@ -217,21 +161,6 @@ func (c *Client) GetDatabase(ctx context.Context, id string) (*Database, error) 
 		return nil, fmt.Errorf("failed to parse database response: %w", err)
 	}
 	return &db, nil
-}
-
-// QueryOptions defines options for querying a database.
-type QueryOptions struct {
-	Filter      any    `json:"filter,omitzero"`
-	Sorts       []Sort `json:"sorts,omitempty"`
-	StartCursor string `json:"start_cursor,omitempty"`
-	PageSize    int    `json:"page_size,omitzero"`
-}
-
-// Sort defines a sort order for database queries.
-type Sort struct {
-	Property  string `json:"property,omitempty"`
-	Timestamp string `json:"timestamp,omitempty"` // "created_time" or "last_edited_time"
-	Direction string `json:"direction"`           // "ascending" or "descending"
 }
 
 // QueryDatabase queries a database for pages.
@@ -284,6 +213,21 @@ func (c *Client) QueryDatabaseAll(ctx context.Context, databaseID string, opts *
 	}
 
 	return pages, nil
+}
+
+// QueryOptions defines options for querying a database.
+type QueryOptions struct {
+	Filter      any    `json:"filter,omitzero"`
+	Sorts       []Sort `json:"sorts,omitempty"`
+	StartCursor string `json:"start_cursor,omitempty"`
+	PageSize    int    `json:"page_size,omitzero"`
+}
+
+// Sort defines a sort order for database queries.
+type Sort struct {
+	Property  string `json:"property,omitempty"`
+	Timestamp string `json:"timestamp,omitempty"` // "created_time" or "last_edited_time"
+	Direction string `json:"direction"`           // "ascending" or "descending"
 }
 
 // GetPage retrieves a page by ID.
@@ -345,6 +289,62 @@ func (c *Client) GetBlockChildrenAll(ctx context.Context, blockID string) ([]Blo
 // Children are stored in each block's Children field, not flattened.
 func (c *Client) GetBlockChildrenRecursive(ctx context.Context, blockID string, maxDepth int) ([]Block, error) {
 	return c.getBlockChildrenRecursiveImpl(ctx, blockID, maxDepth, 0)
+}
+
+// throttle ensures rate limiting between requests.
+func (c *Client) throttle() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	elapsed := time.Since(c.lastRequest)
+	if elapsed < MinInterval {
+		time.Sleep(MinInterval - elapsed)
+	}
+	c.lastRequest = time.Now()
+}
+
+// do performs an HTTP request with rate limiting.
+func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte, error) {
+	c.throttle()
+
+	var bodyReader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request body: %w", err)
+		}
+		bodyReader = bytes.NewReader(data)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, BaseURL+path, bodyReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Notion-Version", APIVersion)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	if resp.StatusCode >= 400 {
+		var apiErr Error
+		if err := json.Unmarshal(respBody, &apiErr); err != nil {
+			return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(respBody))
+		}
+		return nil, &apiErr
+	}
+
+	return respBody, nil
 }
 
 func (c *Client) getBlockChildrenRecursiveImpl(ctx context.Context, blockID string, maxDepth, depth int) ([]Block, error) {

@@ -155,8 +155,12 @@ func quotaScope(err error) QuotaScope {
 }
 
 func TestStoragePool(t *testing.T) {
+	t.Parallel()
+
 	const unit = 1000
 	t.Run("a pooled ceiling rejects growth that fits its workspace", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct {
 			scope    QuotaScope
 			resource string
@@ -168,6 +172,8 @@ func TestStoragePool(t *testing.T) {
 			{QuotaScopeServer, "total storage", -1, func(f *poolFixture) { f.setServerLimit(f.usage(0, 1, 2) + unit) }},
 		} {
 			t.Run(string(tc.scope), func(t *testing.T) {
+				t.Parallel()
+
 				f := newPoolFixture(t)
 				tc.limit(f)
 				// Growth that reaches the ceiling exactly is admitted.
@@ -190,6 +196,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("a failed stream publishes nothing", func(t *testing.T) {
+		t.Parallel()
+
 		f := newPoolFixture(t)
 		f.setOrgLimit(f.orgA, f.usage(0, 1)+unit)
 		for _, src := range []io.Reader{
@@ -206,6 +214,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("deletion releases capacity to another workspace", func(t *testing.T) {
+		t.Parallel()
+
 		f := newPoolFixture(t)
 		f.setOrgLimit(f.orgA, f.usage(0, 1)+unit)
 		if err := f.save(t.Context(), 0, "a.bin", unit); err != nil {
@@ -224,6 +234,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("a deletion that fails part way is remeasured", func(t *testing.T) {
+		t.Parallel()
+
 		if runtime.GOOS == "windows" {
 			t.Skip("directory permissions do not deny the owner on Windows")
 		}
@@ -261,6 +273,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("lowered and raised ceilings apply to the next admission", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct {
 			scope QuotaScope
 			limit func(f *poolFixture, limit int64)
@@ -269,6 +283,8 @@ func TestStoragePool(t *testing.T) {
 			{QuotaScopeServer, func(f *poolFixture, n int64) { f.setServerLimit(n + f.usage(2)) }},
 		} {
 			t.Run(string(tc.scope), func(t *testing.T) {
+				t.Parallel()
+
 				f := newPoolFixture(t)
 				if err := f.save(t.Context(), 0, "a.bin", 2*unit); err != nil {
 					t.Fatal(err)
@@ -292,6 +308,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("restart measures existing content", func(t *testing.T) {
+		t.Parallel()
+
 		f := newPoolFixture(t)
 		if err := f.save(t.Context(), 0, "a.bin", unit); err != nil {
 			t.Fatal(err)
@@ -306,6 +324,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("a growth check measures external content", func(t *testing.T) {
+		t.Parallel()
+
 		f := newPoolFixture(t)
 		f.setOrgLimit(f.orgA, f.usage(0, 1)+unit)
 		external := filepath.Join(f.stores[0].wsDir, f.pages[0].String(), "external.bin")
@@ -328,6 +348,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("unreadable storage stops the server", func(t *testing.T) {
+		t.Parallel()
+
 		if runtime.GOOS == "windows" {
 			t.Skip("directory permissions do not deny the owner on Windows")
 		}
@@ -342,6 +364,8 @@ func TestStoragePool(t *testing.T) {
 			return "measure workspace " + f.stores[0].id.String() + " at " + f.stores[0].wsDir + ": "
 		}
 		t.Run("at startup", func(t *testing.T) {
+			t.Parallel()
+
 			f := newPoolFixture(t)
 			want := unreadable(t, f)
 			_, err := NewFileStoreService(f.svc.rootDir, git.NewManager(f.svc.rootDir, "test", "test@test.com"), f.svc.wsSvc, f.svc.orgSvc, f.svc.settings, f.shutdown)
@@ -360,6 +384,8 @@ func TestStoragePool(t *testing.T) {
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
 				f := newPoolFixture(t)
 				fatal, shutdown := context.WithCancelCause(t.Context())
 				f.shutdown = shutdown
@@ -382,6 +408,8 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("hosted import nodes charge the pools", func(t *testing.T) {
+		t.Parallel()
+
 		f := newPoolFixture(t)
 		f.setOrgLimit(f.orgA, f.usage(0, 1)+unit)
 		page := []byte("---\ntitle: \"Imported\"\n---\n\n" + strings.Repeat("x", unit))
@@ -397,8 +425,12 @@ func TestStoragePool(t *testing.T) {
 		}
 	})
 	t.Run("a pull starts only while the pools have room", func(t *testing.T) {
+		t.Parallel()
+
 		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+				t.Parallel()
+
 				sf := newSyncFixture(t, backend)
 				sf.saveAsset(unit)
 				sf.commit()

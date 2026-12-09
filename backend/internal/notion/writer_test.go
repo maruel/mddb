@@ -12,7 +12,11 @@ import (
 )
 
 func TestIDMapping(t *testing.T) {
+	t.Parallel()
+
 	t.Run("round trip", func(t *testing.T) {
+		t.Parallel()
+
 		w := NewWriter(t.TempDir(), "ws", nil)
 		if err := os.MkdirAll(w.workspacePath(), 0o750); err != nil {
 			t.Fatal(err)
@@ -27,6 +31,8 @@ func TestIDMapping(t *testing.T) {
 		}
 	})
 	t.Run("unsupported version", func(t *testing.T) {
+		t.Parallel()
+
 		w := NewWriter(t.TempDir(), "ws", nil)
 		for _, data := range []string{`{"ids":{}}`, `{"version":2,"ids":{}}`} {
 			if err := os.MkdirAll(w.workspacePath(), 0o750); err != nil {

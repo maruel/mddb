@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,8 @@ import (
 //
 //	GEMINI_API_KEY=... go test -tags=smoke -run TestSmokeVoiceGatewayGemini -v ./backend/internal/server/
 func TestSmokeVoiceGatewayGemini(t *testing.T) {
+	t.Parallel()
+
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
 		t.Skip("GEMINI_API_KEY is required for the live voice gateway smoke test")
@@ -81,7 +84,7 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 		t.Fatalf("switch workspace status = %d", status)
 	}
 
-	declarations := voicegateway.Config{Realtime: []voicegateway.RealtimeConfig{{ID: "gemini-live", Label: "Gemini Live", ModelConfig: voicegateway.ModelConfig{Provider: "gemini", Model: "gemini-3.8-live"}}}}
+	declarations := voicegateway.Config{Realtime: []voicegateway.RealtimeConfig{{ID: "gemini-live", Label: "Gemini Live", Provider: "gemini", Model: "gemini-3.8-live"}}}
 	voiceCfg, err := declarations.Resolve()
 	if err != nil {
 		t.Fatalf("voice config: %v", err)
@@ -421,9 +424,7 @@ func smokeCallMCPTool(t *testing.T, env *testEnv, token, name string, args jsont
 // that tools/call requires. name is empty for methods that do not need it.
 func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params map[string]any) jsontext.Value {
 	full := make(map[string]any, len(params)+1)
-	for k, v := range params {
-		full[k] = v
-	}
+	maps.Copy(full, params)
 	full["_meta"] = map[string]any{
 		"io.modelcontextprotocol/protocolVersion":    mcp.ProtocolVersion,
 		"io.modelcontextprotocol/clientInfo":         map[string]string{"name": "mddb-voice-smoke", "version": "1"},

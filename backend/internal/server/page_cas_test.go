@@ -62,6 +62,7 @@ func TestTableRevisionPreventsStaleSchemaReplacement(t *testing.T) {
 	}
 }
 
+//nolint:tparallel // Later statements of this test depend on its subtests having finished.
 func TestRecordRevisionPreventsStaleReplacement(t *testing.T) {
 	t.Parallel()
 	t.Run("large integer returned revision survives read and immediate undo", func(t *testing.T) {
@@ -354,7 +355,11 @@ func TestWorkspaceInvalidationAspects(t *testing.T) {
 
 // The resource contains the node's own page/schema/metadata and ParentID,
 // but no asset listing, records, Children or HasChildren.
+//
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestWatchedResourceEffects(t *testing.T) {
+	t.Parallel()
+
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	token, wsID := setupGoModeWorkspace(t, env, "watched-effects@example.com")
@@ -455,6 +460,8 @@ func TestWatchedResourceEffects(t *testing.T) {
 }
 
 func TestConditionalPageWrites(t *testing.T) {
+	t.Parallel()
+
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	token, wsID := setupGoModeWorkspace(t, env, "conditional@example.com")

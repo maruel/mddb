@@ -18,7 +18,11 @@ import (
 )
 
 func TestNotionImportHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("cached page replacement", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsID := testServices(t)
 		if err := svc.FileStore.InitWorkspace(t.Context(), wsID); err != nil {
 			t.Fatal(err)
@@ -67,6 +71,8 @@ func TestNotionImportHandler(t *testing.T) {
 		}
 	})
 	t.Run("deadline", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsID := testServices(t)
 		if err := svc.FileStore.InitWorkspace(t.Context(), wsID); err != nil {
 			t.Fatal(err)

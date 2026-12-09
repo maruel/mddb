@@ -136,72 +136,6 @@ func (r *GoGitRepo) CommitTx(ctx context.Context, author Author, fn func() (msg 
 	return r.commit(context.WithoutCancel(ctx), author, msg, files)
 }
 
-func (r *GoGitRepo) commit(ctx context.Context, author Author, msg string, files []string) error {
-	// Go-git filesystem calls cannot be interrupted. Check the owner context
-	// between operations without promising a hard timeout for those calls.
-
-	w, err := r.repo.Worktree()
-	if err != nil {
-		return fmt.Errorf("failed to get worktree: %w", err)
-	}
-
-	// Stage specified files.
-	for _, f := range files {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if _, err := w.Add(f); err != nil {
-			return fmt.Errorf("failed to stage files: %w", err)
-		}
-	}
-
-	// Check if there are staged changes.
-	status, err := w.Status()
-	if err != nil {
-		return fmt.Errorf("failed to get worktree status: %w", err)
-	}
-	staged := false
-	for _, st := range status {
-		if st.Staging != gogit.Unmodified && st.Staging != gogit.Untracked {
-			staged = true
-			break
-		}
-	}
-	if !staged {
-		return nil
-	}
-
-	name := author.Name
-	email := author.Email
-	if name == "" {
-		name = r.defaultName
-	}
-	if email == "" {
-		email = r.defaultEmail
-	}
-
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	now := time.Now()
-	_, err = w.Commit(msg, &gogit.CommitOptions{
-		Author: &object.Signature{
-			Name:  name,
-			Email: email,
-			When:  now,
-		},
-		Committer: &object.Signature{
-			Name:  r.defaultName,
-			Email: r.defaultEmail,
-			When:  now,
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("failed to commit: %w", err)
-	}
-	return nil
-}
-
 // CommitCount returns the total number of commits in the repository.
 func (r *GoGitRepo) CommitCount(ctx context.Context) (int, error) {
 	if err := ctx.Err(); err != nil {
@@ -236,188 +170,6 @@ func (r *GoGitRepo) CommitCount(ctx context.Context) (int, error) {
 		}
 		n++
 	}
-}
-
-// head resolves HEAD without hiding unreadable or malformed loose references.
-// A zero hash is returned only for a missing branch of a valid symbolic HEAD.
-func (r *GoGitRepo) head(ctx context.Context) (plumbing.Hash, error) {
-	ref, err := r.resolveReference(ctx, plumbing.HEAD)
-	if errors.Is(err, errUnbornHEAD) {
-		return plumbing.ZeroHash, ctx.Err()
-	}
-	if err != nil {
-		return plumbing.ZeroHash, err
-	}
-	if err := ctx.Err(); err != nil {
-		return plumbing.ZeroHash, err
-	}
-	return ref.Hash(), nil
-}
-
-// resolveReference retains the resolved branch name for remote branch selection.
-// A genuinely unborn HEAD is identified separately from corrupt references.
-func (r *GoGitRepo) resolveReference(ctx context.Context, name plumbing.ReferenceName) (*plumbing.Reference, error) {
-	start := name
-	for range storer.MaxResolveRecursion + 1 {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		ref, err := r.reference(ctx, name)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if errors.Is(err, plumbing.ErrReferenceNotFound) && start == plumbing.HEAD && name.IsBranch() {
-			return nil, errUnbornHEAD
-		}
-		if err != nil {
-			return nil, err
-		}
-		if ref.Type() == plumbing.HashReference {
-			return ref, nil
-		}
-		name = ref.Target()
-	}
-	return nil, storer.ErrMaxResolveRecursion
-}
-
-func (r *GoGitRepo) reference(ctx context.Context, name plumbing.ReferenceName) (ref *plumbing.Reference, err error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	defer func() {
-		if ctx.Err() != nil {
-			ref = nil
-			if !errors.Is(err, ctx.Err()) {
-				err = errors.Join(err, ctx.Err())
-			}
-		}
-	}()
-	if err := name.Validate(); err != nil {
-		return nil, err
-	}
-	// PlainOpen constructs filesystem storage, including absorbed .git files.
-	// DotGit.Ref retries packed refs after every loose-read error; inspect the
-	// loose file ourselves and retry only genuine absence, observing the owner
-	// between filesystem steps without promising to interrupt a filesystem call.
-	disk := r.repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
-	f, openErr := disk.Open(name.String())
-	if openErr != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if !os.IsNotExist(openErr) {
-			return nil, openErr
-		}
-		return r.packedReference(ctx, name)
-	}
-	if ctx.Err() != nil {
-		return nil, errors.Join(ctx.Err(), f.Close())
-	}
-	// Ref files contain a hash or symbolic target, not an arbitrarily sized blob.
-	const maxRefBytes = 64 * 1024
-	data, readErr := io.ReadAll(io.LimitReader(f, maxRefBytes+1))
-	if err := errors.Join(readErr, f.Close(), ctx.Err()); err != nil {
-		return nil, err
-	}
-	if len(data) > maxRefBytes {
-		return nil, fmt.Errorf("reference %s is too large", name)
-	}
-	value := strings.TrimSpace(string(data))
-	if target, ok := strings.CutPrefix(value, "ref: "); ok {
-		dest := plumbing.ReferenceName(target)
-		if err := dest.Validate(); err != nil {
-			return nil, fmt.Errorf("invalid symbolic reference %s: %w", name, err)
-		}
-		return plumbing.NewSymbolicReference(name, dest), nil
-	}
-	if !plumbing.IsHash(value) || plumbing.NewHash(value) == plumbing.ZeroHash {
-		return nil, fmt.Errorf("invalid reference %s", name)
-	}
-	return plumbing.NewHashReference(name, plumbing.NewHash(value)), nil
-}
-
-// packedReference streams packed refs without go-git's permissive hash decoder.
-func (r *GoGitRepo) packedReference(ctx context.Context, name plumbing.ReferenceName) (ref *plumbing.Reference, err error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	disk := r.repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
-	f, openErr := disk.Open("packed-refs")
-	if openErr != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if os.IsNotExist(openErr) {
-			return nil, plumbing.ErrReferenceNotFound
-		}
-		return nil, openErr
-	}
-	defer func() {
-		err = errors.Join(err, f.Close(), ctx.Err())
-		if err != nil {
-			ref = nil
-		}
-	}()
-	scanner := bufio.NewScanner(f)
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		ok := scanner.Scan()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if !ok {
-			break
-		}
-		line := scanner.Text()
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.HasPrefix(line, "^") {
-			if !plumbing.IsHash(strings.TrimPrefix(line, "^")) {
-				return nil, errors.New("invalid peeled packed reference")
-			}
-			continue
-		}
-		parts := strings.Fields(line)
-		if len(parts) != 2 || !plumbing.IsHash(parts[0]) || plumbing.NewHash(parts[0]) == plumbing.ZeroHash {
-			return nil, errors.New("invalid packed reference")
-		}
-		refName := plumbing.ReferenceName(parts[1])
-		if err := refName.Validate(); err != nil {
-			return nil, fmt.Errorf("invalid packed reference name: %w", err)
-		}
-		if refName == name {
-			return plumbing.NewHashReference(refName, plumbing.NewHash(parts[0])), nil
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return nil, plumbing.ErrReferenceNotFound
-}
-
-// commitHash resolves supported commit identifiers through the same validated
-// owner-aware HEAD boundary used by history, including file and filesystem reads.
-func (r *GoGitRepo) commitHash(ctx context.Context, hash string) (plumbing.Hash, error) {
-	if err := ctx.Err(); err != nil {
-		return plumbing.ZeroHash, err
-	}
-	if hash == "HEAD" {
-		h, err := r.head(ctx)
-		if err != nil {
-			return plumbing.ZeroHash, err
-		}
-		if h == plumbing.ZeroHash {
-			return h, plumbing.ErrReferenceNotFound
-		}
-		return h, nil
-	}
-	if !plumbing.IsHash(hash) {
-		return plumbing.ZeroHash, errors.New("invalid commit hash")
-	}
-	return plumbing.NewHash(hash), nil
 }
 
 // GetHistory returns commit history for a specific path, limited to n commits.
@@ -615,9 +367,9 @@ func (r *GoGitRepo) Fetch(ctx context.Context, remoteName, branch string) error 
 	return err
 }
 
-// Pull fetches branch and fast-forwards to it; Repository.Pull defines the
+// Pull fetches branch and fast-forwards to it; [Repository.Pull] defines the
 // contract. go-git cannot merge, so diverged histories fail with
-// gogit.ErrNonFastForwardUpdate. Publication is a merge reset: it refuses
+// [gogit.ErrNonFastForwardUpdate]. Publication is a merge reset: it refuses
 // modified files, then overwrites untracked ones.
 func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, error) {
 	r.mu.Lock()
@@ -700,6 +452,269 @@ func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, 
 		return false, fmt.Errorf("fetched %s at %s, publication failed: %w", ref, remote.Hash, err)
 	}
 	return true, nil
+}
+
+func (r *GoGitRepo) commit(ctx context.Context, author Author, msg string, files []string) error {
+	// Go-git filesystem calls cannot be interrupted. Check the owner context
+	// between operations without promising a hard timeout for those calls.
+
+	w, err := r.repo.Worktree()
+	if err != nil {
+		return fmt.Errorf("failed to get worktree: %w", err)
+	}
+
+	// Stage specified files.
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := w.Add(f); err != nil {
+			return fmt.Errorf("failed to stage files: %w", err)
+		}
+	}
+
+	// Check if there are staged changes.
+	status, err := w.Status()
+	if err != nil {
+		return fmt.Errorf("failed to get worktree status: %w", err)
+	}
+	staged := false
+	for _, st := range status {
+		if st.Staging != gogit.Unmodified && st.Staging != gogit.Untracked {
+			staged = true
+			break
+		}
+	}
+	if !staged {
+		return nil
+	}
+
+	name := author.Name
+	email := author.Email
+	if name == "" {
+		name = r.defaultName
+	}
+	if email == "" {
+		email = r.defaultEmail
+	}
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	now := time.Now()
+	_, err = w.Commit(msg, &gogit.CommitOptions{
+		Author: &object.Signature{
+			Name:  name,
+			Email: email,
+			When:  now,
+		},
+		Committer: &object.Signature{
+			Name:  r.defaultName,
+			Email: r.defaultEmail,
+			When:  now,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to commit: %w", err)
+	}
+	return nil
+}
+
+// head resolves HEAD without hiding unreadable or malformed loose references.
+// A zero hash is returned only for a missing branch of a valid symbolic HEAD.
+func (r *GoGitRepo) head(ctx context.Context) (plumbing.Hash, error) {
+	ref, err := r.resolveReference(ctx, plumbing.HEAD)
+	if errors.Is(err, errUnbornHEAD) {
+		return plumbing.ZeroHash, ctx.Err()
+	}
+	if err != nil {
+		return plumbing.ZeroHash, err
+	}
+	if err := ctx.Err(); err != nil {
+		return plumbing.ZeroHash, err
+	}
+	return ref.Hash(), nil
+}
+
+// resolveReference retains the resolved branch name for remote branch selection.
+// A genuinely unborn HEAD is identified separately from corrupt references.
+func (r *GoGitRepo) resolveReference(ctx context.Context, name plumbing.ReferenceName) (*plumbing.Reference, error) {
+	start := name
+	for range storer.MaxResolveRecursion + 1 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		ref, err := r.reference(ctx, name)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, plumbing.ErrReferenceNotFound) && start == plumbing.HEAD && name.IsBranch() {
+			return nil, errUnbornHEAD
+		}
+		if err != nil {
+			return nil, err
+		}
+		if ref.Type() == plumbing.HashReference {
+			return ref, nil
+		}
+		name = ref.Target()
+	}
+	return nil, storer.ErrMaxResolveRecursion
+}
+
+// filesystem returns the directory that holds the repository's metadata.
+func (r *GoGitRepo) filesystem() (billy.Filesystem, error) {
+	s, ok := r.repo.Storer.(interface{ Filesystem() billy.Filesystem })
+	if !ok {
+		return nil, fmt.Errorf("go-git storage %T has no filesystem", r.repo.Storer)
+	}
+	return s.Filesystem(), nil
+}
+
+func (r *GoGitRepo) reference(ctx context.Context, name plumbing.ReferenceName) (ref *plumbing.Reference, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if ctx.Err() != nil {
+			ref = nil
+			if !errors.Is(err, ctx.Err()) {
+				err = errors.Join(err, ctx.Err())
+			}
+		}
+	}()
+	if err := name.Validate(); err != nil {
+		return nil, err
+	}
+	// PlainOpen constructs filesystem storage, including absorbed .git files.
+	// DotGit.Ref retries packed refs after every loose-read error; inspect the
+	// loose file ourselves and retry only genuine absence, observing the owner
+	// between filesystem steps without promising to interrupt a filesystem call.
+	disk, err := r.filesystem()
+	if err != nil {
+		return nil, err
+	}
+	f, openErr := disk.Open(name.String())
+	if openErr != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !os.IsNotExist(openErr) {
+			return nil, openErr
+		}
+		return r.packedReference(ctx, name)
+	}
+	if ctx.Err() != nil {
+		return nil, errors.Join(ctx.Err(), f.Close())
+	}
+	// Ref files contain a hash or symbolic target, not an arbitrarily sized blob.
+	const maxRefBytes = 64 * 1024
+	data, readErr := io.ReadAll(io.LimitReader(f, maxRefBytes+1))
+	if err := errors.Join(readErr, f.Close(), ctx.Err()); err != nil {
+		return nil, err
+	}
+	if len(data) > maxRefBytes {
+		return nil, fmt.Errorf("reference %s is too large", name)
+	}
+	value := strings.TrimSpace(string(data))
+	if target, ok := strings.CutPrefix(value, "ref: "); ok {
+		dest := plumbing.ReferenceName(target)
+		if err := dest.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid symbolic reference %s: %w", name, err)
+		}
+		return plumbing.NewSymbolicReference(name, dest), nil
+	}
+	if !plumbing.IsHash(value) || plumbing.NewHash(value) == plumbing.ZeroHash {
+		return nil, fmt.Errorf("invalid reference %s", name)
+	}
+	return plumbing.NewHashReference(name, plumbing.NewHash(value)), nil
+}
+
+// packedReference streams packed refs without go-git's permissive hash decoder.
+func (r *GoGitRepo) packedReference(ctx context.Context, name plumbing.ReferenceName) (ref *plumbing.Reference, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	disk, err := r.filesystem()
+	if err != nil {
+		return nil, err
+	}
+	f, openErr := disk.Open("packed-refs")
+	if openErr != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if os.IsNotExist(openErr) {
+			return nil, plumbing.ErrReferenceNotFound
+		}
+		return nil, openErr
+	}
+	defer func() {
+		err = errors.Join(err, f.Close(), ctx.Err())
+		if err != nil {
+			ref = nil
+		}
+	}()
+	scanner := bufio.NewScanner(f)
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		ok := scanner.Scan()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !ok {
+			break
+		}
+		line := scanner.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if hash, peeled := strings.CutPrefix(line, "^"); peeled {
+			if !plumbing.IsHash(hash) {
+				return nil, errors.New("invalid peeled packed reference")
+			}
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) != 2 || !plumbing.IsHash(parts[0]) || plumbing.NewHash(parts[0]) == plumbing.ZeroHash {
+			return nil, errors.New("invalid packed reference")
+		}
+		refName := plumbing.ReferenceName(parts[1])
+		if err := refName.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid packed reference name: %w", err)
+		}
+		if refName == name {
+			return plumbing.NewHashReference(refName, plumbing.NewHash(parts[0])), nil
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return nil, plumbing.ErrReferenceNotFound
+}
+
+// commitHash resolves supported commit identifiers through the same validated
+// owner-aware HEAD boundary used by history, including file and filesystem reads.
+func (r *GoGitRepo) commitHash(ctx context.Context, hash string) (plumbing.Hash, error) {
+	if err := ctx.Err(); err != nil {
+		return plumbing.ZeroHash, err
+	}
+	if hash == "HEAD" {
+		h, err := r.head(ctx)
+		if err != nil {
+			return plumbing.ZeroHash, err
+		}
+		if h == plumbing.ZeroHash {
+			return h, plumbing.ErrReferenceNotFound
+		}
+		return h, nil
+	}
+	if !plumbing.IsHash(hash) {
+		return plumbing.ZeroHash, errors.New("invalid commit hash")
+	}
+	return plumbing.NewHash(hash), nil
 }
 
 // contextCommitIter makes cancellation visible inside a path-filtered scan.

@@ -73,7 +73,7 @@ func BenchmarkWorkspaceInvalidations(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				for i := 0; i < size.nodes-3; i++ {
+				for i := range size.nodes - 3 {
 					if _, err := store.CreatePageUnderParent(b.Context(), 0, fmt.Sprintf("Catalog %d", i), "small", author); err != nil {
 						b.Fatal(err)
 					}
@@ -87,7 +87,7 @@ func BenchmarkWorkspaceInvalidations(b *testing.B) {
 				b.Cleanup(func() { cancel(); wg.Wait() })
 				subscribers := size.subscribers
 				writers := make([]*invalidationMeasuredWriter, 0, subscribers)
-				for i := 0; i < subscribers; i++ {
+				for range subscribers {
 					w := &invalidationMeasuredWriter{header: make(http.Header), uri: uri, registry: reg, ctx: ctx, ready: make(chan struct{}, 1), applied: make(chan invalidationApplied, 64)}
 					var request *http.Request
 					if protocol == mcp.ProtocolVersion {
@@ -450,9 +450,9 @@ func BenchmarkConversationWatchBursts(b *testing.B) {
 	var bytes int
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := range b.N {
 		started := time.Now()
-		for j := 0; j < 8; j++ {
+		for j := range 8 {
 			if _, err := nodeH.UpdatePageFrontmatter(b.Context(), ws, user, &dto.UpdatePageFrontmatterRequest{ID: page.ID, Icon: fmt.Sprintf("icon-%d-%d", i, j)}); err != nil {
 				b.Fatal(err)
 			}

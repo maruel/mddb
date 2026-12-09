@@ -21,7 +21,11 @@ import (
 )
 
 func TestWorkspaceRepo(t *testing.T) {
+	t.Parallel()
+
 	t.Run("WriteTx", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			repo, err := NewManagerWithBackend(t.TempDir(), "test", "test@example.com", BackendGoGit).WorkspaceRepo(t.Context(), "ws", true)
 			if err != nil {
@@ -49,6 +53,8 @@ func TestWorkspaceRepo(t *testing.T) {
 		})
 	})
 	t.Run("ReadTx", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			dir := t.TempDir()
 			repo, err := NewManagerWithBackend(dir, "test", "test@example.com", BackendGoGit).WorkspaceRepo(t.Context(), "ws", true)
@@ -87,6 +93,8 @@ func TestWorkspaceRepo(t *testing.T) {
 
 	for _, b := range backends {
 		t.Run(b.name, func(t *testing.T) {
+			t.Parallel()
+
 			node := ksid.NewID().String()
 			synctest.Test(t, func(t *testing.T) {
 				dir := t.TempDir()
@@ -196,7 +204,7 @@ func TestWorkspaceRepo(t *testing.T) {
 					t.Fatal("unrelated successful commit cleared pending history")
 				}
 				// An unrelated staged file must not hitchhike on recovery either.
-				if out, err := gitOutput(filepath.Join(dir, "ws"), "add", "--", "scratch"); err != nil {
+				if out, err := gitOutput(t.Context(), filepath.Join(dir, "ws"), "add", "--", "scratch"); err != nil {
 					t.Fatalf("stage scratch: %v %s", err, out)
 				}
 				time.Sleep(30 * time.Second)
@@ -204,7 +212,7 @@ func TestWorkspaceRepo(t *testing.T) {
 				if !mgr.HasPendingChanges() {
 					t.Fatal("unsafe staged scratch was committed")
 				}
-				if out, err := gitOutput(filepath.Join(dir, "ws"), "reset", "--", "scratch"); err != nil {
+				if out, err := gitOutput(t.Context(), filepath.Join(dir, "ws"), "reset", "--", "scratch"); err != nil {
 					t.Fatalf("unstage scratch: %v %s", err, out)
 				}
 				time.Sleep(30 * time.Second)
@@ -229,8 +237,12 @@ func TestWorkspaceRepo(t *testing.T) {
 		})
 	}
 	t.Run("RestartMoveDeleteAndRetire", func(t *testing.T) {
+		t.Parallel()
+
 		for _, b := range backends {
 			t.Run(b.name, func(t *testing.T) {
+				t.Parallel()
+
 				node, parent, deleted := ksid.NewID().String(), ksid.NewID().String(), ksid.NewID().String()
 				synctest.Test(t, func(t *testing.T) {
 					dir := t.TempDir()
@@ -317,8 +329,12 @@ func TestWorkspaceRepo(t *testing.T) {
 		}
 	})
 	t.Run("PublishedMetadataUnavailable", func(t *testing.T) {
+		t.Parallel()
+
 		for _, b := range backends {
 			t.Run(b.name, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				if err := os.Mkdir(filepath.Join(dir, "ws"), 0o700); err != nil {
 					t.Fatal(err)
@@ -341,6 +357,8 @@ func TestWorkspaceRepo(t *testing.T) {
 		}
 	})
 	t.Run("OwnerCancelsActiveGit", func(t *testing.T) {
+		t.Parallel()
+
 		dir := t.TempDir()
 		mgr := NewManager(dir, "Test", "test@example.com")
 		repo, err := mgr.WorkspaceRepo(t.Context(), "ws", true)

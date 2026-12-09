@@ -47,16 +47,6 @@ func NewWriter(outputDir, workspaceID string, store func(context.Context) (*cont
 	}
 }
 
-// workspacePath returns the path to the workspace directory.
-func (w *Writer) workspacePath() string {
-	return filepath.Join(w.OutputDir, w.WorkspaceID)
-}
-
-// nodePath returns the path to a node's directory.
-func (w *Writer) nodePath(nodeID ksid.ID) string {
-	return filepath.Join(w.workspacePath(), nodeID.String())
-}
-
 // EnsureWorkspace creates the workspace directory if it doesn't exist.
 func (w *Writer) EnsureWorkspace() error {
 	return os.MkdirAll(w.workspacePath(), 0o755) //nolint:gosec // G301: 0o755 is intentional for data directories
@@ -67,17 +57,16 @@ func (w *Writer) EnsureWorkspace() error {
 // for tables and hybrids; and the node's staged assets. A hosted unit fits
 // workspace admission whole or publishes nothing. The caller keeps ownership of
 // the staged assets and discards any this call did not publish.
-//
-// TODO: a re-import loses table titles. Extractor.Extract calls
-// ClearNodesManifest before discovery, so a failed discovery leaves imported
-// tables without the title that WorkspaceFileStore.importedTitle reads from
-// nodes.jsonl. A table with views gets a views-only metadata.json here, which
-// drops a title renamed in the app and reverts it to the Notion title. A table
-// without views keeps the app's metadata.json, whose properties then shadow
-// the new data.jsonl header (readTable). Confirmed by reading the code. Clear
-// the manifest only after discovery succeeds, and merge the app's title and
-// properties into the unit instead of replacing or keeping metadata.json whole.
 func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownContent string, records []*contentv1.DataRecord, assets []*content.ImportedAsset) error {
+	// TODO: a re-import loses table titles. [Extractor.Extract] calls
+	// ClearNodesManifest before discovery, so a failed discovery leaves imported
+	// tables without the title that WorkspaceFileStore.importedTitle reads from
+	// nodes.jsonl. A table with views gets a views-only metadata.json here, which
+	// drops a title renamed in the app and reverts it to the Notion title. A table
+	// without views keeps the app's metadata.json, whose properties then shadow
+	// the new data.jsonl header (readTable). Confirmed by reading the code. Clear
+	// the manifest only after discovery succeeds, and merge the app's title and
+	// properties into the unit instead of replacing or keeping metadata.json whole.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -112,38 +101,6 @@ func (w *Writer) WriteNode(ctx context.Context, node *content.Node, markdownCont
 	return w.writeStandalone(unit)
 }
 
-func (w *Writer) writeStandalone(unit *content.ImportedNode) error {
-	nodeDir := w.nodePath(unit.ID)
-	if err := os.MkdirAll(nodeDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for data directories
-		return fmt.Errorf("failed to create node directory: %w", err)
-	}
-	if unit.Table != nil {
-		table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(nodeDir, "data.jsonl"), nil)
-		if err != nil {
-			return fmt.Errorf("failed to create table: %w", err)
-		}
-		if err := table.Replace(unit.Table.Properties, unit.Table.Records); err != nil {
-			return fmt.Errorf("failed to write records: %w", err)
-		}
-	}
-	if unit.Page != nil {
-		if err := storage.WriteFile(filepath.Join(nodeDir, "index.md"), unit.Page); err != nil {
-			return err
-		}
-	}
-	if unit.Metadata != nil {
-		if err := storage.WriteFile(filepath.Join(nodeDir, "metadata.json"), unit.Metadata); err != nil {
-			return err
-		}
-	}
-	for _, a := range unit.Assets {
-		if err := a.File.Publish(filepath.Join(nodeDir, a.Name)); err != nil {
-			return fmt.Errorf("failed to write asset %s: %w", a.Name, err)
-		}
-	}
-	return nil
-}
-
 // StageAsset streams one downloaded asset into private staging for its node's
 // unit, bounded by the hosted workspace's asset ceiling. The caller passes it to
 // WriteNode and must Discard it unless WriteNode publishes it.
@@ -160,10 +117,6 @@ func (w *Writer) StageAsset(ctx context.Context, nodeID ksid.ID, name string, da
 		return nil, fmt.Errorf("failed to write file: %w", err)
 	}
 	return &content.ImportedAsset{Name: name, File: staged}, nil
-}
-
-func (w *Writer) isMinted(id ksid.ID) bool {
-	return w.minted != nil && w.minted(id)
 }
 
 // ClearNodesManifest removes the nodes.jsonl file to prepare for a fresh import.
@@ -215,11 +168,6 @@ func (w *Writer) WriteNodeEntry(node *content.Node) (rerr error) {
 	return nil
 }
 
-// idMappingPath returns the path to the ID mapping file.
-func (w *Writer) idMappingPath() string {
-	return filepath.Join(w.workspacePath(), "notion_id_mapping.json")
-}
-
 // LoadIDMapping loads the ID mapping from disk if it exists.
 // Returns an empty map if the file doesn't exist.
 func (w *Writer) LoadIDMapping() (map[string]ksid.ID, error) {
@@ -260,4 +208,55 @@ func (w *Writer) SaveIDMapping(ids map[string]ksid.ID) error {
 	}
 
 	return nil
+}
+
+// workspacePath returns the path to the workspace directory.
+func (w *Writer) workspacePath() string {
+	return filepath.Join(w.OutputDir, w.WorkspaceID)
+}
+
+// nodePath returns the path to a node's directory.
+func (w *Writer) nodePath(nodeID ksid.ID) string {
+	return filepath.Join(w.workspacePath(), nodeID.String())
+}
+
+func (w *Writer) writeStandalone(unit *content.ImportedNode) error {
+	nodeDir := w.nodePath(unit.ID)
+	if err := os.MkdirAll(nodeDir, 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for data directories
+		return fmt.Errorf("failed to create node directory: %w", err)
+	}
+	if unit.Table != nil {
+		table, err := jsonldb.NewTable[*contentv1.DataRecord](filepath.Join(nodeDir, "data.jsonl"), nil)
+		if err != nil {
+			return fmt.Errorf("failed to create table: %w", err)
+		}
+		if err := table.Replace(unit.Table.Properties, unit.Table.Records); err != nil {
+			return fmt.Errorf("failed to write records: %w", err)
+		}
+	}
+	if unit.Page != nil {
+		if err := storage.WriteFile(filepath.Join(nodeDir, "index.md"), unit.Page); err != nil {
+			return err
+		}
+	}
+	if unit.Metadata != nil {
+		if err := storage.WriteFile(filepath.Join(nodeDir, "metadata.json"), unit.Metadata); err != nil {
+			return err
+		}
+	}
+	for _, a := range unit.Assets {
+		if err := a.File.Publish(filepath.Join(nodeDir, a.Name)); err != nil {
+			return fmt.Errorf("failed to write asset %s: %w", a.Name, err)
+		}
+	}
+	return nil
+}
+
+func (w *Writer) isMinted(id ksid.ID) bool {
+	return w.minted != nil && w.minted(id)
+}
+
+// idMappingPath returns the path to the ID mapping file.
+func (w *Writer) idMappingPath() string {
+	return filepath.Join(w.workspacePath(), "notion_id_mapping.json")
 }

@@ -58,7 +58,7 @@ func NewExtractor(client *Client, writer *Writer, progress ProgressReporter) *Ex
 // An import is a batch of units, each published whole or not at all: a page or
 // database node with its records and its downloaded assets, which are staged
 // just before the node is written. A hosted writer's workspace admission
-// defines them; see content.WorkspaceFileStore.ImportNode. Every failed unit
+// defines them; see [content.WorkspaceFileStore.ImportNode]. Every failed unit
 // counts in Errors. A quota rejection or cancellation ends the batch: later
 // units would face the same exhausted ceiling or stopped owner, and continuing
 // could publish an arbitrary subset of them. Other failures let it continue.
@@ -118,6 +118,49 @@ func (e *Extractor) Extract(ctx context.Context, opts ExtractOptions) (*ExtractS
 	}
 	e.progress.OnComplete(*stats)
 	return stats, nil
+}
+
+// DryRun discovers content without extracting it.
+func (e *Extractor) DryRun(ctx context.Context, opts ExtractOptions) (*DryRunResult, error) {
+	databases, pages, err := e.discoverContent(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &DryRunResult{}
+
+	for i := range databases {
+		result.Databases = append(result.Databases, DryRunItem{
+			ID:    databases[i].ID,
+			Title: richTextToPlain(databases[i].Title),
+			Type:  "database",
+		})
+	}
+
+	for i := range pages {
+		result.Pages = append(result.Pages, DryRunItem{
+			ID:    pages[i].ID,
+			Title: extractPageTitle(&pages[i]),
+			Type:  "page",
+		})
+	}
+
+	return result, nil
+}
+
+// DryRunJSON returns the dry run result as JSON.
+func (e *Extractor) DryRunJSON(ctx context.Context, opts ExtractOptions) (string, error) {
+	result, err := e.DryRun(ctx, opts)
+	if err != nil {
+		return "", err
+	}
+
+	data, err := json.Marshal(result, jsontext.WithIndent("  "))
+	if err != nil {
+		return "", err
+	}
+
+	return string(data), nil
 }
 
 // extractAll publishes discovered databases, then pages, counting retained
@@ -210,6 +253,12 @@ func (e *Extractor) fail(ctx context.Context, stats *ExtractStats, err error) er
 	return nil
 }
 
+// stopsImport reports whether err must end the import batch.
+func stopsImport(ctx context.Context, err error) bool {
+	_, quota := errors.AsType[*content.QuotaError](err)
+	return quota || ctx.Err() != nil
+}
+
 // writeDatabase stages a database's icon, cover, and record assets, then writes
 // the node with every record and asset as one unit. A failure counts in stats;
 // it returns only an error that ends the batch.
@@ -247,12 +296,6 @@ func (e *Extractor) release(ctx context.Context, stats *ExtractStats, nodeID ksi
 		return e.fail(ctx, stats, fmt.Errorf("node %s: failed to discard staged assets: %w", nodeID, err))
 	}
 	return nil
-}
-
-// stopsImport reports whether err must end the import batch.
-func stopsImport(ctx context.Context, err error) bool {
-	_, quota := errors.AsType[*content.QuotaError](err)
-	return quota || ctx.Err() != nil
 }
 
 // discoverContent finds all databases and pages to extract.
@@ -382,6 +425,57 @@ func (e *Extractor) extractPage(ctx context.Context, page *Page, opts ExtractOpt
 	return nil
 }
 
+// ChildRef represents a reference to a child page or database found in block content.
+type ChildRef struct {
+	ID    string
+	Type  string // "page" or "database"
+	Title string
+}
+
+// collectChildRefs extracts child page and database references from blocks.
+func collectChildRefs(blocks []Block) []ChildRef {
+	var refs []ChildRef
+	for i := range blocks {
+		block := &blocks[i]
+		switch block.Type {
+		case "child_page":
+			if block.ChildPage != nil {
+				refs = append(refs, ChildRef{
+					ID:    block.ID,
+					Type:  "page",
+					Title: block.ChildPage.Title,
+				})
+			}
+		case "child_database":
+			if block.ChildDatabase != nil {
+				refs = append(refs, ChildRef{
+					ID:    block.ID,
+					Type:  "database",
+					Title: block.ChildDatabase.Title,
+				})
+			}
+		}
+		// Recurse into children
+		if len(block.Children) > 0 {
+			refs = append(refs, collectChildRefs(block.Children)...)
+		}
+	}
+	return refs
+}
+
+// DryRunResult contains items that would be extracted during a dry run.
+type DryRunResult struct {
+	Databases []DryRunItem `json:"databases"`
+	Pages     []DryRunItem `json:"pages"`
+}
+
+// DryRunItem represents an item that would be extracted.
+type DryRunItem struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Type  string `json:"type"`
+}
+
 // writePage writes one page unit and returns its child references. A failure
 // counts in stats; it returns only an error that ends the batch.
 func (e *Extractor) writePage(ctx context.Context, page *Page, node *content.Node, opts ExtractOptions, stats *ExtractStats) (childRefs []ChildRef, err error) {
@@ -463,100 +557,6 @@ func (e *Extractor) extractDatabase(ctx context.Context, db *Database, opts Extr
 	e.mapper.ResolveRelations(node)
 
 	return e.writeDatabase(ctx, db, node, rows, stats)
-}
-
-// ChildRef represents a reference to a child page or database found in block content.
-type ChildRef struct {
-	ID    string
-	Type  string // "page" or "database"
-	Title string
-}
-
-// collectChildRefs extracts child page and database references from blocks.
-func collectChildRefs(blocks []Block) []ChildRef {
-	var refs []ChildRef
-	for i := range blocks {
-		block := &blocks[i]
-		switch block.Type {
-		case "child_page":
-			if block.ChildPage != nil {
-				refs = append(refs, ChildRef{
-					ID:    block.ID,
-					Type:  "page",
-					Title: block.ChildPage.Title,
-				})
-			}
-		case "child_database":
-			if block.ChildDatabase != nil {
-				refs = append(refs, ChildRef{
-					ID:    block.ID,
-					Type:  "database",
-					Title: block.ChildDatabase.Title,
-				})
-			}
-		}
-		// Recurse into children
-		if len(block.Children) > 0 {
-			refs = append(refs, collectChildRefs(block.Children)...)
-		}
-	}
-	return refs
-}
-
-// DryRunResult contains items that would be extracted during a dry run.
-type DryRunResult struct {
-	Databases []DryRunItem `json:"databases"`
-	Pages     []DryRunItem `json:"pages"`
-}
-
-// DryRunItem represents an item that would be extracted.
-type DryRunItem struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Type  string `json:"type"`
-}
-
-// DryRun discovers content without extracting it.
-func (e *Extractor) DryRun(ctx context.Context, opts ExtractOptions) (*DryRunResult, error) {
-	databases, pages, err := e.discoverContent(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	result := &DryRunResult{}
-
-	for i := range databases {
-		result.Databases = append(result.Databases, DryRunItem{
-			ID:    databases[i].ID,
-			Title: richTextToPlain(databases[i].Title),
-			Type:  "database",
-		})
-	}
-
-	for i := range pages {
-		result.Pages = append(result.Pages, DryRunItem{
-			ID:    pages[i].ID,
-			Title: extractPageTitle(&pages[i]),
-			Type:  "page",
-		})
-	}
-
-	return result, nil
-}
-
-// DryRunJSON returns the dry run result as JSON.
-func (e *Extractor) DryRunJSON(ctx context.Context, opts ExtractOptions) (string, error) {
-	result, err := e.DryRun(ctx, opts)
-	if err != nil {
-		return "", err
-	}
-
-	data, err := json.Marshal(result, jsontext.WithIndent("  "))
-	if err != nil {
-		return "", err
-	}
-
-	return string(data), nil
 }
 
 // databaseData holds fetched data for a database during extraction.

@@ -162,25 +162,26 @@ func (d *AssetDownloader) DownloadAsset(ctx context.Context, nodeID ksid.ID, ass
 	return uniqueFilename, nil
 }
 
-// download streams one asset into private staging.
-func (d *AssetDownloader) download(ctx context.Context, nodeID ksid.ID, assetURL, name string) (*content.ImportedAsset, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("invalid URL: %w", err)
+// ProcessIcon downloads an icon if it's a file and returns the result.
+// Returns the emoji string for emoji icons, or local path for file-based icons.
+func (d *AssetDownloader) ProcessIcon(ctx context.Context, nodeID ksid.ID, icon *Icon) (string, error) {
+	if icon == nil {
+		return "", nil
 	}
-	resp, err := d.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to download: %w", err)
+
+	switch icon.Type {
+	case "emoji":
+		return icon.Emoji, nil
+	case "file":
+		if icon.File != nil {
+			return d.DownloadAsset(ctx, nodeID, icon.File.URL)
+		}
+	case "external":
+		if icon.External != nil {
+			return d.DownloadAsset(ctx, nodeID, icon.External.URL)
+		}
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download failed: status %d", resp.StatusCode)
-	}
-	asset, err := d.writer.StageAsset(ctx, nodeID, name, resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("asset %s: %w", name, err)
-	}
-	return asset, nil
+	return "", nil
 }
 
 // isNotionAssetURL checks if a URL is a Notion-hosted asset that needs downloading.
@@ -210,34 +211,33 @@ func isNotionAssetURL(assetURL string) bool {
 	return false
 }
 
-// ProcessIcon downloads an icon if it's a file and returns the result.
-// Returns the emoji string for emoji icons, or local path for file-based icons.
-func (d *AssetDownloader) ProcessIcon(ctx context.Context, nodeID ksid.ID, icon *Icon) (string, error) {
-	if icon == nil {
-		return "", nil
-	}
-
-	switch icon.Type {
-	case "emoji":
-		return icon.Emoji, nil
-	case "file":
-		if icon.File != nil {
-			return d.DownloadAsset(ctx, nodeID, icon.File.URL)
-		}
-	case "external":
-		if icon.External != nil {
-			return d.DownloadAsset(ctx, nodeID, icon.External.URL)
-		}
-	}
-	return "", nil
-}
-
 // ProcessCover downloads a cover image and returns the local path.
 func (d *AssetDownloader) ProcessCover(ctx context.Context, nodeID ksid.ID, cover *File) (string, error) {
 	if cover == nil {
 		return "", nil
 	}
 	return d.DownloadAsset(ctx, nodeID, cover.URL)
+}
+
+// download streams one asset into private staging.
+func (d *AssetDownloader) download(ctx context.Context, nodeID ksid.ID, assetURL, name string) (*content.ImportedAsset, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("invalid URL: %w", err)
+	}
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download failed: status %d", resp.StatusCode)
+	}
+	asset, err := d.writer.StageAsset(ctx, nodeID, name, resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("asset %s: %w", name, err)
+	}
+	return asset, nil
 }
 
 type pendingAsset struct {

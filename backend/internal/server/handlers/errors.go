@@ -29,7 +29,7 @@ func StorageError(err error) error {
 	return err
 }
 
-// ClientError returns the *dto.Error that reports err to a client: the one
+// ClientError returns the *[dto.Error] that reports err to a client: the one
 // that err, after StorageError, wraps or is, or else a 500 INTERNAL_ERROR with
 // the message "internal error". Its Message holds neither the wrapping context
 // nor the cause of err; the caller logs err for that.

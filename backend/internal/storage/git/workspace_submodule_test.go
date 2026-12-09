@@ -12,8 +12,12 @@ import (
 )
 
 func TestWorkspaceSubmodule(t *testing.T) {
+	t.Parallel()
+
 	for _, b := range backends {
 		t.Run(b.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			root, err := NewRootRepo(t.Context(), dir, "Test", "test@example.com")
 			if err != nil {

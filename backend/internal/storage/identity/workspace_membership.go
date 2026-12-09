@@ -24,6 +24,8 @@ type WorkspaceMembershipService struct {
 }
 
 // NewWorkspaceMembershipService creates a new workspace membership service.
+//
+//nolint:dupl // Organization and workspace memberships are parallel types over separate tables.
 func NewWorkspaceMembershipService(tablePath string, wsService *WorkspaceService, orgService *OrganizationService, onPersist func()) (*WorkspaceMembershipService, error) {
 	table, err := jsonldb.NewTable[*identityv1.WorkspaceMembership](tablePath, onPersist)
 	if err != nil {
@@ -42,11 +44,6 @@ func NewWorkspaceMembershipService(tablePath string, wsService *WorkspaceService
 		wsService:  wsService,
 		orgService: orgService,
 	}, nil
-}
-
-// findByUserAndWorkspace finds a membership by user and workspace IDs. O(1) via index.
-func (s *WorkspaceMembershipService) findByUserAndWorkspace(userID, wsID ksid.ID) *identityv1.WorkspaceMembership {
-	return s.byUserWS.Get(userWSKey{UserID: userID, WSID: wsID})
 }
 
 // Create adds a user to a workspace while it has fewer members than its
@@ -185,6 +182,11 @@ func (s *WorkspaceMembershipService) DeleteByUserInOrg(userID, orgID ksid.ID) er
 		}
 	}
 	return nil
+}
+
+// findByUserAndWorkspace finds a membership by user and workspace IDs. O(1) via index.
+func (s *WorkspaceMembershipService) findByUserAndWorkspace(userID, wsID ksid.ID) *identityv1.WorkspaceMembership {
+	return s.byUserWS.Get(userWSKey{UserID: userID, WSID: wsID})
 }
 
 //

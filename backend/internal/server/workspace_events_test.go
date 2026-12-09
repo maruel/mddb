@@ -19,6 +19,8 @@ import (
 )
 
 func TestWorkspaceEvents(t *testing.T) {
+	t.Parallel()
+
 	t.Run("workspace membership", func(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
@@ -335,6 +337,8 @@ func (s *eventStream) revoked(t *testing.T) {
 }
 
 func TestGoModeMCPStreamIsolation(t *testing.T) {
+	t.Parallel()
+
 	t.Run("workspace membership", func(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)

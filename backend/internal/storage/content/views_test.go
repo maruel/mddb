@@ -11,8 +11,14 @@ import (
 )
 
 func TestView(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid view", func(t *testing.T) {
+			t.Parallel()
+
 			v := &contentv1.View{
 				ID:   ksid.NewID(),
 				Name: "My View",
@@ -24,6 +30,8 @@ func TestView(t *testing.T) {
 		})
 
 		t.Run("missing ID", func(t *testing.T) {
+			t.Parallel()
+
 			v := &contentv1.View{
 				Name: "My View",
 				Type: contentv1.ViewTypeTable,
@@ -34,6 +42,8 @@ func TestView(t *testing.T) {
 		})
 
 		t.Run("missing name", func(t *testing.T) {
+			t.Parallel()
+
 			v := &contentv1.View{
 				ID:   ksid.NewID(),
 				Type: contentv1.ViewTypeTable,
@@ -45,6 +55,8 @@ func TestView(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		id := ksid.NewID()
 		v := &contentv1.View{ID: id}
 		if v.GetID() != id {

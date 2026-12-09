@@ -13,9 +13,16 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+//nolint:dupl // Organization and workspace memberships are parallel types; each has its own concrete tests.
 func TestOrganizationMembership(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.OrganizationMembership{
 				ID:             ksid.ID(1),
 				UserID:         ksid.ID(100),
@@ -28,6 +35,8 @@ func TestOrganizationMembership(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.OrganizationMembership{
 				ID:             ksid.ID(0),
 				UserID:         ksid.ID(100),
@@ -40,6 +49,8 @@ func TestOrganizationMembership(t *testing.T) {
 		})
 
 		t.Run("zero UserID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroUser := &identityv1.OrganizationMembership{
 				ID:             ksid.ID(1),
 				UserID:         ksid.ID(0),
@@ -52,6 +63,8 @@ func TestOrganizationMembership(t *testing.T) {
 		})
 
 		t.Run("zero OrganizationID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroOrg := &identityv1.OrganizationMembership{
 				ID:             ksid.ID(1),
 				UserID:         ksid.ID(100),
@@ -64,6 +77,8 @@ func TestOrganizationMembership(t *testing.T) {
 		})
 
 		t.Run("invalid role", func(t *testing.T) {
+			t.Parallel()
+
 			invalidRole := &identityv1.OrganizationMembership{
 				ID:             ksid.ID(1),
 				UserID:         ksid.ID(100),
@@ -77,6 +92,8 @@ func TestOrganizationMembership(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		original := &identityv1.OrganizationMembership{
 			ID:             ksid.ID(1),
 			UserID:         ksid.ID(100),
@@ -100,6 +117,8 @@ func TestOrganizationMembership(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		m := &identityv1.OrganizationMembership{ID: ksid.ID(42)}
 		if m.GetID() != ksid.ID(42) {
 			t.Errorf("GetID() = %v, want %v", m.GetID(), ksid.ID(42))
@@ -108,7 +127,11 @@ func TestOrganizationMembership(t *testing.T) {
 }
 
 func TestOrganizationRole(t *testing.T) {
+	t.Parallel()
+
 	t.Run("IsValid", func(t *testing.T) {
+		t.Parallel()
+
 		if !identityv1.OrgRoleOwner.IsValid() {
 			t.Error("OrgRoleOwner should be valid")
 		}
@@ -127,9 +150,16 @@ func TestOrganizationRole(t *testing.T) {
 	})
 }
 
+//nolint:dupl // Organization and workspace memberships are parallel types; each has its own concrete tests.
 func TestWorkspaceMembership(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			valid := &identityv1.WorkspaceMembership{
 				ID:          ksid.ID(1),
 				UserID:      ksid.ID(100),
@@ -142,6 +172,8 @@ func TestWorkspaceMembership(t *testing.T) {
 		})
 
 		t.Run("zero ID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroID := &identityv1.WorkspaceMembership{
 				ID:          ksid.ID(0),
 				UserID:      ksid.ID(100),
@@ -154,6 +186,8 @@ func TestWorkspaceMembership(t *testing.T) {
 		})
 
 		t.Run("zero UserID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroUser := &identityv1.WorkspaceMembership{
 				ID:          ksid.ID(1),
 				UserID:      ksid.ID(0),
@@ -166,6 +200,8 @@ func TestWorkspaceMembership(t *testing.T) {
 		})
 
 		t.Run("zero WorkspaceID", func(t *testing.T) {
+			t.Parallel()
+
 			zeroWS := &identityv1.WorkspaceMembership{
 				ID:          ksid.ID(1),
 				UserID:      ksid.ID(100),
@@ -178,6 +214,8 @@ func TestWorkspaceMembership(t *testing.T) {
 		})
 
 		t.Run("invalid role", func(t *testing.T) {
+			t.Parallel()
+
 			invalidRole := &identityv1.WorkspaceMembership{
 				ID:          ksid.ID(1),
 				UserID:      ksid.ID(100),
@@ -191,6 +229,8 @@ func TestWorkspaceMembership(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		original := &identityv1.WorkspaceMembership{
 			ID:          ksid.ID(1),
 			UserID:      ksid.ID(100),
@@ -214,6 +254,8 @@ func TestWorkspaceMembership(t *testing.T) {
 	})
 
 	t.Run("GetID", func(t *testing.T) {
+		t.Parallel()
+
 		m := &identityv1.WorkspaceMembership{ID: ksid.ID(42)}
 		if m.GetID() != ksid.ID(42) {
 			t.Errorf("GetID() = %v, want %v", m.GetID(), ksid.ID(42))
@@ -222,7 +264,11 @@ func TestWorkspaceMembership(t *testing.T) {
 }
 
 func TestWorkspaceRole(t *testing.T) {
+	t.Parallel()
+
 	t.Run("IsValid", func(t *testing.T) {
+		t.Parallel()
+
 		if !identityv1.WSRoleAdmin.IsValid() {
 			t.Error("WSRoleAdmin should be valid")
 		}
@@ -238,6 +284,8 @@ func TestWorkspaceRole(t *testing.T) {
 	})
 
 	t.Run("CanEdit", func(t *testing.T) {
+		t.Parallel()
+
 		if !identityv1.WSRoleAdmin.CanEdit() {
 			t.Error("Admin should be able to edit")
 		}
@@ -250,7 +298,10 @@ func TestWorkspaceRole(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestOrganizationMembershipService(t *testing.T) {
+	t.Parallel()
+
 	// Create services needed for membership service
 	tempDir := t.TempDir()
 	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"), nil)
@@ -487,6 +538,8 @@ func TestOrganizationMembershipService(t *testing.T) {
 }
 
 func TestWorkspaceMembershipService(t *testing.T) {
+	t.Parallel()
+
 	// Create services needed for membership service
 	tempDir := t.TempDir()
 	userService, err := NewUserService(filepath.Join(tempDir, "users.jsonl"), nil)
@@ -536,6 +589,8 @@ func TestWorkspaceMembershipService(t *testing.T) {
 	}
 
 	t.Run("DeleteByUserInOrg", func(t *testing.T) {
+		t.Parallel()
+
 		// Create memberships for user in all workspaces
 		mem1, err := service.Create(user.ID, ws1.ID, identityv1.WSRoleEditor)
 		if err != nil {
@@ -587,7 +642,11 @@ func TestWorkspaceMembershipService(t *testing.T) {
 		}
 	})
 	t.Run("Create/limit", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("removal releases, restart recounts, limit changes apply", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			it := openIdentityTables(t, dir)
 			org := it.org(t, func(q *identityv1.OrganizationQuotas) { q.MaxMembersPerWorkspace = 1 })

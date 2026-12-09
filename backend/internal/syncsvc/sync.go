@@ -126,7 +126,7 @@ func (s *Service) Push(ctx context.Context, wsID ksid.ID) error {
 	return nil
 }
 
-// Pull syncs the remote branch into the workspace; content.WorkspaceFileStore.Pull
+// Pull syncs the remote branch into the workspace; [content.WorkspaceFileStore.Pull]
 // defines when it is refused. A failure sets the sync status to "conflict" or
 // "error" with the failure's message and leaves LastSync unchanged.
 func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {

@@ -42,7 +42,11 @@ func newTestService(t *testing.T) (*Service, *identity.WorkspaceService, ksid.ID
 }
 
 func TestService(t *testing.T) {
+	t.Parallel()
+
 	t.Run("tryAcquire", func(t *testing.T) {
+		t.Parallel()
+
 		svc, _, _ := newTestService(t)
 		id := ksid.NewID()
 
@@ -62,7 +66,11 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("Push", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("no remote", func(t *testing.T) {
+			t.Parallel()
+
 			svc, wsSvc, orgID := newTestService(t)
 			ctx := t.Context()
 
@@ -78,6 +86,8 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("not found", func(t *testing.T) {
+			t.Parallel()
+
 			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
@@ -89,7 +99,11 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("Pull", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("no remote", func(t *testing.T) {
+			t.Parallel()
+
 			svc, wsSvc, orgID := newTestService(t)
 			ctx := t.Context()
 
@@ -105,6 +119,8 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("quota rejection before the pull starts", func(t *testing.T) {
+			t.Parallel()
+
 			ctx := t.Context()
 			root := t.TempDir()
 			orgSvc, err := identity.NewOrganizationService(filepath.Join(root, "organizations.jsonl"), nil)
@@ -221,7 +237,11 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("getAuthURL", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("token", func(t *testing.T) {
+			t.Parallel()
+
 			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
@@ -244,6 +264,8 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("no auth", func(t *testing.T) {
+			t.Parallel()
+
 			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
@@ -264,6 +286,8 @@ func TestService(t *testing.T) {
 		})
 
 		t.Run("github app nil client", func(t *testing.T) {
+			t.Parallel()
+
 			svc, _, _ := newTestService(t)
 			ctx := t.Context()
 
@@ -288,6 +312,8 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("setSyncStatus", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsSvc, orgID := newTestService(t)
 		ctx := t.Context()
 
@@ -321,6 +347,8 @@ func TestService(t *testing.T) {
 	})
 
 	t.Run("updateLastSync", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsSvc, orgID := newTestService(t)
 		ctx := t.Context()
 

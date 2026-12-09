@@ -167,7 +167,10 @@ func goModeSessionOwner(ctx context.Context) (string, error) {
 	if u == nil || id.IsZero() {
 		return "", errors.New("authenticated MCP session is missing its owner")
 	}
-	ws := ctx.Value(goModeWorkspaceKey{}).(ksid.ID)
+	ws, ok := ctx.Value(goModeWorkspaceKey{}).(ksid.ID)
+	if !ok {
+		return "", errors.New("authenticated MCP session is missing its workspace")
+	}
 	return fmt.Sprintf("user:%s/session:%s/workspace:%s", u.ID, id, ws), nil
 }
 
@@ -178,7 +181,10 @@ func goModeSessionOwner(ctx context.Context) (string, error) {
 func writeMCPError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, mcp.JSONRPCResponse{JSONRPC: "2.0", ID: jsontext.Value("null"), Error: &mcp.JSONRPCError{Code: -32001, Message: message}})
+	resp := mcp.JSONRPCResponse{JSONRPC: "2.0", ID: jsontext.Value("null"), Error: &mcp.JSONRPCError{Code: -32001, Message: message}}
+	if err := json.MarshalWrite(w, resp); err != nil {
+		slog.Warn("MCP error response not written", "status", status, "err", err)
+	}
 }
 
 type workspaceRegistry struct {
@@ -214,74 +220,6 @@ func (m *workspaceRegistry) Instructions(ctx context.Context, meta *mcp.RequestM
 		}
 	}
 	return mddbVoiceSystemInstruction, nil
-}
-
-// readSpecs lists the tools every workspace member can call.
-func (m *workspaceRegistry) readSpecs() []mcp.ToolSpec {
-	list := mcp.NewToolSpec("nodes_list", "List nodes", "List direct children of a workspace node, or root nodes when parentId is omitted.", m.listNodes)
-	read := mcp.NewToolSpec("node_read", "Read node", "Read a document or table node by its ID, including markdown content and schema.", m.readNode)
-	annotations := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	list.Annotations = annotations
-	read.Annotations = annotations
-	workspaces := mcp.NewToolSpec("workspaces_list", "List workspaces", "List accessible workspaces. Select one explicitly when using an unscoped native connection.", m.listWorkspaces)
-	selectSpec := mcp.NewToolSpec("workspace_select", "Select workspace", "Choose a workspace for this conversation, independently of other tabs and conversations.", m.selectWorkspace)
-	workspaces.Annotations = annotations
-	glasses := mcp.NewToolSpec("node_show_on_glasses", "Show page on glasses", "Show a page's text on the user's connected glasses, from its start. Call when the user asks to see a page. Returns which page the glasses show; do not read it out. Fails when no glasses are connected or the page has no text.", m.showNodeOnGlasses)
-	glasses.Annotations = annotations
-	record := mcp.NewToolSpec("record_read", "Read record", "Read one table record's actual data and watch it independently of the node schema.", m.readRecord)
-	query := mcp.NewToolSpec("records_query", "Query records", "Read a bounded data window, optionally using a saved view's filters and ordering. Follow nextURI for more rows; absent records may be outside this window.", m.queryRecords)
-	record.Annotations = annotations
-	query.Annotations = annotations
-	return []mcp.ToolSpec{workspaces, selectSpec, list, read, glasses, record, query}
-}
-
-// writeSpecs lists the mutating tools. They require editor access, and viewers
-// never see them so an agent cannot advertise a tool it cannot call.
-func (m *workspaceRegistry) writeSpecs() []mcp.ToolSpec {
-	update := mcp.NewToolSpec("node_update", "Update page", "Replace a page's title and markdown content. Read the page first: the whole body is overwritten.", m.updateNode)
-	page := mcp.NewToolSpec("page_create", "Create text page", "Create a text page with a Markdown body under a parent node, or at the workspace root when parentId is omitted.", m.createPage)
-	table := mcp.NewToolSpec("table_create", "Create table", "Create a table with a column schema under a parent node, or at the workspace root when parentId is omitted.", m.createTable)
-	appendSpec := mcp.NewToolSpec("node_append", "Append to page", "Append markdown to the end of a page without replacing its body.", m.appendNode)
-	annotations := &mcp.ToolAnnotations{DestructiveHint: true}
-	update.Annotations = annotations
-	page.Annotations = annotations
-	table.Annotations = annotations
-	appendSpec.Annotations = annotations
-	return []mcp.ToolSpec{update, page, table, appendSpec}
-}
-
-func (m *workspaceRegistry) allSpecs() []mcp.ToolSpec {
-	return append(m.readSpecs(), m.writeSpecs()...)
-}
-
-func (m *workspaceRegistry) visibleSpecs() []mcp.ToolSpec {
-	canEdit := m.access.Role.CanEdit()
-	if m.wsID == 0 && m.user != nil {
-		for _, ws := range m.accessibleWorkspaces() {
-			if ws.Role == string(identityv1.WSRoleEditor) || ws.Role == string(identityv1.WSRoleAdmin) {
-				canEdit = true
-			}
-		}
-	}
-	if canEdit {
-		return m.allSpecs()
-	}
-	return m.readSpecs()
-}
-
-// validateToolSchemas fails when an advertised workspace tool schema is
-// structurally invalid, so a malformed catalog is caught at startup instead of
-// on the request path.
-func (m *workspaceRegistry) validateToolSchemas() error {
-	for _, spec := range m.allSpecs() {
-		if err := mcp.ValidateToolSchema(spec.InputSchema); err != nil {
-			return fmt.Errorf("MCP tool %s input schema: %w", spec.Name, err)
-		}
-		if err := mcp.ValidateToolSchema(spec.OutputSchema); err != nil {
-			return fmt.Errorf("MCP tool %s output schema: %w", spec.Name, err)
-		}
-	}
-	return nil
 }
 
 func (m *workspaceRegistry) Tools(context.Context) ([]mcp.ToolDescriptor, error) {
@@ -334,188 +272,6 @@ func (m *workspaceRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallP
 	return mcp.RawToolResult{}, mcp.ErrInvalidParams("unknown tool: %s", params.Name)
 }
 
-func (m *workspaceRegistry) contextualResult(ctx context.Context, result mcp.RawToolResult) mcp.RawToolResult {
-	if conversationSession(ctx) != "" {
-		projection, err := m.conversationContext(ctx)
-		if err != nil {
-			return result
-		}
-		if result.Meta == nil {
-			result.Meta = mcp.MetaObject{}
-		}
-		result.Meta[gomode.ConversationContextMetaKey] = projection
-	}
-	return result
-}
-
-func (m *workspaceRegistry) listNodes(ctx context.Context, req *mcp.ToolRequest[mcpschema.ListNodesInput]) mcp.ToolResult[mcpschema.ListNodesOutput] {
-	var parent ksid.ID
-	var err error
-	if req.Arguments.ParentID != "" {
-		parent, err = ksid.Parse(req.Arguments.ParentID)
-		if err != nil {
-			return mcp.ToolError[mcpschema.ListNodesOutput]("invalid parentId")
-		}
-	}
-	out, err := m.childrenSnapshot(ctx, &childrenResource{workspace: m.wsID, parent: parent, cursor: req.Arguments.Cursor})
-	if err != nil {
-		return mcp.ToolError[mcpschema.ListNodesOutput](err.Error())
-	}
-	m.publishNode(ctx, parent)
-	return mcp.TypedToolResult(out)
-}
-
-func (m *workspaceRegistry) readNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.ReadNodeInput]) mcp.ToolResult[mcpschema.ReadNodeOutput] {
-	in := req.Arguments
-	id, err := ksid.Parse(in.NodeID)
-	if err != nil || id.IsZero() {
-		return mcp.ToolError[mcpschema.ReadNodeOutput]("invalid nodeId")
-	}
-	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
-	if err != nil {
-		return mcp.ToolError[mcpschema.ReadNodeOutput](err.Error())
-	}
-	snap, next, err := m.readSnapshot(ctx, id, in.ContentCursor)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			m.finishResourceRead(ctx, read, "", true)
-		}
-		return mcp.ToolError[mcpschema.ReadNodeOutput](err.Error())
-	}
-	node := m.snapshotDetail(&snap, next)
-	m.finishResourceRead(ctx, read, snap.Revision, false)
-	m.publishNode(ctx, id)
-	return mcp.TypedToolResult(mcpschema.ReadNodeOutput{Node: node})
-}
-
-// loadNode reads a node and converts it to the detail shape shared by every
-// node tool.
-func (m *workspaceRegistry) loadNode(ctx context.Context, id ksid.ID) (mcpschema.NodeDetail, error) {
-	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
-	if err != nil {
-		return mcpschema.NodeDetail{}, err
-	}
-	store, err := m.svc.FileStore.GetWorkspaceStore(ctx, m.wsID)
-	if err != nil {
-		return mcpschema.NodeDetail{}, err
-	}
-	snap, err := store.ReadPageSnapshot(ctx, id, 0, mcpContentPageSize)
-	if err != nil {
-		return mcpschema.NodeDetail{}, err
-	}
-	m.finishResourceRead(ctx, read, snap.Revision, false)
-	return m.snapshotDetail(&snap, m.snapshotNext(&snap)), nil
-}
-
-func (m *workspaceRegistry) updateNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.UpdateNodeInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	in := req.Arguments
-	id, err := ksid.Parse(in.NodeID)
-	if err != nil || id.IsZero() {
-		return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid nodeId")
-	}
-	request := &dto.UpdatePageRequest{WsID: m.wsID, ID: id, Title: in.Title, Content: in.Content, ExpectedRevision: in.ExpectedRevision}
-	if err := request.Validate(); err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
-	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	node, err := m.nodeH.ReplacePage(ctx, m.wsID, m.user, request)
-	if err != nil {
-		return mutationToolError(ctx, err)
-	}
-	return m.writtenResult(ctx, node, read)
-}
-
-func (m *workspaceRegistry) createPage(ctx context.Context, req *mcp.ToolRequest[mcpschema.CreatePageInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	in := req.Arguments
-	var parentID ksid.ID
-	if in.ParentID != "" {
-		id, err := ksid.Parse(in.ParentID)
-		if err != nil || id.IsZero() {
-			return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid parentId")
-		}
-		parentID = id
-	}
-	resp, err := m.nodeH.CreatePage(ctx, m.wsID, m.user, &dto.CreatePageRequest{ParentID: parentID, Title: in.Title, Content: in.Content})
-	if err != nil {
-		return mutationToolError(ctx, err)
-	}
-	node, err := m.loadNode(ctx, resp.ID)
-	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	m.publishNode(ctx, resp.ID)
-	return mcp.TypedToolResult(mcpschema.WriteNodeOutput{Node: node})
-}
-
-func (m *workspaceRegistry) createTable(ctx context.Context, req *mcp.ToolRequest[mcpschema.CreateTableInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	in := req.Arguments
-	var parentID ksid.ID
-	if in.ParentID != "" {
-		id, err := ksid.Parse(in.ParentID)
-		if err != nil || id.IsZero() {
-			return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid parentId")
-		}
-		parentID = id
-	}
-	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: tableColumns(in.Properties)})
-	if err != nil {
-		return mutationToolError(ctx, err)
-	}
-	node, err := m.loadNode(ctx, resp.ID)
-	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	m.publishNode(ctx, resp.ID)
-	return mcp.TypedToolResult(mcpschema.WriteNodeOutput{Node: node})
-}
-
-func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.AppendNodeInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	in := req.Arguments
-	id, err := ksid.Parse(in.NodeID)
-	if err != nil || id.IsZero() {
-		return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid nodeId")
-	}
-	if strings.TrimSpace(in.Content) == "" {
-		return mcp.ToolError[mcpschema.WriteNodeOutput]("content is required")
-	}
-	request := &dto.AppendPageRequest{WsID: m.wsID, ID: id, Content: in.Content, ExpectedRevision: in.ExpectedRevision}
-	if err := request.Validate(); err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
-	if err != nil {
-		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
-	}
-	node, err := m.nodeH.AppendToPage(ctx, m.wsID, m.user, request)
-	if err != nil {
-		return mutationToolError(ctx, err)
-	}
-	return m.writtenResult(ctx, node, read)
-}
-
-// mutationToolError reports a rejected write tool call with the code, message,
-// and details of the HTTP error response for err, and logs a server error in
-// full with the HTTP request ID.
-func mutationToolError(ctx context.Context, err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	api := handlers.ClientError(err)
-	if api.Status >= http.StatusInternalServerError {
-		rid, _ := ctx.Value(goModeHTTPRequestIDKey{}).(string)
-		slog.ErrorContext(ctx, "MCP write error", "err", err, "code", api.Code, "rid", rid)
-	}
-	out := mcpschema.MutationError{Error: api.Message, Code: string(api.Code)}
-	if details := api.Details; len(details) > 0 {
-		out.Details = details
-		out.CurrentRevision, _ = details["current_revision"].(string)
-		out.Recovery, _ = details["recovery"].(string)
-	}
-	return mcp.ToolErrorWithMeta[mcpschema.WriteNodeOutput](api.Message, mcp.MetaObject{
-		"com.fghbuild.mddb/mutationError": out,
-	})
-}
-
 func (m *workspaceRegistry) ListResources(ctx context.Context, raw string) (mcp.ResourcesListResult, error) {
 	if err := ctx.Err(); err != nil {
 		return mcp.ResourcesListResult{}, err
@@ -558,14 +314,6 @@ func (m *workspaceRegistry) ListResources(ctx context.Context, raw string) (mcp.
 		out.NextCursor = encodeMCPCursor(&c)
 	}
 	return out, nil
-}
-
-func (m *workspaceRegistry) itemsResource() mcp.ResourceDescriptor {
-	return mcp.ResourceDescriptor{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: voiceItemsURI, Name: "items", Title: "Workspace root nodes", MimeType: "application/json"}
-}
-
-func (m *workspaceRegistry) contextResource() mcp.ResourceDescriptor {
-	return mcp.ResourceDescriptor{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: voiceContextURI, Name: "context", Title: "Conversation focus and watched resources", MimeType: "application/json"}
 }
 
 func (m *workspaceRegistry) Resources(ctx context.Context) iter.Seq2[mcp.ResourceDescriptor, error] {
@@ -675,15 +423,6 @@ func (m *workspaceRegistry) ReadResource(ctx context.Context, params *mcp.Resour
 		}
 	}
 	return result, err
-}
-
-// subscriptionKeepAlive is the interval between MCP subscription heartbeats that
-// hold a long-lived subscriptions/listen stream open.
-const subscriptionKeepAlive = 30 * time.Second
-
-// nodeURI renders the MCP resource URI of a node in the active workspace.
-func (m *workspaceRegistry) nodeURI(id ksid.ID) string {
-	return fmt.Sprintf("mddb://workspaces/%s/nodes/%s", m.wsID, id)
 }
 
 // SubscribeResourceUpdates bridges the workspace SSE broker to MCP resource
@@ -840,7 +579,7 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 					}
 					unsubscribe()
 					m = bound
-					feedCtx, unsubscribe = context.WithCancel(ctx)
+					feedCtx, unsubscribe = context.WithCancel(ctx) //nolint:fatcontext // Each feed derives from ctx, not from the feed it replaces.
 					events, err = m.svc.Broker.Subscribe(feedCtx, m.wsID, 0, &sse.EventInterest{Catalog: filter.ResourcesListChanged, Summary: interest.Summary}, nil)
 					if err != nil {
 						mu.Unlock()
@@ -924,6 +663,341 @@ func (m *workspaceRegistry) SubscribeResourceUpdates(ctx context.Context, params
 			}
 		}
 	}, nil
+}
+
+// ResourceTemplates advertises data resources without enumerating table rows.
+func (m *workspaceRegistry) ResourceTemplates(context.Context) ([]mcp.ResourceTemplateDescriptor, error) {
+	return []mcp.ResourceTemplateDescriptor{
+		{Name: "children", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{parentId}/children{?cursor}", MimeType: "application/json"},
+		{Name: "record", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{nodeId}/records/{recordId}", MimeType: "application/json"},
+		{Name: "record_query", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{nodeId}/records{?viewId,offset,limit}", MimeType: "application/json"},
+	}, nil
+}
+
+// HandleInput navigates between page headings without changing the page or
+// the model's context. Only yes/no is routed here. Swipes still scroll the
+// held text in the client.
+func (m *workspaceRegistry) HandleInput(ctx context.Context, params *mcp.InputParams) (mcp.InputResult, error) {
+	var res mcp.InputResult
+	ctx, err := withVoiceSession(ctx, &params.Meta)
+	if err != nil {
+		return res, err
+	}
+	p, ok := parseGlassesPosition(params.Handle)
+	if !ok {
+		return res, mcp.ErrInvalidParams("invalid glasses page handle")
+	}
+	if conversationSession(ctx) != string(p.Conversation) {
+		return res, mcp.ErrInvalidParams("glasses page belongs to another conversation")
+	}
+	device, ok, err := mcp.ClientInput(&params.Meta)
+	if !ok || err != nil {
+		return res, mcp.ErrInvalidParams("glasses input capability is missing or invalid")
+	}
+	// The cursor is client input. Resolve workspace access from the authenticated
+	// request and its own conversation before reading the indicated page.
+	bound, err := m.bindWorkspace(ctx)
+	if err != nil || bound.wsID != p.Workspace {
+		return res, mcp.ErrInvalidParams("glasses page is outside the active workspace")
+	}
+	snap, err := bound.readGlassesSnapshot(ctx, p.Node)
+	if err != nil {
+		return res, mcp.ErrInvalidParams("glasses page is no longer available")
+	}
+	if snap.Revision != p.Revision {
+		return res, mcp.ErrInvalidParams("page changed; show it on the glasses again")
+	}
+	page := renderGlassesPage(snap.Node.Content, snap.NextOffset < snap.ContentBytes)
+	if p.Section < 0 || p.Section > len(page.starts) {
+		return res, mcp.ErrInvalidParams("invalid glasses page handle")
+	}
+	if !slices.Contains(page.inputs(p.Section, device.Inputs), params.Input) {
+		return res, mcp.ErrInvalidParams("page section does not take %q input", params.Input)
+	}
+	// Text needs no display-specific layout, but a disconnected client has
+	// nowhere to show an update.
+	if _, ok, err := mcp.ClientDisplay(&params.Meta); !ok || err != nil {
+		return res, nil //nolint:nilerr // A malformed display falls back to no glasses content.
+	}
+	if params.Input == gomode.InputYes {
+		p.Section++
+	} else {
+		p.Section--
+	}
+	t := page.text(p.Section)
+	if p.Section == 0 {
+		t = snap.Node.Title + "\n\n" + t
+	}
+	res.Content = []mcp.ContentBlock{mcp.GlassesText(t)}
+	res.Meta = glassesTarget(&p, page.inputs(p.Section, device.Inputs))
+	return res, nil
+}
+
+// readSpecs lists the tools every workspace member can call.
+func (m *workspaceRegistry) readSpecs() []mcp.ToolSpec {
+	list := mcp.NewToolSpec("nodes_list", "List nodes", "List direct children of a workspace node, or root nodes when parentId is omitted.", m.listNodes)
+	read := mcp.NewToolSpec("node_read", "Read node", "Read a document or table node by its ID, including markdown content and schema.", m.readNode)
+	annotations := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+	list.Annotations = annotations
+	read.Annotations = annotations
+	workspaces := mcp.NewToolSpec("workspaces_list", "List workspaces", "List accessible workspaces. Select one explicitly when using an unscoped native connection.", m.listWorkspaces)
+	selectSpec := mcp.NewToolSpec("workspace_select", "Select workspace", "Choose a workspace for this conversation, independently of other tabs and conversations.", m.selectWorkspace)
+	workspaces.Annotations = annotations
+	glasses := mcp.NewToolSpec("node_show_on_glasses", "Show page on glasses", "Show a page's text on the user's connected glasses, from its start. Call when the user asks to see a page. Returns which page the glasses show; do not read it out. Fails when no glasses are connected or the page has no text.", m.showNodeOnGlasses)
+	glasses.Annotations = annotations
+	record := mcp.NewToolSpec("record_read", "Read record", "Read one table record's actual data and watch it independently of the node schema.", m.readRecord)
+	query := mcp.NewToolSpec("records_query", "Query records", "Read a bounded data window, optionally using a saved view's filters and ordering. Follow nextURI for more rows; absent records may be outside this window.", m.queryRecords)
+	record.Annotations = annotations
+	query.Annotations = annotations
+	return []mcp.ToolSpec{workspaces, selectSpec, list, read, glasses, record, query}
+}
+
+// writeSpecs lists the mutating tools. They require editor access, and viewers
+// never see them so an agent cannot advertise a tool it cannot call.
+func (m *workspaceRegistry) writeSpecs() []mcp.ToolSpec {
+	update := mcp.NewToolSpec("node_update", "Update page", "Replace a page's title and markdown content. Read the page first: the whole body is overwritten.", m.updateNode)
+	page := mcp.NewToolSpec("page_create", "Create text page", "Create a text page with a Markdown body under a parent node, or at the workspace root when parentId is omitted.", m.createPage)
+	table := mcp.NewToolSpec("table_create", "Create table", "Create a table with a column schema under a parent node, or at the workspace root when parentId is omitted.", m.createTable)
+	appendSpec := mcp.NewToolSpec("node_append", "Append to page", "Append markdown to the end of a page without replacing its body.", m.appendNode)
+	annotations := &mcp.ToolAnnotations{DestructiveHint: true}
+	update.Annotations = annotations
+	page.Annotations = annotations
+	table.Annotations = annotations
+	appendSpec.Annotations = annotations
+	return []mcp.ToolSpec{update, page, table, appendSpec}
+}
+
+func (m *workspaceRegistry) allSpecs() []mcp.ToolSpec {
+	return append(m.readSpecs(), m.writeSpecs()...)
+}
+
+func (m *workspaceRegistry) visibleSpecs() []mcp.ToolSpec {
+	canEdit := m.access.Role.CanEdit()
+	if m.wsID == 0 && m.user != nil {
+		for _, ws := range m.accessibleWorkspaces() {
+			if ws.Role == string(identityv1.WSRoleEditor) || ws.Role == string(identityv1.WSRoleAdmin) {
+				canEdit = true
+			}
+		}
+	}
+	if canEdit {
+		return m.allSpecs()
+	}
+	return m.readSpecs()
+}
+
+// validateToolSchemas fails when an advertised workspace tool schema is
+// structurally invalid, so a malformed catalog is caught at startup instead of
+// on the request path.
+func (m *workspaceRegistry) validateToolSchemas() error {
+	for _, spec := range m.allSpecs() {
+		if err := mcp.ValidateToolSchema(spec.InputSchema); err != nil {
+			return fmt.Errorf("MCP tool %s input schema: %w", spec.Name, err)
+		}
+		if err := mcp.ValidateToolSchema(spec.OutputSchema); err != nil {
+			return fmt.Errorf("MCP tool %s output schema: %w", spec.Name, err)
+		}
+	}
+	return nil
+}
+
+func (m *workspaceRegistry) contextualResult(ctx context.Context, result mcp.RawToolResult) mcp.RawToolResult {
+	if conversationSession(ctx) != "" {
+		projection, err := m.conversationContext(ctx)
+		if err != nil {
+			return result
+		}
+		if result.Meta == nil {
+			result.Meta = mcp.MetaObject{}
+		}
+		result.Meta[gomode.ConversationContextMetaKey] = projection
+	}
+	return result
+}
+
+func (m *workspaceRegistry) listNodes(ctx context.Context, req *mcp.ToolRequest[mcpschema.ListNodesInput]) mcp.ToolResult[mcpschema.ListNodesOutput] {
+	var parent ksid.ID
+	var err error
+	if req.Arguments.ParentID != "" {
+		parent, err = ksid.Parse(req.Arguments.ParentID)
+		if err != nil {
+			return mcp.ToolError[mcpschema.ListNodesOutput]("invalid parentId")
+		}
+	}
+	out, err := m.childrenSnapshot(ctx, &childrenResource{workspace: m.wsID, parent: parent, cursor: req.Arguments.Cursor})
+	if err != nil {
+		return mcp.ToolError[mcpschema.ListNodesOutput](err.Error())
+	}
+	m.publishNode(ctx, parent)
+	return mcp.TypedToolResult(out)
+}
+
+// mutationToolError reports a rejected write tool call with the code, message,
+// and details of the HTTP error response for err, and logs a server error in
+// full with the HTTP request ID.
+func mutationToolError(ctx context.Context, err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	api := handlers.ClientError(err)
+	if api.Status >= http.StatusInternalServerError {
+		rid, _ := ctx.Value(goModeHTTPRequestIDKey{}).(string)
+		slog.ErrorContext(ctx, "MCP write error", "err", err, "code", api.Code, "rid", rid)
+	}
+	out := mcpschema.MutationError{Error: api.Message, Code: string(api.Code)}
+	if details := api.Details; len(details) > 0 {
+		out.Details = details
+		out.CurrentRevision, _ = details["current_revision"].(string)
+		out.Recovery, _ = details["recovery"].(string)
+	}
+	return mcp.ToolErrorWithMeta[mcpschema.WriteNodeOutput](api.Message, mcp.MetaObject{
+		"com.fghbuild.mddb/mutationError": out,
+	})
+}
+
+func (m *workspaceRegistry) readNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.ReadNodeInput]) mcp.ToolResult[mcpschema.ReadNodeOutput] {
+	in := req.Arguments
+	id, err := ksid.Parse(in.NodeID)
+	if err != nil || id.IsZero() {
+		return mcp.ToolError[mcpschema.ReadNodeOutput]("invalid nodeId")
+	}
+	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
+	if err != nil {
+		return mcp.ToolError[mcpschema.ReadNodeOutput](err.Error())
+	}
+	snap, next, err := m.readSnapshot(ctx, id, in.ContentCursor)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			m.finishResourceRead(ctx, read, "", true)
+		}
+		return mcp.ToolError[mcpschema.ReadNodeOutput](err.Error())
+	}
+	node := m.snapshotDetail(&snap, next)
+	m.finishResourceRead(ctx, read, snap.Revision, false)
+	m.publishNode(ctx, id)
+	return mcp.TypedToolResult(mcpschema.ReadNodeOutput{Node: node})
+}
+
+// loadNode reads a node and converts it to the detail shape shared by every
+// node tool.
+func (m *workspaceRegistry) loadNode(ctx context.Context, id ksid.ID) (mcpschema.NodeDetail, error) {
+	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
+	if err != nil {
+		return mcpschema.NodeDetail{}, err
+	}
+	store, err := m.svc.FileStore.GetWorkspaceStore(ctx, m.wsID)
+	if err != nil {
+		return mcpschema.NodeDetail{}, err
+	}
+	snap, err := store.ReadPageSnapshot(ctx, id, 0, mcpContentPageSize)
+	if err != nil {
+		return mcpschema.NodeDetail{}, err
+	}
+	m.finishResourceRead(ctx, read, snap.Revision, false)
+	return m.snapshotDetail(&snap, m.snapshotNext(&snap)), nil
+}
+
+func (m *workspaceRegistry) updateNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.UpdateNodeInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	in := req.Arguments
+	id, err := ksid.Parse(in.NodeID)
+	if err != nil || id.IsZero() {
+		return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid nodeId")
+	}
+	request := &dto.UpdatePageRequest{WsID: m.wsID, ID: id, Title: in.Title, Content: in.Content, ExpectedRevision: in.ExpectedRevision}
+	if err := request.Validate(); err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
+	if err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	node, err := m.nodeH.ReplacePage(ctx, m.wsID, m.user, request)
+	if err != nil {
+		return mutationToolError(ctx, err)
+	}
+	return m.writtenResult(ctx, node, read)
+}
+
+func (m *workspaceRegistry) createPage(ctx context.Context, req *mcp.ToolRequest[mcpschema.CreatePageInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	in := req.Arguments
+	var parentID ksid.ID
+	if in.ParentID != "" {
+		id, err := ksid.Parse(in.ParentID)
+		if err != nil || id.IsZero() {
+			return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid parentId")
+		}
+		parentID = id
+	}
+	resp, err := m.nodeH.CreatePage(ctx, m.wsID, m.user, &dto.CreatePageRequest{ParentID: parentID, Title: in.Title, Content: in.Content})
+	if err != nil {
+		return mutationToolError(ctx, err)
+	}
+	node, err := m.loadNode(ctx, resp.ID)
+	if err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	m.publishNode(ctx, resp.ID)
+	return mcp.TypedToolResult(mcpschema.WriteNodeOutput{Node: node})
+}
+
+func (m *workspaceRegistry) createTable(ctx context.Context, req *mcp.ToolRequest[mcpschema.CreateTableInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	in := req.Arguments
+	var parentID ksid.ID
+	if in.ParentID != "" {
+		id, err := ksid.Parse(in.ParentID)
+		if err != nil || id.IsZero() {
+			return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid parentId")
+		}
+		parentID = id
+	}
+	resp, err := m.nodeH.CreateTable(ctx, m.wsID, m.user, &dto.CreateTableRequest{ParentID: parentID, Title: in.Title, Properties: tableColumns(in.Properties)})
+	if err != nil {
+		return mutationToolError(ctx, err)
+	}
+	node, err := m.loadNode(ctx, resp.ID)
+	if err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	m.publishNode(ctx, resp.ID)
+	return mcp.TypedToolResult(mcpschema.WriteNodeOutput{Node: node})
+}
+
+// subscriptionKeepAlive is the interval between MCP subscription heartbeats that
+// hold a long-lived subscriptions/listen stream open.
+const subscriptionKeepAlive = 30 * time.Second
+
+func (m *workspaceRegistry) appendNode(ctx context.Context, req *mcp.ToolRequest[mcpschema.AppendNodeInput]) mcp.ToolResult[mcpschema.WriteNodeOutput] {
+	in := req.Arguments
+	id, err := ksid.Parse(in.NodeID)
+	if err != nil || id.IsZero() {
+		return mcp.ToolError[mcpschema.WriteNodeOutput]("invalid nodeId")
+	}
+	if strings.TrimSpace(in.Content) == "" {
+		return mcp.ToolError[mcpschema.WriteNodeOutput]("content is required")
+	}
+	request := &dto.AppendPageRequest{WsID: m.wsID, ID: id, Content: in.Content, ExpectedRevision: in.ExpectedRevision}
+	if err := request.Validate(); err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	read, err := m.beginResourceRead(ctx, m.nodeURI(id), id, 0, watchNode)
+	if err != nil {
+		return mcp.ToolError[mcpschema.WriteNodeOutput](err.Error())
+	}
+	node, err := m.nodeH.AppendToPage(ctx, m.wsID, m.user, request)
+	if err != nil {
+		return mutationToolError(ctx, err)
+	}
+	return m.writtenResult(ctx, node, read)
+}
+
+func (m *workspaceRegistry) itemsResource() mcp.ResourceDescriptor {
+	return mcp.ResourceDescriptor{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: voiceItemsURI, Name: "items", Title: "Workspace root nodes", MimeType: "application/json"}
+}
+
+func (m *workspaceRegistry) contextResource() mcp.ResourceDescriptor {
+	return mcp.ResourceDescriptor{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: voiceContextURI, Name: "context", Title: "Conversation focus and watched resources", MimeType: "application/json"}
+}
+
+// nodeURI renders the MCP resource URI of a node in the active workspace.
+func (m *workspaceRegistry) nodeURI(id ksid.ID) string {
+	return fmt.Sprintf("mddb://workspaces/%s/nodes/%s", m.wsID, id)
 }
 
 // streamAuthorized rechecks the workspace access before every workspace event
@@ -1010,6 +1084,16 @@ func (m *workspaceRegistry) selectWorkspace(ctx context.Context, req *mcp.ToolRe
 	return mcp.TypedToolResult(mcpschema.WorkspaceSelectOutput{Workspace: mcpschema.WorkspaceSummary{ID: id.String(), Title: ws.Name, Role: string(access.Role)}})
 }
 
+const mddbVoiceSystemInstruction = "You are the voice assistant for the authenticated user's " +
+	"active mddb workspace of pages and tables.\n\n" +
+	"Use nodes_list to discover pages and tables. " +
+	"Use node_read before answering questions about a page's contents, and answer only from its result. Follow nextContentCursor or nextContentURI until complete before replacing a long page. " +
+	"Editors can create text pages with page_create and Markdown content, tables with table_create and a column schema, and update and append pages. " +
+	"Read a page before updating it because node_update replaces both its title and its complete Markdown body. " +
+	"Every edit is committed to the workspace git history. Refer to pages and tables by title. " +
+	"The JSON with \"focus\" names the selected node, or null, and lists offscreen resources: read one in state changed before relying on it; unavailable means it failed an availability check. " +
+	"The JSON with \"items\" is a bounded workspace catalog; use nodes_list for more."
+
 func (m *workspaceRegistry) publishNode(ctx context.Context, id ksid.ID) {
 	if session := conversationSession(ctx); session != "" {
 		_, _, _ = m.focus.set(ctx, voiceFocusKey{user: m.user.ID, login: reqctx.SessionID(ctx), session: session}, m.wsID, id, nil, voiceFocusTool)
@@ -1038,16 +1122,6 @@ func (m *workspaceRegistry) serviceItems(ctx context.Context) (mcpschema.Service
 	}
 	return out, nil
 }
-
-const mddbVoiceSystemInstruction = "You are the voice assistant for the authenticated user's " +
-	"active mddb workspace of pages and tables.\n\n" +
-	"Use nodes_list to discover pages and tables. " +
-	"Use node_read before answering questions about a page's contents, and answer only from its result. Follow nextContentCursor or nextContentURI until complete before replacing a long page. " +
-	"Editors can create text pages with page_create and Markdown content, tables with table_create and a column schema, and update and append pages. " +
-	"Read a page before updating it because node_update replaces both its title and its complete Markdown body. " +
-	"Every edit is committed to the workspace git history. Refer to pages and tables by title. " +
-	"The JSON with \"focus\" names the selected node, or null, and lists offscreen resources: read one in state changed before relying on it; unavailable means it failed an availability check. " +
-	"The JSON with \"items\" is a bounded workspace catalog; use nodes_list for more."
 
 func (m *workspaceRegistry) decodeCursor(raw, kind string, parent, node ksid.ID, limit int) (mcpschema.Cursor, error) {
 	c := mcpschema.Cursor{Version: 1, Workspace: m.wsID, Kind: kind, Parent: parent, Node: node, Limit: limit}
@@ -1142,7 +1216,7 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 	f.mu.Lock()
 	var current *voiceContext
 	if el := f.entries[key]; el != nil {
-		v := el.Value.(voiceFocus)
+		v := focusAt(el)
 		if v.workspace != 0 && v.workspace != m.wsID {
 			f.mu.Unlock()
 			return resourceRead{}, errors.New("resource is outside this conversation's workspace; select that workspace explicitly first")
@@ -1175,7 +1249,7 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 		f.mu.Lock()
 		v := voiceFocus{key: key, workspace: m.wsID}
 		if el := f.entries[key]; el != nil {
-			v = el.Value.(voiceFocus)
+			v = focusAt(el)
 		}
 		if v.workspace != 0 && v.workspace != m.wsID {
 			f.mu.Unlock()
@@ -1230,7 +1304,7 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 				release()
 				f.mu.Lock()
 				if el := f.entries[key]; el != nil {
-					value := el.Value.(voiceFocus)
+					value := focusAt(el)
 					if value.context == created {
 						value.context = nil
 						el.Value = value
@@ -1245,7 +1319,7 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	el := f.entries[key]
-	if el == nil || el.Value.(voiceFocus).context != current || ctx.Err() != nil {
+	if el == nil || focusAt(el).context != current || ctx.Err() != nil {
 		return resourceRead{}, errors.New("conversation context retired")
 	}
 	var watch *watchedResource
@@ -1258,11 +1332,8 @@ func (m *workspaceRegistry) beginResourceRead(ctx context.Context, uri string, n
 	}
 	if watch == nil {
 		if len(current.resources) == maxVoiceContextResources {
-			focus := el.Value.(voiceFocus).node
-			i := slices.IndexFunc(current.resources, func(w *watchedResource) bool { return w.node != focus || w.kind != watchNode })
-			if i < 0 {
-				i = 0
-			}
+			focus := focusAt(el).node
+			i := max(slices.IndexFunc(current.resources, func(w *watchedResource) bool { return w.node != focus || w.kind != watchNode }), 0)
 			current.resources = slices.Delete(current.resources, i, i+1)
 			current.omitted++
 		}
@@ -1297,7 +1368,7 @@ func (m *workspaceRegistry) finishResourceRead(ctx context.Context, read resourc
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	el := f.entries[key]
-	if el == nil || el.Value.(voiceFocus).context != read.context || read.watch.readVersion != read.version || !slices.Contains(read.context.resources, read.watch) {
+	if el == nil || focusAt(el).context != read.context || read.watch.readVersion != read.version || !slices.Contains(read.context.resources, read.watch) {
 		return
 	}
 	w := read.watch
@@ -1341,7 +1412,7 @@ func (m *workspaceRegistry) conversationState(ctx context.Context) (mcpschema.Co
 	out.Epoch = f.contextEpoch
 	out.Version = f.contextVersion
 	if el := f.entries[key]; el != nil {
-		v := el.Value.(voiceFocus)
+		v := focusAt(el)
 		if v.workspace == 0 {
 			return out, nil
 		}
@@ -1514,15 +1585,6 @@ func (m *workspaceRegistry) readRecordResource(ctx context.Context, uri string) 
 	return result, err
 }
 
-// ResourceTemplates advertises data resources without enumerating table rows.
-func (m *workspaceRegistry) ResourceTemplates(context.Context) ([]mcp.ResourceTemplateDescriptor, error) {
-	return []mcp.ResourceTemplateDescriptor{
-		{Name: "children", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{parentId}/children{?cursor}", MimeType: "application/json"},
-		{Name: "record", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{nodeId}/records/{recordId}", MimeType: "application/json"},
-		{Name: "record_query", URITemplate: "mddb://workspaces/{workspaceId}/nodes/{nodeId}/records{?viewId,offset,limit}", MimeType: "application/json"},
-	}, nil
-}
-
 // childrenSnapshot uses the indexed discovery projection, without reading any
 // page bodies. Its cursor and returned HasChildren summaries own one dependency.
 func (m *workspaceRegistry) childrenSnapshot(ctx context.Context, query *childrenResource) (out mcpschema.ListNodesOutput, resultErr error) {
@@ -1607,7 +1669,7 @@ func (m *workspaceRegistry) completeChildrenRead(ctx context.Context, read resou
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	el := f.entries[key]
-	if el == nil || el.Value.(voiceFocus).context != read.context || read.watch.readVersion != read.version || !slices.Contains(read.context.resources, read.watch) || !read.watch.readingChildren {
+	if el == nil || focusAt(el).context != read.context || read.watch.readVersion != read.version || !slices.Contains(read.context.resources, read.watch) || !read.watch.readingChildren {
 		return nil
 	}
 	w := read.watch
@@ -1657,17 +1719,6 @@ func (m *workspaceRegistry) readChildrenResource(ctx context.Context, uri string
 	return result, err
 }
 
-// conversationContext projects the same authorized state for resource reads and
-// tool reconciliation. mddb owns selection/freshness meaning; clients route only
-// private dependencies and never interpret the public content shape.
-func (m *workspaceRegistry) conversationContext(ctx context.Context) (gomode.ConversationContext, error) {
-	state, err := m.conversationState(ctx)
-	if err != nil {
-		return gomode.ConversationContext{}, err
-	}
-	return projectConversationState(state)
-}
-
 func projectConversationState(state mcpschema.ConversationContext) (gomode.ConversationContext, error) {
 	out := gomode.ConversationContext{URI: voiceContextURI, Epoch: state.Epoch, Version: state.Version, Dependencies: []gomode.ResourceDependency{}}
 	model := mcpschema.ModelContext{Focus: state.Focus, Resources: []mcpschema.ModelResource{}, OmittedCount: state.OmittedCount + len(state.Resources)}
@@ -1701,6 +1752,17 @@ func contextResource(uri string, projection gomode.ConversationContext) (mcp.Res
 	projection.Content = nil
 	result.Meta = mcp.MetaObject{gomode.ConversationContextMetaKey: projection}
 	return result, err
+}
+
+// conversationContext projects the same authorized state for resource reads and
+// tool reconciliation. mddb owns selection/freshness meaning; clients route only
+// private dependencies and never interpret the public content shape.
+func (m *workspaceRegistry) conversationContext(ctx context.Context) (gomode.ConversationContext, error) {
+	state, err := m.conversationState(ctx)
+	if err != nil {
+		return gomode.ConversationContext{}, err
+	}
+	return projectConversationState(state)
 }
 
 // showNodeOnGlasses shows a page's title and text on the glasses the client
@@ -1749,65 +1811,6 @@ func (m *workspaceRegistry) showNodeOnGlasses(ctx context.Context, req *mcp.Tool
 	return res
 }
 
-// HandleInput navigates between page headings without changing the page or
-// the model's context. Only yes/no is routed here. Swipes still scroll the
-// held text in the client.
-func (m *workspaceRegistry) HandleInput(ctx context.Context, params *mcp.InputParams) (mcp.InputResult, error) {
-	var res mcp.InputResult
-	ctx, err := withVoiceSession(ctx, &params.Meta)
-	if err != nil {
-		return res, err
-	}
-	p, ok := parseGlassesPosition(params.Handle)
-	if !ok {
-		return res, mcp.ErrInvalidParams("invalid glasses page handle")
-	}
-	if conversationSession(ctx) != string(p.Conversation) {
-		return res, mcp.ErrInvalidParams("glasses page belongs to another conversation")
-	}
-	device, ok, err := mcp.ClientInput(&params.Meta)
-	if !ok || err != nil {
-		return res, mcp.ErrInvalidParams("glasses input capability is missing or invalid")
-	}
-	// The cursor is client input. Resolve workspace access from the authenticated
-	// request and its own conversation before reading the indicated page.
-	bound, err := m.bindWorkspace(ctx)
-	if err != nil || bound.wsID != p.Workspace {
-		return res, mcp.ErrInvalidParams("glasses page is outside the active workspace")
-	}
-	snap, err := bound.readGlassesSnapshot(ctx, p.Node)
-	if err != nil {
-		return res, mcp.ErrInvalidParams("glasses page is no longer available")
-	}
-	if snap.Revision != p.Revision {
-		return res, mcp.ErrInvalidParams("page changed; show it on the glasses again")
-	}
-	page := renderGlassesPage(snap.Node.Content, snap.NextOffset < snap.ContentBytes)
-	if p.Section < 0 || p.Section > len(page.starts) {
-		return res, mcp.ErrInvalidParams("invalid glasses page handle")
-	}
-	if !slices.Contains(page.inputs(p.Section, device.Inputs), params.Input) {
-		return res, mcp.ErrInvalidParams("page section does not take %q input", params.Input)
-	}
-	// Text needs no display-specific layout, but a disconnected client has
-	// nowhere to show an update.
-	if _, ok, err := mcp.ClientDisplay(&params.Meta); !ok || err != nil {
-		return res, nil //nolint:nilerr // A malformed display falls back to no glasses content.
-	}
-	if params.Input == gomode.InputYes {
-		p.Section++
-	} else {
-		p.Section--
-	}
-	t := page.text(p.Section)
-	if p.Section == 0 {
-		t = snap.Node.Title + "\n\n" + t
-	}
-	res.Content = []mcp.ContentBlock{mcp.GlassesText(t)}
-	res.Meta = glassesTarget(&p, page.inputs(p.Section, device.Inputs))
-	return res, nil
-}
-
 func (m *workspaceRegistry) readGlassesSnapshot(ctx context.Context, id ksid.ID) (content.PageSnapshot, error) {
 	store, err := m.svc.FileStore.GetWorkspaceStore(ctx, m.wsID)
 	if err != nil {
@@ -1820,8 +1823,7 @@ func glassesTarget(p *mcpschema.GlassesPosition, inputs []gomode.Input) mcp.Meta
 	if len(inputs) == 0 {
 		return nil
 	}
-	// The position contains only primitive fields and serializable IDs.
-	b, _ := json.Marshal(p)
+	b, _ := json.Marshal(p) //nolint:errchkjson // IDs, integers, bytes and a hex revision always encode.
 	handle := base64.RawURLEncoding.EncodeToString(b)
 	return mcp.MetaObject{gomode.InputExtension: gomode.InputTarget{Handle: handle, Inputs: inputs}}
 }

@@ -23,6 +23,8 @@ import (
 )
 
 func TestGoModeMCPSessions(t *testing.T) {
+	t.Parallel()
+
 	for _, version := range []string{"2025-06-18", "2025-11-25"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
@@ -268,6 +270,8 @@ func TestGoModeMCPSessions(t *testing.T) {
 }
 
 func TestGoModeMCPStreamLifetime(t *testing.T) {
+	t.Parallel()
+
 	for _, method := range []string{"missing-header", "mismatched-header", "revoke", "role", "membership"} {
 		t.Run(method, func(t *testing.T) {
 			t.Parallel()
@@ -367,10 +371,14 @@ func TestGoModeMCPStreamLifetime(t *testing.T) {
 }
 
 func TestGoModeMCPOrigin(t *testing.T) {
+	t.Parallel()
+
 	env := setupTestEnv(t)
 	token, _ := setupGoModeWorkspace(t, env, "origin@example.com")
 	for _, origin := range []string{"", "http://localhost:8080", "https://foreign.example", "null"} {
 		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, env.server.URL+goModeMCPEndpoint, http.NoBody)
 			if err != nil {
 				t.Fatal(err)
@@ -393,6 +401,8 @@ func TestGoModeMCPOrigin(t *testing.T) {
 }
 
 func TestValidGoModeOrigin(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		origin []string
 		want   bool
@@ -420,13 +430,17 @@ type firstFlushGate struct {
 }
 
 func (w *firstFlushGate) Flush() {
-	w.ResponseWriter.(http.Flusher).Flush()
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 	w.once.Do(func() { close(w.entered); <-w.release })
 }
 
 func (w *firstFlushGate) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func TestGoModeMCPStreamSetupAuthority(t *testing.T) {
+	t.Parallel()
+
 	for _, version := range []string{"2025-06-18", "2025-11-25"} {
 		for _, outcome := range []string{"role", "cancel"} {
 			t.Run(version+"/"+outcome, func(t *testing.T) {

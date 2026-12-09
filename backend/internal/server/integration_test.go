@@ -207,7 +207,7 @@ func (e *testEnv) doJSON(t testing.TB, method, path string, body, response any, 
 		bodyReader = bytes.NewReader(data)
 	}
 
-	req, err := http.NewRequest(method, e.server.URL+path, bodyReader)
+	req, err := http.NewRequestWithContext(t.Context(), method, e.server.URL+path, bodyReader)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
@@ -293,6 +293,8 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 	t.Run("AdminRejectsUnavailableHistory", func(t *testing.T) {
+		t.Parallel()
+
 		env := setupTestEnv(t)
 		var auth dto.AuthResponse
 		if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "testpassword123", Name: "Admin"}, &auth, ""); status != http.StatusOK {
@@ -318,6 +320,8 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 	t.Run("AdminReportsPooledAndDataDirectoryStorage", func(t *testing.T) {
+		t.Parallel()
+
 		env := setupTestEnv(t)
 		var auth dto.AuthResponse
 		if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "testpassword123", Name: "Admin"}, &auth, ""); status != http.StatusOK {
@@ -348,6 +352,8 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 	t.Run("UnreadableStorageStopsTheServer", func(t *testing.T) {
+		t.Parallel()
+
 		if runtime.GOOS == "windows" {
 			t.Skip("directory permissions do not deny the owner on Windows")
 		}
@@ -358,6 +364,8 @@ func TestIntegration(t *testing.T) {
 			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // G302: a directory needs its search bit.
 		}
 		t.Run("workspace measurement", func(t *testing.T) {
+			t.Parallel()
+
 			env := setupTestEnv(t)
 			var auth dto.AuthResponse
 			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "owner@example.com", Password: "testpassword123", Name: "Owner"}, &auth, ""); status != http.StatusOK {
@@ -384,6 +392,8 @@ func TestIntegration(t *testing.T) {
 			}
 		})
 		t.Run("data directory walk", func(t *testing.T) {
+			t.Parallel()
+
 			env := setupTestEnv(t)
 			var auth dto.AuthResponse
 			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "testpassword123", Name: "Admin"}, &auth, ""); status != http.StatusOK {

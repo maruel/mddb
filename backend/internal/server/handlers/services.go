@@ -153,46 +153,6 @@ func (s *Services) PublishNodeMove(ctx context.Context, wsID, nodeID ksid.ID, mo
 		Aspects: []dto.EventAspect{dto.EventAspectCatalog, dto.EventAspectHierarchy, dto.EventAspectSummary}})
 }
 
-func (s *Services) publishWorkspaceEvent(ctx context.Context, wsID, actorID ksid.ID, event *dto.WorkspaceEvent) {
-	if s.Broker == nil {
-		return
-	}
-	if event.Type != dto.EventResync {
-		event.ActorID, event.RequestID = actorID, reqctx.RequestID(ctx)
-		if event.Modified.IsZero() {
-			event.Modified = apidto.Now()
-		}
-	}
-	if slices.Contains(event.Aspects, dto.EventAspectHierarchy) {
-		store, err := s.FileStore.GetWorkspaceStore(ctx, wsID)
-		if err == nil {
-			parents := []ksid.ID{event.ParentID}
-			if event.Type == dto.EventNodeMoved && event.OldParentID != event.ParentID {
-				parents = append(parents, event.OldParentID)
-			}
-			for _, id := range parents {
-				if id == 0 {
-					continue
-				}
-				var parent ksid.ID
-				parent, err = store.NodeParent(ctx, id)
-				if err != nil {
-					break
-				}
-				if !slices.Contains(event.SummaryParents, parent) {
-					event.SummaryParents = append(event.SummaryParents, parent)
-				}
-			}
-		}
-		if err != nil {
-			// Ancestry cannot be proven after a concurrent removal/cancellation. Do not
-			// leave an authorized list with an undelivered summary change.
-			event = &dto.WorkspaceEvent{Type: dto.EventResync}
-		}
-	}
-	s.Broker.Publish(wsID, event)
-}
-
 // PublishNodeEvent publishes a node change carrying the node's own revision, so
 // subscribers can tell their own write apart from a concurrent edit.
 func (s *Services) PublishNodeEvent(ctx context.Context, wsID ksid.ID, eventType dto.EventType, node *content.Node, actorID ksid.ID) {
@@ -275,12 +235,16 @@ func (svc *Services) Emit(ctx context.Context, vapid *vapidKeys, userID ksid.ID,
 	// Web Push (async, fire-and-forget).
 	if channels.Web && vapid != nil && svc.PushSubscription != nil {
 		if !svc.StartBackground(context.WithoutCancel(ctx), 30*time.Second, func(ctx context.Context) {
-			payload, _ := json.Marshal(map[string]string{
+			payload, err := json.Marshal(map[string]string{
 				"id":    n.ID.String(),
 				"title": n.Title,
 				"body":  n.Body,
 				"type":  string(n.Type),
 			})
+			if err != nil {
+				slog.ErrorContext(ctx, "Failed to encode web push notification", "err", err, "notification_id", n.ID)
+				return
+			}
 			for sub := range svc.PushSubscription.ListByUser(userID) {
 				// The login that registered this browser ended: stop delivering to it.
 				if login, err := svc.Session.Get(sub.SessionID); err != nil || login.UserID != userID || !login.Active(time.Now()) {
@@ -334,19 +298,6 @@ func (s *Services) ActiveWorkspaceID(user *identityv1.User) ksid.ID {
 	return resp.WorkspaceID
 }
 
-// WorkspaceAccess is a user's current access to a workspace.
-type WorkspaceAccess struct {
-	Role identityv1.WorkspaceRole
-	// Grant identifies the uninterrupted access that Role reflects. An owner or
-	// admin is admitted by the organization membership alone; a member or guest
-	// also by the workspace membership. Removing and recreating a membership
-	// gives it a new ID, and changing the organization role, such as promoting
-	// a member to admin, which admits it to every workspace of the
-	// organization, moves its RoleVersion. A workspace role change does not
-	// change Grant: the workspace stream delivers the same events to every role.
-	Grant sse.Grant
-}
-
 // WorkspaceAccess applies current workspace membership and the organization owner/admin override.
 // It returns NOT_FOUND for an unknown workspace and FORBIDDEN without membership.
 func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (WorkspaceAccess, *dto.Error) { //nolint:gocritic // unnamedResult reads the dto.Error alias as unnamed; the result types differ.
@@ -371,6 +322,59 @@ func (svc *Services) WorkspaceAccess(user *identityv1.User, wsID ksid.ID) (Works
 	access.Grant.WSMembership = wsMem.ID
 	access.Role = wsMem.Role
 	return access, nil
+}
+
+// WorkspaceAccess is a user's current access to a workspace.
+type WorkspaceAccess struct {
+	Role identityv1.WorkspaceRole
+	// Grant identifies the uninterrupted access that Role reflects. An owner or
+	// admin is admitted by the organization membership alone; a member or guest
+	// also by the workspace membership. Removing and recreating a membership
+	// gives it a new ID, and changing the organization role, such as promoting
+	// a member to admin, which admits it to every workspace of the
+	// organization, moves its RoleVersion. A workspace role change does not
+	// change Grant: the workspace stream delivers the same events to every role.
+	Grant sse.Grant
+}
+
+func (s *Services) publishWorkspaceEvent(ctx context.Context, wsID, actorID ksid.ID, event *dto.WorkspaceEvent) {
+	if s.Broker == nil {
+		return
+	}
+	if event.Type != dto.EventResync {
+		event.ActorID, event.RequestID = actorID, reqctx.RequestID(ctx)
+		if event.Modified.IsZero() {
+			event.Modified = apidto.Now()
+		}
+	}
+	if slices.Contains(event.Aspects, dto.EventAspectHierarchy) {
+		store, err := s.FileStore.GetWorkspaceStore(ctx, wsID)
+		if err == nil {
+			parents := []ksid.ID{event.ParentID}
+			if event.Type == dto.EventNodeMoved && event.OldParentID != event.ParentID {
+				parents = append(parents, event.OldParentID)
+			}
+			for _, id := range parents {
+				if id == 0 {
+					continue
+				}
+				var parent ksid.ID
+				parent, err = store.NodeParent(ctx, id)
+				if err != nil {
+					break
+				}
+				if !slices.Contains(event.SummaryParents, parent) {
+					event.SummaryParents = append(event.SummaryParents, parent)
+				}
+			}
+		}
+		if err != nil {
+			// Ancestry cannot be proven after a concurrent removal/cancellation. Do not
+			// leave an authorized list with an undelivered summary change.
+			event = &dto.WorkspaceEvent{Type: dto.EventResync}
+		}
+	}
+	s.Broker.Publish(wsID, event)
 }
 
 // createWorkspace admits a workspace in orgID against the server and
@@ -447,31 +451,10 @@ func (c *Config) GenerateSignedAssetURL(ctx context.Context, wsID, nodeID ksid.I
 	return fmt.Sprintf("/assets/%s?sig=%s&exp=%d&sid=%s", urlPath, sig, expiry, sid)
 }
 
-// generateSignature creates an HMAC-SHA256 signature for asset access.
-func (c *Config) generateSignature(path, sid string, expiry int64) string {
-	data := fmt.Sprintf("mddb-asset-session-v1:%s:%s:%d", path, sid, expiry)
-	mac := hmac.New(sha256.New, c.Snapshot().JWTSecret)
-	mac.Write([]byte(data))
-	return hex.EncodeToString(mac.Sum(nil))
-}
-
 // VerifyAssetSignature checks if the provided signature is valid.
 func (c *Config) VerifyAssetSignature(path, sid, sig string, expiry int64) bool {
 	expected := c.generateSignature(path, sid, expiry)
 	return hmac.Equal([]byte(expected), []byte(sig))
-}
-
-// AssetURLExpiry is the default duration for which signed asset URLs are valid.
-const AssetURLExpiry = 1 * time.Hour
-
-const tokenExpiration = 31 * 24 * time.Hour
-
-// SessionClaims binds a host JWT to its persisted session and account.
-type SessionClaims struct {
-	jwt.RegisteredClaims
-
-	SessionID string `json:"sid"`
-	Email     string `json:"email"`
 }
 
 // IssueToken persists a session and returns its signed credential and non-secret ID.
@@ -483,11 +466,9 @@ func (c *Config) IssueToken(sessionSvc *identity.SessionService, user *identityv
 	expiresAt := now.Add(tokenExpiration)
 	sessionID := ksid.NewID()
 	claims := SessionClaims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   user.ID.String(),
-			ExpiresAt: jwt.NewNumericDate(expiresAt),
-			IssuedAt:  jwt.NewNumericDate(now),
-		},
+		Subject:   user.ID.String(),
+		ExpiresAt: jwt.NewNumericDate(expiresAt),
+		IssuedAt:  jwt.NewNumericDate(now),
 		SessionID: sessionID.String(),
 		Email:     user.Email,
 	}
@@ -512,6 +493,19 @@ func (c *Config) IssueToken(sessionSvc *identity.SessionService, user *identityv
 	return tokenString, sessionID, nil
 }
 
+// AssetURLExpiry is the default duration for which signed asset URLs are valid.
+const AssetURLExpiry = 1 * time.Hour
+
+const tokenExpiration = 31 * 24 * time.Hour
+
+// SessionClaims binds a host JWT to its persisted session and account.
+type SessionClaims struct {
+	jwt.RegisteredClaims
+
+	SessionID string `json:"sid"`
+	Email     string `json:"email"`
+}
+
 // VAPIDKeys returns a VAPIDKeys pair from the Config, or nil if unconfigured.
 func (c *Config) VAPIDKeys() *vapidKeys {
 	if c.Snapshot().VAPID.PublicKey == "" || c.Snapshot().VAPID.PrivateKey == "" {
@@ -519,9 +513,6 @@ func (c *Config) VAPIDKeys() *vapidKeys {
 	}
 	return &vapidKeys{Public: c.Snapshot().VAPID.PublicKey, Private: c.Snapshot().VAPID.PrivateKey}
 }
-
-// SessionCookieName identifies the host-only HttpOnly browser credential.
-const SessionCookieName = "__Host-mddb_session"
 
 // WriteSessionCookie serializes an already-issued session as a Secure, HttpOnly
 // cookie. Local development uses localhost, which browsers treat as trustworthy.
@@ -536,6 +527,17 @@ func (c *Config) WriteSessionCookie(w http.ResponseWriter, token string) error {
 	http.SetCookie(w, &http.Cookie{Name: SessionCookieName, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: claims.ExpiresAt.Time, MaxAge: int(math.Ceil(time.Until(claims.ExpiresAt.Time).Seconds()))})
 	w.Header().Set("Cache-Control", "no-store")
 	return nil
+}
+
+// SessionCookieName identifies the host-only HttpOnly browser credential.
+const SessionCookieName = "__Host-mddb_session"
+
+// generateSignature creates an HMAC-SHA256 signature for asset access.
+func (c *Config) generateSignature(path, sid string, expiry int64) string {
+	data := fmt.Sprintf("mddb-asset-session-v1:%s:%s:%d", path, sid, expiry)
+	mac := hmac.New(sha256.New, c.Snapshot().JWTSecret)
+	mac.Write([]byte(data))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // ClearSessionCookie expires the browser credential after server-side revocation.

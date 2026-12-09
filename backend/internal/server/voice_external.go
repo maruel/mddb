@@ -112,7 +112,11 @@ func (c *ExternalVoiceGateway) SigningPublicKey() (string, error) {
 	if c.tokens != nil {
 		return "", nil
 	}
-	return gomode.EncodeServiceSigningPublicKey(c.key.Public().(ed25519.PublicKey))
+	pub, ok := c.key.Public().(ed25519.PublicKey)
+	if !ok {
+		return "", errors.New("voice scoped signing key has no Ed25519 public key")
+	}
+	return gomode.EncodeServiceSigningPublicKey(pub)
 }
 
 func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request) {

@@ -75,13 +75,6 @@ func (s *UserService) SetBcryptCostForTesting(cost int) {
 	s.bcryptCost = cost
 }
 
-func (s *UserService) cost() int {
-	if s.bcryptCost > 0 {
-		return s.bcryptCost
-	}
-	return bcrypt.DefaultCost
-}
-
 // Create creates a user while the server has fewer than maxUsers; 0 means
 // unlimited. The first user becomes a global admin. The checks and the append
 // are not atomic: concurrent sign-ups can create two users with the same
@@ -102,17 +95,15 @@ func (s *UserService) Create(email, password, name string, maxUsers int) (*ident
 	}
 	now := apidto.Now()
 	stored := &identityv1.StoredUser{
-		User: identityv1.User{
-			ID:            ksid.NewID(),
-			Email:         email,
-			Name:          name,
-			IsGlobalAdmin: s.table.Len() == 0,
-			Quotas: identityv1.UserQuota{
-				MaxOrganizations: 3,
-			},
-			Created:  now,
-			Modified: now,
+		ID:            ksid.NewID(),
+		Email:         email,
+		Name:          name,
+		IsGlobalAdmin: s.table.Len() == 0,
+		Quotas: identityv1.UserQuota{
+			MaxOrganizations: 3,
 		},
+		Created:      now,
+		Modified:     now,
 		PasswordHash: string(hash),
 	}
 	if err := s.table.Append(stored); err != nil {
@@ -260,6 +251,13 @@ func (s *UserService) SetPassword(id ksid.ID, currentPassword, newPassword strin
 		return nil
 	})
 	return err
+}
+
+func (s *UserService) cost() int {
+	if s.bcryptCost > 0 {
+		return s.bcryptCost
+	}
+	return bcrypt.DefaultCost
 }
 
 // ErrUserExists reports that another user holds the email.

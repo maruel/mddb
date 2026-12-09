@@ -32,7 +32,7 @@ type BlobWriter struct {
 	size    int64
 }
 
-// Write implements io.Writer, writing to temp file and updating the hash.
+// Write implements [io.Writer], writing to temp file and updating the hash.
 func (w *BlobWriter) Write(p []byte) (n int, err error) {
 	if w.file == nil {
 		return 0, fs.ErrClosed
@@ -108,7 +108,7 @@ const (
 
 	// emptyBlobRef is the ref for empty content (SHA-256 of nothing with size 0).
 	// Used as an optimization to avoid file I/O for empty blobs.
-	emptyBlobRef = BlobRef("sha256:SEOC8GKOVGE196NRUJ49IRTP4GJQSGF4CIDP6J54IMCHMU2IN1AG-0")
+	emptyBlobRef BlobRef = "sha256:SEOC8GKOVGE196NRUJ49IRTP4GJQSGF4CIDP6J54IMCHMU2IN1AG-0"
 )
 
 // blobStore manages content-addressed files in a directory.

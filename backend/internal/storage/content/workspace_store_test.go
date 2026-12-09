@@ -192,6 +192,8 @@ func initWS(t *testing.T) (*FileStoreService, *WorkspaceFileStore, ksid.ID) {
 }
 
 func TestFileStoreService(t *testing.T) {
+	t.Parallel()
+
 	t.Run("GetWorkspaceStore/lowered published quota", func(t *testing.T) {
 		t.Parallel()
 		svc, ws, id := initWS(t)
@@ -228,6 +230,8 @@ func TestFileStoreService(t *testing.T) {
 		}
 	})
 	t.Run("ColdDiscovery", func(t *testing.T) {
+		t.Parallel()
+
 		fs, ws, id := initWS(t)
 		node := ksid.NewID()
 		path := filepath.Join(ws.wsDir, node.String())
@@ -261,8 +265,12 @@ func TestFileStoreService(t *testing.T) {
 	})
 
 	t.Run("SavedInitializationAndRestartRecovery", func(t *testing.T) {
+		t.Parallel()
+
 		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+				t.Parallel()
+
 				svc, id := testFileStore(t)
 				synctest.Test(t, func(t *testing.T) {
 					svc.git = git.NewManagerWithBackend(svc.rootDir, "Test", "test@example.com", backend)
@@ -318,6 +326,8 @@ func TestFileStoreService(t *testing.T) {
 	})
 
 	t.Run("InitWorkspace", func(t *testing.T) {
+		t.Parallel()
+
 		fs, wsID := testFileStore(t)
 		ctx := t.Context()
 
@@ -333,6 +343,8 @@ func TestFileStoreService(t *testing.T) {
 	})
 
 	t.Run("DiscardWorkspacePreventsMigrationAfterRestart", func(t *testing.T) {
+		t.Parallel()
+
 		fs, wsID := testFileStore(t)
 		if _, err := git.NewRootRepo(t.Context(), fs.rootDir, "test", "test@test.com"); err != nil {
 			t.Fatal(err)
@@ -359,9 +371,11 @@ func TestFileStoreService(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest,tparallel // Some subtests share one fixture and run as ordered steps, and Pull changes the working directory.
 func TestWorkspaceFileStore(t *testing.T) {
 	t.Run("ConditionalPageWrites", func(t *testing.T) {
 		t.Parallel()
+
 		for _, appendOnly := range []bool{false, true} {
 			name := "Replace"
 			if appendOnly {
@@ -474,6 +488,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("ConcurrentLegacyRefresh", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -552,6 +567,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("IterAssets", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			a := git.Author{Name: "Test", Email: "test@example.com"}
@@ -579,8 +595,10 @@ func TestWorkspaceFileStore(t *testing.T) {
 		})
 	})
 
+	//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 	t.Run("ReadPageSnapshot", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("PulledRevision", func(t *testing.T) {
 			for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 				t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
@@ -701,6 +719,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 	})
 	t.Run("ListNodeSummaries", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
 			dir := t.TempDir()
 			repo, err := git.NewManager(dir, "test", "test@example.com").Repo(t.Context(), "")
@@ -783,6 +802,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("TableMetadataVersion", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		leaf, err := ws.CreatePageUnderParent(t.Context(), 0, "Leaf", "", git.Author{Name: "Test", Email: "test@example.com"})
 		if err != nil {
@@ -810,6 +830,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("TableTimestamps", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		a := git.Author{Name: "Test", Email: "test@example.com"}
 		t.Run("written", func(t *testing.T) {
@@ -859,6 +880,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("EmptyTableProperties", func(t *testing.T) {
 		t.Parallel()
+
 		// Both table creators write no properties as [], so their files agree.
 		_, ws, _ := initWS(t)
 		a := git.Author{Name: "Test", Email: "test@example.com"}
@@ -887,6 +909,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("UnchangedTableSchema", func(t *testing.T) {
 		t.Parallel()
+
 		// Stored metadata decodes omitted slices as nil; clients resubmit them empty.
 		_, ws, _ := initWS(t)
 		a := git.Author{Name: "Test", Email: "test@example.com"}
@@ -945,6 +968,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("RetainedContainerDiscovery", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
 			fs, ws, wsID := initWS(t)
 			a := git.Author{Name: "Test", Email: "test@example.com"}
@@ -1019,6 +1043,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("HeadVersionRejectsCorruptLooseReference", func(t *testing.T) {
 		t.Parallel()
+
 		dir := t.TempDir()
 		repo, err := git.NewManagerWithBackend(dir, "Test", "test@example.com", git.BackendGoGit).Repo(t.Context(), "")
 		if err != nil {
@@ -1052,6 +1077,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("PageOperations", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 		nodeID := ksid.NewID()
@@ -1118,6 +1144,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("ListPages", func(t *testing.T) {
 		t.Parallel()
+
 		fs, ws, wsID := initWS(t)
 		ctx := t.Context()
 
@@ -1161,6 +1188,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("TableOperations", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1458,6 +1486,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("AssetOperations", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1561,6 +1590,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("ListedAssetsAreServable", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 		n, err := ws.CreatePageUnderParent(ctx, 0, "Assets", "content", author)
@@ -1608,6 +1638,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("UsageSkipsLinks", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		n, err := ws.CreatePageUnderParent(t.Context(), 0, "Linked", "content", author)
 		if err != nil {
@@ -1636,6 +1667,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("UsageSkipsVanishedEntries", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		n, err := ws.CreatePageUnderParent(t.Context(), 0, "Churn", "content", author)
 		if err != nil {
@@ -1672,6 +1704,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("UpdatePageFrontmatter", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1743,6 +1776,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("PageVersionHistory", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 		nodeID := ksid.NewID()
@@ -1765,6 +1799,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("NestedPageVersionHistory", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1805,6 +1840,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("NodeTree", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1853,6 +1889,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("ListChildren_ReturnsOnlyTopLevelNodes", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -1909,6 +1946,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("TopLevelPages", func(t *testing.T) {
 		t.Parallel()
+
 		fs, ws, wsID := initWS(t)
 		ctx := t.Context()
 
@@ -1962,6 +2000,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("CreatePageUnderParent", func(t *testing.T) {
 		t.Parallel()
+
 		fs, ws, wsID := initWS(t)
 		ctx := t.Context()
 
@@ -1997,6 +2036,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("DeletePage commits the whole subtree", func(t *testing.T) {
 		t.Parallel()
+
 		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
 			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
 				svc, id := testFileStore(t)
@@ -2038,6 +2078,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("ErrorHandling", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -2076,6 +2117,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("GitPathWithNestedPages", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -2123,6 +2165,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("MoveNode", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("MoveToDifferentParent", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			ctx := t.Context()
@@ -2387,6 +2430,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("WorkspaceAdmission", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("returned large integer revision survives restart", func(t *testing.T) {
 			svc, ws, id := initWS(t)
 			node, err := ws.CreateTableUnderParent(t.Context(), 0, "Numbers", []contentv1.Property{{Name: "number", Type: contentv1.PropertyTypeNumber}}, author)
@@ -2917,6 +2961,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("Quotas", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("PageQuota", func(t *testing.T) {
 			fs, _, wsID := initWS(t)
 			ctx := t.Context()
@@ -2963,7 +3008,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			}
 
 			largeContent := make([]byte, 2*1024*1024)
-			for i := range len(largeContent) {
+			for i := range largeContent {
 				largeContent[i] = byte('x')
 			}
 
@@ -3088,6 +3133,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("Markdown", func(t *testing.T) {
 		t.Parallel()
+
 		fs, ws, wsID := initWS(t)
 		ctx := t.Context()
 
@@ -3134,6 +3180,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("RelativeLinks", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -3193,6 +3240,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("Backlinks", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -3251,6 +3299,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("NodeTitles", func(t *testing.T) {
 		t.Parallel()
+
 		_, ws, _ := initWS(t)
 		ctx := t.Context()
 
@@ -3280,6 +3329,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 
 	t.Run("WorkspaceUsage", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("CountsPages", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			ctx := t.Context()
@@ -3364,11 +3414,14 @@ func TestWorkspaceFileStore(t *testing.T) {
 	})
 	t.Run("Pull", func(t *testing.T) {
 		for _, backend := range []git.Backend{git.BackendExec, git.BackendGoGit} {
-			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) { testWorkspacePull(t, backend) })
+			t.Run(strconv.Itoa(int(backend)), func(t *testing.T) {
+				testWorkspacePull(t, backend)
+			})
 		}
 	})
 	t.Run("ImportNode", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("page count, bytes, replacement and recovery", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			id := ksid.NewID()
@@ -4112,6 +4165,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 	})
 	t.Run("StageAsset", func(t *testing.T) {
 		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
 			_, ws, _ := initWS(t)
 			n, err := ws.CreatePageUnderParent(t.Context(), 0, "Assets", "", author)
@@ -4159,6 +4213,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 }
 
 func TestExtractLinkedNodeIDs(t *testing.T) {
+	t.Parallel()
+
 	nodeA := ksid.NewID()
 	nodeB := ksid.NewID()
 	nodeC := ksid.NewID()
@@ -4222,6 +4278,8 @@ func TestExtractLinkedNodeIDs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			ids := ExtractLinkedNodeIDs(tt.content)
 
 			if len(ids) != len(tt.expected) {

@@ -108,7 +108,7 @@ func (h *OAuthHandler) ListProviders(_ context.Context, _ *dto.ProvidersRequest)
 }
 
 // LinkOAuth initiates linking an OAuth provider to the authenticated user's
-// account and responds with a dto.LinkOAuthAccountResponse.
+// account and responds with a [dto.LinkOAuthAccountResponse].
 //
 // It reads the user from reqctx. The response also sets the state cookie that
 // names this user, so only the browser that holds the user's session can
@@ -242,7 +242,7 @@ func (h *OAuthHandler) LoginRedirect(w http.ResponseWriter, r *http.Request) {
 //
 // The browser navigates here from the provider, so every outcome is a
 // redirect: a login returns to its destination and a link to the profile
-// settings. A failure carries its dto.ErrorCode in oauthErrorParam to the page
+// settings. A failure carries its [dto.ErrorCode] in oauthErrorParam to the page
 // that started the flow. Declining at the provider returns there without one.
 func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	// The state cookie is single use: clear it whatever the outcome.
@@ -386,7 +386,7 @@ func fetchUserInfo(ctx context.Context, provider identityv1.OAuthProvider, clien
 		}
 		info.AvatarURL = u.AvatarURL
 		info.VerifiedEmail = func() (string, error) {
-			email, err := fetchGitHubVerifiedEmail(client)
+			email, err := fetchGitHubVerifiedEmail(ctx, client)
 			if err != nil {
 				return "", dto.OAuthError("GitHub emails", err)
 			}
@@ -825,7 +825,12 @@ func microsoftVerifiedEmail(t *oauth2.Token, clientID string) (string, error) {
 // fetchMicrosoftPhoto fetches the user's profile photo from Microsoft Graph API
 // and returns it as a base64 data URL. Returns empty string on failure.
 func fetchMicrosoftPhoto(ctx context.Context, client *http.Client) string {
-	resp, err := client.Get("https://graph.microsoft.com/v1.0/me/photo/$value")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://graph.microsoft.com/v1.0/me/photo/$value", http.NoBody)
+	if err != nil {
+		slog.DebugContext(ctx, "Failed to build Microsoft photo request", "error", err)
+		return ""
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		slog.DebugContext(ctx, "Failed to fetch Microsoft photo", "error", err)
 		return ""
@@ -865,8 +870,12 @@ func fetchMicrosoftPhoto(ctx context.Context, client *http.Client) string {
 
 // fetchGitHubVerifiedEmail returns the user's primary email if GitHub
 // verified it, else another verified email, else an empty string.
-func fetchGitHubVerifiedEmail(client *http.Client) (email string, err error) {
-	resp, err := client.Get("https://api.github.com/user/emails")
+func fetchGitHubVerifiedEmail(ctx context.Context, client *http.Client) (email string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user/emails", http.NoBody)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

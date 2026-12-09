@@ -15,6 +15,8 @@ import (
 )
 
 func TestEmailVerificationService(t *testing.T) {
+	t.Parallel()
+
 	tempDir := t.TempDir()
 	tablePath := filepath.Join(tempDir, "email_verifications.jsonl")
 
@@ -27,6 +29,8 @@ func TestEmailVerificationService(t *testing.T) {
 	email := "test@example.com"
 
 	t.Run("Create", func(t *testing.T) {
+		t.Parallel()
+
 		verification, err := service.Create(userID, email)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -47,6 +51,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("GetByToken", func(t *testing.T) {
+		t.Parallel()
+
 		verification, err := service.Create(userID, email)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -63,6 +69,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("GetByToken_NotFound", func(t *testing.T) {
+		t.Parallel()
+
 		_, err := service.GetByToken("nonexistent")
 		if err == nil {
 			t.Error("Expected error for nonexistent token")
@@ -70,6 +78,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("Delete", func(t *testing.T) {
+		t.Parallel()
+
 		verification, err := service.Create(userID, email)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -87,6 +97,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("DeleteByUserID", func(t *testing.T) {
+		t.Parallel()
+
 		user2ID := ksid.NewID()
 
 		v1, err := service.Create(user2ID, "test1@example.com")
@@ -113,6 +125,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("IsExpired", func(t *testing.T) {
+		t.Parallel()
+
 		verification, err := service.Create(userID, email)
 		if err != nil {
 			t.Fatalf("Create failed: %v", err)
@@ -139,6 +153,8 @@ func TestEmailVerificationService(t *testing.T) {
 	})
 
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		// Test valid verification
 		v := &identityv1.EmailVerification{
 			ID:     ksid.NewID(),

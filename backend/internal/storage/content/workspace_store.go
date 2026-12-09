@@ -1,6 +1,5 @@
 // Owns quota-checked page, record, hosted-import, and sync-pull mutations, conditional writes, discovery, and canonical snapshots.
 
-// Package content provides versioned file storage for the mddb system.
 package content
 
 import (
@@ -283,7 +282,7 @@ func (ws *WorkspaceFileStore) StageAsset(ctx context.Context, nodeID ksid.ID, ne
 // pool already exceeds its storage ceiling. It then may overshoot every
 // ceiling by what it brings. Repository.Pull refuses links and
 // submodules in the pulled content and leaves HEAD unchanged on any failure; a
-// conflict wraps a *git.ConflictError. The caller must retire workspace
+// conflict wraps a *[git.ConflictError]. The caller must retire workspace
 // indexes after a pull that moved HEAD or failed.
 func (ws *WorkspaceFileStore) Pull(ctx context.Context, remote, branch string) (bool, error) {
 	if err := ws.repo.ReadTx(ctx, func(*git.SavedFiles) error { return ws.admitGrowth(0, 0, 0) }); err != nil {
@@ -303,177 +302,6 @@ func (ws *WorkspaceFileStore) Pull(ctx context.Context, remote, branch string) (
 // EffectiveQuotas returns the effective resource quotas for this workspace.
 func (ws *WorkspaceFileStore) EffectiveQuotas() storagev1.ResourceQuotas {
 	return *ws.quotas
-}
-
-// refreshCache rebuilds only the legacy parent cache. It must never change
-// the published bounded index or the ancestry used by bounded readers.
-func (ws *WorkspaceFileStore) refreshCache() error {
-	ws.mu.Lock()
-	defer ws.mu.Unlock()
-	paths := newNodePathIndex(false)
-	if err := paths.scan(func() error { return nil }, ws.wsDir); err != nil {
-		return err
-	}
-	ws.cache = paths.parents
-	return nil
-}
-
-// scanIndex publishes complete identity/ancestry data from a repository read transaction.
-func (ws *WorkspaceFileStore) scanIndex(check func() error) error {
-	ws.mu.Lock()
-	defer ws.mu.Unlock()
-	paths := newNodePathIndex(true)
-	if err := paths.scan(check, ws.wsDir); err != nil {
-		return err
-	}
-	ws.cache = maps.Clone(paths.parents)
-	ws.indexParents = paths.parents
-	ws.pathChildren = paths.children
-	ws.discoverable = paths.discoverable
-	ws.rebuildIndexLocked()
-	return nil
-}
-
-// getParent returns the parent ID for a node.
-// Returns 0 if the node is at the root or not found (caller handles not found via file system).
-// Refreshes cache if node is not found.
-func (ws *WorkspaceFileStore) getParent(id ksid.ID) ksid.ID {
-	ws.mu.RLock()
-	if parent, found := ws.cache[id]; found {
-		ws.mu.RUnlock()
-		return parent
-	}
-	ws.mu.RUnlock()
-
-	// Not found in cache, try refreshing
-	if err := ws.refreshCache(); err != nil {
-		slog.Error("failed to refresh cache", "error", err)
-		return 0
-	}
-
-	ws.mu.RLock()
-	defer ws.mu.RUnlock()
-	return ws.cache[id]
-}
-
-// setParent updates the cache with a new parent relationship.
-func (ws *WorkspaceFileStore) setParent(id, parentID ksid.ID) {
-	ws.mu.Lock()
-	defer ws.mu.Unlock()
-	ws.setIndexParentLocked(id, parentID)
-}
-
-// deleteFromCache removes a node from the cache.
-func (ws *WorkspaceFileStore) deleteFromCache(id ksid.ID) {
-	ws.mu.Lock()
-	defer ws.mu.Unlock()
-	ws.deleteIndexSubtreeLocked(id)
-}
-
-// admitGrowth refuses a growing write that adds pages and tables and brings
-// size incoming bytes when a count would exceed its ceiling, or the measured usage plus size would exceed
-// the workspace, organization or server storage ceiling. Byte limits are
-// coarse: size is the new content's length, never net of what it replaces, so
-// one write may overshoot a ceiling by its own size and concurrent writers in
-// different workspaces by their combined size. Counts are exact: callers hold
-// the repository mutation gate, and admitGrowth scans the workspace and
-// records the scan in the pool. Other workspaces see that scan; they miss
-// this write until the workspace's next check or deletion, within the same
-// overshoot. Callers decide what grows: replacing content with fewer or equal
-// bytes is never checked, so it stays usable over a lowered limit.
-// Administrators are checked like every caller. A failed scan stops the
-// server; see measure.
-func (ws *WorkspaceFileStore) admitGrowth(pages, tables int, size int64) error {
-	u, err := ws.measure()
-	if err != nil {
-		return err
-	}
-	if err := quotaGrowth("pages", int64(u.pages), int64(u.pages+pages), int64(ws.quotas.MaxPages)); err != nil {
-		return err
-	}
-	if err := quotaGrowth("tables per workspace", int64(u.tables), int64(u.tables+tables), int64(ws.quotas.MaxTablesPerWorkspace)); err != nil {
-		return err
-	}
-	if u.bytes+size > ws.quotas.MaxStorageBytes {
-		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "storage bytes", Limit: ws.quotas.MaxStorageBytes}
-	}
-	return ws.pool.admit(ws.org, size)
-}
-
-// admitFile admits writing size bytes to the file name, creating tables
-// tables: only a write that grows the file or creates a table is checked.
-func (ws *WorkspaceFileStore) admitFile(name string, size int64, tables int) error {
-	old, err := fileBytes(name)
-	if err != nil {
-		return err
-	}
-	if size <= old && tables == 0 {
-		return nil
-	}
-	return ws.admitGrowth(0, tables, size)
-}
-
-// measure records this workspace's current usage in the pool. A failure
-// stops the server, as storagePool specifies, and is returned so the request
-// that hit it fails. Callers hold the repository mutation gate.
-func (ws *WorkspaceFileStore) measure() (workspaceUsage, error) {
-	u, err := ws.pool.measure(ws.id, ws.org, ws.wsDir)
-	if err != nil {
-		ws.pool.shutdown(err)
-	}
-	return u, err
-}
-
-// remeasure measures this workspace after a mutation, so other workspaces
-// see what a deletion freed or a failed write left.
-func (ws *WorkspaceFileStore) remeasure() error {
-	_, err := ws.measure()
-	return err
-}
-
-// Path helpers
-
-// relativeDir returns the relative directory path for a node.
-// Top-level nodes (parentID=0) are stored directly in workspace dir.
-// Nested nodes include their parent chain in the path.
-func (ws *WorkspaceFileStore) relativeDir(id, parentID ksid.ID) string {
-	// Build path from parent chain, stopping at workspace level (parentID=0).
-	var parts []string
-	for p := parentID; !p.IsZero(); p = ws.getParent(p) {
-		parts = append(parts, p.String())
-	}
-	slices.Reverse(parts)
-	parts = append(parts, id.String())
-	return filepath.Join(parts...)
-}
-
-// pageDir returns the absolute directory path for a node.
-func (ws *WorkspaceFileStore) pageDir(id, parentID ksid.ID) string {
-	return filepath.Join(ws.wsDir, ws.relativeDir(id, parentID))
-}
-
-func (ws *WorkspaceFileStore) pageIndexFile(id, parentID ksid.ID) string {
-	return filepath.Join(ws.pageDir(id, parentID), "index.md")
-}
-
-func (ws *WorkspaceFileStore) tableRecordsFile(id, parentID ksid.ID) string {
-	return filepath.Join(ws.pageDir(id, parentID), "data.jsonl")
-}
-
-func (ws *WorkspaceFileStore) tableMetadataFile(id, parentID ksid.ID) string {
-	return filepath.Join(ws.pageDir(id, parentID), "metadata.json")
-}
-
-// gitPath builds a git-relative path by walking up the parent chain.
-// parentID must be passed explicitly because during node creation,
-// the node doesn't exist in the cache yet (it's added after gitPath is called).
-// For root node (id=0), returns just the filename.
-func (ws *WorkspaceFileStore) gitPath(parentID, id ksid.ID, fileName string) string {
-	rel := ws.relativeDir(id, parentID)
-	if rel == "" {
-		return fileName
-	}
-	return filepath.Join(rel, fileName)
 }
 
 // PageExists checks if a page exists.
@@ -511,22 +339,6 @@ func (ws *WorkspaceFileStore) ReadPage(id ksid.ID) (*Node, error) {
 	}, nil
 }
 
-// writePageFile writes the page file.
-func (ws *WorkspaceFileStore) writePageFile(id, parentID ksid.ID, p *page) error {
-	data := formatMarkdownFile(p)
-	filePath := ws.pageIndexFile(id, parentID)
-	if err := ws.admitFile(filePath, int64(len(data)), 0); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
-		return fmt.Errorf("failed to create directory: %w", err)
-	}
-	if err := storage.WriteFile(filePath, data); err != nil {
-		return fmt.Errorf("failed to write page: %w", err)
-	}
-	return nil
-}
-
 // UpdatePage replaces a page only when expectedRevision matches its canonical content.
 func (ws *WorkspaceFileStore) UpdatePage(ctx context.Context, id ksid.ID, title, body, expectedRevision string, author git.Author) (*Node, error) {
 	return ws.mutatePage(ctx, id, expectedRevision, author, func(p *page) { p.title = title; p.content = body })
@@ -541,61 +353,6 @@ func (ws *WorkspaceFileStore) AppendPage(ctx context.Context, id ksid.ID, body, 
 			p.content = strings.TrimRight(p.content, "\n") + "\n\n" + body
 		}
 	})
-}
-
-func (ws *WorkspaceFileStore) mutatePage(ctx context.Context, id ksid.ID, expectedRevision string, author git.Author, mutate func(*page)) (*Node, error) {
-	var node *Node
-	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
-		parent := ws.getParent(id)
-		current, p, err := ws.readNodeFromPath(ws.pageDir(id, parent), id, parent)
-		if err != nil {
-			return "", nil, err
-		}
-		if p == nil {
-			return "", nil, ErrNodeNotFound
-		}
-		revision, err := Revision(ctx, p.title, strings.NewReader(p.content), int64(len(p.content)))
-		if err != nil {
-			return "", nil, err
-		}
-		if expectedRevision == "" || revision != expectedRevision {
-			return "", nil, &RevisionConflictError{CurrentRevision: revision}
-		}
-		previousPageTitle, previousBody := p.title, p.content
-		previousTitle := current.Title
-		mutate(p)
-		p.modified = apidto.Now()
-		// Parse the exact bytes being persisted so normalization and the returned
-		// revision describe one saved snapshot, without a post-transaction read.
-		data := formatMarkdownFile(p)
-		canonical := ParseMarkdown(data)
-		revision, err = Revision(ctx, canonical.title, strings.NewReader(canonical.content), int64(len(canonical.content)))
-		if err != nil {
-			return "", nil, err
-		}
-		if previousBody == canonical.content && previousPageTitle == canonical.title {
-			node = current
-			node.Revision = revision
-			return "", nil, nil
-		}
-		if err := ws.admitFile(ws.pageIndexFile(id, parent), int64(len(data)), 0); err != nil {
-			return "", nil, err
-		}
-		if err := storage.WriteFile(ws.pageIndexFile(id, parent), data); err != nil {
-			return "", nil, err
-		}
-		node = current
-		if node.Type == NodeTypeDocument {
-			node.Title = canonical.title
-		}
-		node.Content, node.Revision = canonical.content, revision
-		node.Created, node.Modified = canonical.created, canonical.modified
-		node.Icon, node.Cover = canonical.icon, canonical.cover
-		node.Changes = NodeChanges{Body: previousBody != canonical.content || previousPageTitle != canonical.title, Title: previousTitle != node.Title}
-		ws.links.update(id, node.Content)
-		return "update: page " + id.String(), []string{ws.gitPath(parent, id, "index.md")}, nil
-	})
-	return node, err
 }
 
 // UpdatePageFrontmatter updates the icon and cover fields of a page and commits to git.
@@ -677,84 +434,12 @@ func (ws *WorkspaceFileStore) DeletePage(ctx context.Context, id ksid.ID, author
 	return deleted, err
 }
 
-// deletePage deletes a node and its subtree without committing. It returns
-// the removed regular files so the commit stages every deletion: a table-only
-// node has no index.md, and descendants and assets live below the node.
-func (ws *WorkspaceFileStore) deletePage(id ksid.ID) (_ []string, err error) {
-	if id.IsZero() {
-		return nil, ErrNodeNotFound // No node with ID 0 exists
-	}
-
-	parentID := ws.getParent(id)
-	dir := ws.pageDir(id, parentID)
-	if _, err := os.Stat(dir); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNodeNotFound
-		}
-		return nil, fmt.Errorf("inspect page before deletion: %w", err)
-	}
-	var files []string
-	if err := filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		// Staging files are never tracked, so staging their removal would fail.
-		if !entry.IsDir() && !strings.HasPrefix(entry.Name(), storage.AtomicFilePrefix) {
-			rel, err := filepath.Rel(ws.wsDir, p)
-			if err != nil {
-				return err
-			}
-			files = append(files, rel)
-		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("list page before deletion: %w", err)
-	}
-	// A removal that fails part way has freed some bytes too.
-	defer func() { err = errors.Join(err, ws.remeasure()) }()
-	if err := os.RemoveAll(dir); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNodeNotFound
-		}
-		return nil, fmt.Errorf("failed to delete page: %w", err)
-	}
-	ws.deleteFromCache(id)
-	return files, nil
-}
-
 // IterPages returns an iterator over all pages in the workspace.
 // Recursively traverses the directory tree to include child pages under parents.
 func (ws *WorkspaceFileStore) IterPages() (iter.Seq[*Node], error) {
 	return func(yield func(*Node) bool) {
 		ws.iterPagesRecursive(ws.wsDir, 0, yield)
 	}, nil
-}
-
-// iterPagesRecursive recursively yields pages from a directory and its subdirectories.
-func (ws *WorkspaceFileStore) iterPagesRecursive(dir string, parentID ksid.ID, yield func(*Node) bool) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		id, err := ksid.Parse(entry.Name())
-		if err != nil {
-			continue
-		}
-		if _, err := os.Stat(ws.pageIndexFile(id, parentID)); err == nil {
-			if node, err := ws.ReadPage(id); err == nil {
-				if !yield(node) {
-					return
-				}
-			}
-		}
-		// Recursively yield children
-		ws.iterPagesRecursive(filepath.Join(dir, entry.Name()), id, yield)
-	}
 }
 
 // ReadNode reads a node (page or table or hybrid) by ID.
@@ -785,33 +470,6 @@ func (ws *WorkspaceFileStore) ReadNode(ctx context.Context, id ksid.ID) (*Node, 
 	}
 
 	return node, nil
-}
-
-// readNodeFromPath reads a node and its canonical page from node directory dir.
-func (ws *WorkspaceFileStore) readNodeFromPath(dir string, id, parentID ksid.ID) (*Node, *page, error) {
-	node := &Node{ID: id, ParentID: parentID, Type: NodeTypeDocument}
-	var p *page
-	indexData, err := os.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // G304: dir is constructed from validated ids
-	if err == nil {
-		p = ParseMarkdown(indexData)
-		node.Title = p.title
-		node.Content = p.content
-		node.Created = p.created
-		node.Modified = p.modified
-		node.Icon = p.icon
-		node.Cover = p.cover
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, fmt.Errorf("failed to read page: %w", err)
-	}
-	switch t, err := ws.readTable(dir, id, p != nil, 0); {
-	case err == nil:
-		t.apply(node)
-	case !errors.Is(err, ErrTableNotFound):
-		return nil, nil, err
-	case p == nil:
-		return nil, nil, ErrNodeNotFound
-	}
-	return node, p, nil
 }
 
 // GetWorkspaceUsage returns the page count and storage usage for the workspace.
@@ -853,213 +511,6 @@ func (ws *WorkspaceFileStore) ReadTable(id ksid.ID) (*Node, error) {
 	node.Type = NodeTypeTable
 	node.Created, node.Modified = t.created.Time(), t.modified.Time()
 	return node, nil
-}
-
-// importTitles caches the table titles of the Notion import manifest with the
-// file information it was parsed from, or the failure that left it empty.
-type importTitles struct {
-	info    os.FileInfo
-	failure string
-	titles  map[ksid.ID]string
-}
-
-// manifestEntry holds the fields of a Notion import manifest line,
-// notionv1.NodeEntry, that name a table.
-type manifestEntry struct {
-	ID    ksid.ID `json:"id"`
-	Type  string  `json:"type"`
-	Title string  `json:"title"`
-}
-
-// readTable reads the table part of the node directory dir, page telling
-// whether it holds index.md, and returns ErrTableNotFound when classifyNode
-// finds no table.
-// metadata.json owns the properties and views, and the title when non-empty,
-// so a views-only file keeps the page title. Without metadata.json properties,
-// missing or null, as the Notion importer writes tables, the properties come
-// from the data.jsonl schema header, which admission also counts as the table's
-// columns. A table without a page or a metadata.json title takes the title the
-// import manifest recorded; persisting the table writes it to metadata.json.
-// A positive limit bounds the metadata.json read, as snapshot and summary
-// readers require; zero reads it whole, as node, table and deletion readers
-// always have, because no writer bounds it. The schema header is always read
-// whole: the importer bounds its columns, not its size, so one select with
-// many options can exceed any metadata bound.
-//
-// TODO: an imported table whose data.jsonl header exceeds
-// MaxSnapshotMetadataBytes breaks summaries once the app edits it: the edit
-// writes the header's properties into metadata.json (marshalTableMetadata), and
-// the bounded read here then fails with "table metadata exceeds snapshot limit".
-// readSummary returns that error, so ReadPageSnapshot and the node listings,
-// including the Go Mode node listing, fail for the table and for every page
-// that holds it. Confirmed by reading the code; no test reproduces it. Either
-// bound metadata.json at its writers, which rejects input v1 accepts and so
-// needs a v2 route, or let summaries degrade past the bound.
-func (ws *WorkspaceFileStore) readTable(dir string, id ksid.ID, page bool, limit int64) (*tableContent, error) {
-	t := &tableContent{hybrid: page}
-	f, err := os.Open(filepath.Join(dir, "metadata.json")) //nolint:gosec // G304: dir is constructed from validated ids
-	hasMetadata := err == nil
-	switch {
-	case hasMetadata:
-		var src io.Reader = f
-		if limit > 0 {
-			src = io.LimitReader(f, limit+1)
-		}
-		data, e := io.ReadAll(src)
-		if e := errors.Join(e, f.Close()); e != nil {
-			return nil, e
-		}
-		if limit > 0 && int64(len(data)) > limit {
-			return nil, errors.New("table metadata exceeds snapshot limit")
-		}
-		var m contentv1.Table
-		if e := json.Unmarshal(data, &m); e != nil {
-			return nil, fmt.Errorf("failed to parse table metadata: %w", e)
-		}
-		if e := checkTableMetadataVersion(m.Version); e != nil {
-			return nil, e
-		}
-		t.created, t.modified = m.Created, m.Modified
-		t.properties, t.views = m.Properties, m.Views
-		t.title, t.titled = m.Title, m.Title != ""
-	case !errors.Is(err, fs.ErrNotExist):
-		return nil, err
-	case page:
-		return nil, ErrTableNotFound
-	}
-	if t.properties == nil {
-		h, err := jsonldb.ReadSchemaHeader(filepath.Join(dir, "data.jsonl"))
-		switch {
-		case err == nil:
-			if len(h.Properties) > 0 {
-				if err := json.Unmarshal(h.Properties, &t.properties); err != nil {
-					return nil, fmt.Errorf("decode table header properties: %w", err)
-				}
-			}
-		case !errors.Is(err, fs.ErrNotExist):
-			return nil, err
-		case !hasMetadata:
-			return nil, ErrTableNotFound
-		}
-	}
-	if !t.titled && !page {
-		t.title, t.titled = ws.importedTitle(id), true
-	}
-	if t.revision, err = tableSchemaRevision(t.properties); err != nil {
-		return nil, err
-	}
-	return t, nil
-}
-
-// importedTitle returns the title that the Notion import manifest, nodes.jsonl
-// at the workspace root, records for table id, or "" without one. The importer
-// stores no other copy of a table title. A title is presentation only: a
-// missing, unreadable or malformed manifest, an overlong line, or a malformed or
-// partial line yields no title for the affected entries and never fails a read.
-// Each manifest change is parsed and its failures logged once; the result stays
-// cached until the file's identity, size or modification time changes.
-//
-// TODO: imported table icons and covers are hidden. Mapper.MapDatabaseIconCover
-// downloads them, so they are stored and charged, but only nodes.jsonl records
-// them; this reads only titles, and metadata.json (contentv1.Table) has no icon
-// or cover field. Persist them where readTable reads them, or read them here.
-func (ws *WorkspaceFileStore) importedTitle(id ksid.ID) string {
-	manifest := filepath.Join(ws.wsDir, "nodes.jsonl")
-	st, err := os.Stat(manifest)
-	ws.titlesMu.Lock()
-	defer ws.titlesMu.Unlock()
-	c := &ws.importTitles
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		*c = importTitles{}
-	case err != nil:
-		if c.failure != err.Error() {
-			slog.Warn("Import manifest unavailable; imported tables show no title", "err", err)
-		}
-		*c = importTitles{failure: err.Error()}
-	case c.info == nil || !os.SameFile(c.info, st) || c.info.Size() != st.Size() || !c.info.ModTime().Equal(st.ModTime()):
-		titles, bad, err := readManifestTitles(manifest)
-		if err != nil || bad > 0 {
-			slog.Warn("Import manifest partly unreadable; affected tables show no title", "path", manifest, "skipped_lines", bad, "err", err)
-		}
-		*c = importTitles{info: st, titles: titles}
-	}
-	return c.titles[id]
-}
-
-// readManifestTitles parses the table titles of the import manifest at name,
-// skipping and counting lines that are overlong, malformed or partial. It
-// returns the titles read before any read failure.
-func readManifestTitles(name string) (titles map[ksid.ID]string, bad int, err error) {
-	titles = make(map[ksid.ID]string)
-	f, err := os.Open(name) //nolint:gosec // G304: the workspace owns the manifest path.
-	if err != nil {
-		return titles, 0, err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	r := bufio.NewReaderSize(f, MaxSnapshotMetadataBytes)
-	for {
-		line, e := r.ReadSlice('\n')
-		if errors.Is(e, bufio.ErrBufferFull) {
-			bad++
-			for errors.Is(e, bufio.ErrBufferFull) {
-				_, e = r.ReadSlice('\n')
-			}
-		} else if len(bytes.TrimSpace(line)) > 0 {
-			var entry manifestEntry
-			if json.Unmarshal(line, &entry) != nil {
-				bad++
-			} else if entry.Type == string(NodeTypeTable) {
-				titles[entry.ID] = entry.Title
-			}
-		}
-		if e == io.EOF {
-			return titles, bad, nil
-		}
-		if e != nil {
-			return titles, bad, e
-		}
-	}
-}
-
-// tableSchemaRevision hashes properties as metadata.json persists them; nil and
-// empty are equal.
-func tableSchemaRevision(properties []contentv1.Property) (string, error) {
-	data, err := json.Marshal(properties)
-	if err != nil {
-		return "", fmt.Errorf("encode table schema revision: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
-}
-
-// tableChanges compares title and schema as metadata.json persists them. The file omits empty
-// nested slices, so a resubmitted schema whose empty options or view filters are non-nil is
-// unchanged; rewriting it would only advance "modified" and charge its bytes to the quota.
-func tableChanges(before, after *Node) (NodeChanges, error) {
-	props, err := persistedDiffer(before.Properties, after.Properties)
-	if err != nil {
-		return NodeChanges{}, err
-	}
-	views, err := persistedDiffer(before.Views, after.Views)
-	if err != nil {
-		return NodeChanges{}, err
-	}
-	return NodeChanges{Title: before.Title != after.Title, Schema: props || views}, nil
-}
-
-// persistedDiffer reports whether a and b have different JSON encodings; encoding/json/v2
-// writes nil and empty alike.
-func persistedDiffer[T any](a, b []T) (bool, error) {
-	ea, err := json.Marshal(a, json.Deterministic(true))
-	if err != nil {
-		return false, fmt.Errorf("encode table schema: %w", err)
-	}
-	eb, err := json.Marshal(b, json.Deterministic(true))
-	if err != nil {
-		return false, fmt.Errorf("encode table schema: %w", err)
-	}
-	return !bytes.Equal(ea, eb), nil
 }
 
 // WriteTable writes table metadata and commits to git.
@@ -1126,73 +577,6 @@ func (ws *WorkspaceFileStore) MutateTable(ctx context.Context, id ksid.ID, autho
 	return node, nil
 }
 
-// checkTableMetadataVersion accepts any 1.x metadata.json version. A missing version is
-// 1.0: the Notion importer and hand-edited workspaces omit it.
-func checkTableMetadataVersion(v string) error {
-	if v == "" || strings.HasPrefix(v, "1.") {
-		return nil
-	}
-	return fmt.Errorf("unsupported table metadata version %q (expected 1.x)", v)
-}
-
-// marshalTableMetadata encodes metadata.json for every table writer, so a rewrite keeps the
-// layout and quota admission sees only content growth. A nil created is omitted, as are
-// empty views: readers treat a missing key as no views. No properties is always []. Map keys
-// in view filter values are sorted, so an unchanged table keeps its bytes.
-func marshalTableMetadata(title string, created contentv1.Timestamp, modified apidto.Time, properties []contentv1.Property, views []contentv1.View) ([]byte, error) {
-	data, err := json.Marshal(&contentv1.Table{
-		Created:    created,
-		Modified:   contentv1.NewTimestamp(modified),
-		Properties: properties,
-		Title:      title,
-		Version:    contentv1.TableVersion,
-		Views:      views,
-	}, json.Deterministic(true))
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal metadata: %w", err)
-	}
-	return data, nil
-}
-
-// writeTable writes table metadata without committing.
-func (ws *WorkspaceFileStore) writeTable(node *Node, isNew bool) error {
-	tables, err := ws.checkTableShape(node.ID, node.Properties)
-	if err != nil {
-		return err
-	}
-	parentID := node.ParentID
-	metadataFile := ws.tableMetadataFile(node.ID, parentID)
-
-	now := apidto.Now()
-	var created contentv1.Timestamp
-	if isNew {
-		created = contentv1.NewTimestamp(now)
-	} else if oldData, err := os.ReadFile(metadataFile); err == nil { //nolint:gosec // G304: metadataFile is constructed from validated id
-		// A rewrite keeps the table's creation time.
-		var old contentv1.Table
-		if err := json.Unmarshal(oldData, &old); err == nil {
-			created = old.Created
-		}
-	}
-	data, err := marshalTableMetadata(node.Title, created, now, node.Properties, node.Views)
-	if err != nil {
-		return err
-	}
-
-	if err := ws.admitFile(metadataFile, int64(len(data)), tables); err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(ws.pageDir(node.ID, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
-		return fmt.Errorf("failed to create directory: %w", err)
-	}
-
-	if err := storage.WriteFile(metadataFile, data); err != nil {
-		return fmt.Errorf("failed to write metadata: %w", err)
-	}
-	return nil
-}
-
 // AppendRecord appends a record to a table and commits to git.
 func (ws *WorkspaceFileStore) AppendRecord(ctx context.Context, tableID ksid.ID, record *contentv1.DataRecord, author git.Author) error {
 	return ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
@@ -1203,44 +587,6 @@ func (ws *WorkspaceFileStore) AppendRecord(ctx context.Context, tableID ksid.ID,
 		files := []string{ws.gitPath(parentID, tableID, "data.jsonl")}
 		return "create: record " + record.ID.String(), files, nil
 	})
-}
-
-// appendRecord appends a record to a table without committing.
-func (ws *WorkspaceFileStore) appendRecord(tableID, tableParentID ksid.ID, record *contentv1.DataRecord) error {
-	recordsFile := ws.tableRecordsFile(tableID, tableParentID)
-
-	// A direct append can introduce the first JSONL table into an existing
-	// page directory. The storage boundary must charge that table slot too.
-	tables := 0
-	if _, err := os.Stat(recordsFile); errors.Is(err, fs.ErrNotExist) {
-		if _, err := os.Stat(ws.tableMetadataFile(tableID, tableParentID)); errors.Is(err, fs.ErrNotExist) {
-			tables = 1
-		} else if err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-
-	table, err := jsonldb.NewTable[*contentv1.DataRecord](recordsFile, nil)
-	if err != nil {
-		return fmt.Errorf("failed to open table: %w", err)
-	}
-	if table.Len() >= ws.quotas.MaxRecordsPerTable {
-		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "records per table", Limit: int64(ws.quotas.MaxRecordsPerTable)}
-	}
-
-	line, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	if err := ws.admitGrowth(0, tables, int64(len(line))); err != nil {
-		return err
-	}
-	if err := table.Append(record); err != nil {
-		return fmt.Errorf("failed to append record: %w", err)
-	}
-	return nil
 }
 
 // IterRecords iterates over all records in a table.
@@ -1424,48 +770,6 @@ func (ws *WorkspaceFileStore) SaveAsset(ctx context.Context, nodeID ksid.ID, ass
 	return asset, err
 }
 
-// saveAsset streams an asset without committing.
-func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName string, data io.Reader, size int64) (*Asset, error) {
-	if size < 0 {
-		return nil, errors.New("negative asset size")
-	}
-	filePath, err := ws.assetPath(nodeID, parentID, assetName)
-	if err != nil {
-		return nil, err
-	}
-	old, err := fileBytes(filePath)
-	if err != nil {
-		return nil, err
-	}
-	if err := quotaGrowth("asset bytes", old, size, ws.quotas.MaxAssetSizeBytes); err != nil {
-		return nil, err
-	}
-	if err := ws.admitFile(filePath, size, 0); err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
-		return nil, fmt.Errorf("failed to create directory: %w", err)
-	}
-
-	if err := storage.WriteFileReader(filePath, data, size); err != nil {
-		return nil, fmt.Errorf("failed to write asset: %w", err)
-	}
-
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to stat asset: %w", err)
-	}
-
-	return &Asset{
-		ID:       assetName,
-		Name:     assetName,
-		MimeType: mime.TypeByExtension(filepath.Ext(assetName)),
-		Size:     info.Size(),
-		Created:  apidto.FromTime(info.ModTime()),
-		Path:     filePath,
-	}, nil
-}
-
 // ReadAsset reads an asset.
 func (ws *WorkspaceFileStore) ReadAsset(nodeID ksid.ID, assetName string) ([]byte, error) {
 	filePath, err := ws.assetPath(nodeID, ws.getParent(nodeID), assetName)
@@ -1492,21 +796,6 @@ func (ws *WorkspaceFileStore) DeleteAsset(ctx context.Context, nodeID ksid.ID, a
 		files := []string{ws.gitPath(parentID, nodeID, assetName)}
 		return "delete: asset " + assetName, files, nil
 	})
-}
-
-// deleteAsset deletes an asset without committing.
-func (ws *WorkspaceFileStore) deleteAsset(nodeID, parentID ksid.ID, assetName string) error {
-	filePath, err := ws.assetPath(nodeID, parentID, assetName)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(filePath); err != nil {
-		if os.IsNotExist(err) {
-			return errAssetNotFound
-		}
-		return fmt.Errorf("failed to delete asset: %w", err)
-	}
-	return ws.remeasure()
 }
 
 // IterAssets returns an iterator over all assets for a page. The root node has
@@ -1610,84 +899,6 @@ func (ws *WorkspaceFileStore) CreateNode(ctx context.Context, title string, node
 	return node, err
 }
 
-// createNode creates a new node without committing.
-// If parentID is zero, the node is created at the root level.
-// Otherwise, it is created under the parent directory.
-func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parentID ksid.ID) (*Node, []string, error) {
-	id := ksid.NewID()
-	now := apidto.Now()
-
-	node := &Node{
-		ID:       id,
-		ParentID: parentID,
-		Title:    title,
-		Type:     nodeType,
-		Created:  now,
-		Modified: now,
-	}
-
-	// Calculate total storage needed before writing
-	var totalSize int64
-	var pageData []byte
-	var metadataData []byte
-	pages, tables := 0, 0
-
-	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
-		pages = 1
-		p := &page{
-			title:    title,
-			content:  "",
-			created:  now,
-			modified: now,
-		}
-		pageData = formatMarkdownFile(p)
-		totalSize += int64(len(pageData))
-	}
-
-	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
-		tables = 1
-		var err error
-		metadataData, err = marshalTableMetadata(title, contentv1.NewTimestamp(now), now, nil, nil)
-		if err != nil {
-			return nil, nil, err
-		}
-		totalSize += int64(len(metadataData))
-	}
-
-	// Admit the whole node before writing any files.
-	if err := ws.admitGrowth(pages, tables, totalSize); err != nil {
-		return nil, nil, err
-	}
-
-	var files []string
-
-	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
-		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
-			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
-		}
-
-		if err := storage.WriteFile(ws.pageIndexFile(id, parentID), pageData); err != nil {
-			return nil, nil, fmt.Errorf("failed to write page: %w", err)
-		}
-		files = append(files, ws.gitPath(parentID, id, "index.md"))
-	}
-
-	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
-		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
-			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
-		}
-
-		if err := storage.WriteFile(ws.tableMetadataFile(id, parentID), metadataData); err != nil {
-			return nil, nil, fmt.Errorf("failed to write metadata: %w", err)
-		}
-		files = append(files, ws.gitPath(parentID, id, "metadata.json"))
-	}
-
-	ws.setParent(id, parentID)
-
-	return node, files, nil
-}
-
 // MoveNode reparents a node to a new parent (or root if newParentID is zero).
 // It validates that the node exists, the new parent exists (unless root),
 // and that the move would not create a cycle in the tree.
@@ -1744,8 +955,6 @@ func (ws *WorkspaceFileStore) MoveNode(ctx context.Context, id, newParentID ksid
 func (ws *WorkspaceFileStore) Repo() git.Repository {
 	return ws.repo
 }
-
-// --- Page-specific operations ---
 
 // CreatePageUnderParent creates a new page under a parent node and commits to git.
 // If parentID is zero, creates a top-level page in the workspace.
@@ -1861,8 +1070,6 @@ func (ws *WorkspaceFileStore) DeletePageFromNode(ctx context.Context, id ksid.ID
 	return remaining, deleted, err
 }
 
-// --- Table-specific operations ---
-
 // CreateTableUnderParent creates a new table under a parent node and commits to git.
 // Returns the new node with the table schema.
 func (ws *WorkspaceFileStore) CreateTableUnderParent(ctx context.Context, parentID ksid.ID, title string, properties []contentv1.Property, author git.Author) (*Node, error) {
@@ -1916,6 +1123,22 @@ func (ws *WorkspaceFileStore) CreateTableUnderParent(ctx context.Context, parent
 		return msg, files, nil
 	})
 	return node, err
+}
+
+// importTitles caches the table titles of the Notion import manifest with the
+// file information it was parsed from, or the failure that left it empty.
+type importTitles struct {
+	info    os.FileInfo
+	failure string
+	titles  map[ksid.ID]string
+}
+
+// manifestEntry holds the fields of a Notion import manifest line,
+// notionv1.NodeEntry, that name a table.
+type manifestEntry struct {
+	ID    ksid.ID `json:"id"`
+	Type  string  `json:"type"`
+	Title string  `json:"title"`
 }
 
 // DeleteTableFromNode removes the table content (metadata.json and data.jsonl) from a node.
@@ -2032,108 +1255,79 @@ func (ws *WorkspaceFileStore) ListChildren(parentID ksid.ID) ([]*Node, error) {
 	return nodes, nil
 }
 
-// Helper functions
-
-// ParseMarkdown parses a markdown file with optional YAML front matter.
-func ParseMarkdown(data []byte) *page {
-	content := string(data)
-	var title, icon, cover string
-	var created, modified apidto.Time
-
-	if strings.HasPrefix(content, "---") {
-		parts := strings.SplitN(content, "\n---", 2)
-		if len(parts) == 2 {
-			frontMatter := parts[0][4:]
-			content = strings.TrimLeft(parts[1], "\n")
-			for _, line := range strings.Split(frontMatter, "\n") {
-				switch {
-				case strings.HasPrefix(line, "title:"):
-					title = strings.TrimSpace(strings.TrimPrefix(line, "title:"))
-				case strings.HasPrefix(line, "created:"):
-					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "created:"))
-					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-						created = apidto.FromTime(t)
-					}
-				case strings.HasPrefix(line, "modified:"):
-					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "modified:"))
-					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-						modified = apidto.FromTime(t)
-					}
-				case strings.HasPrefix(line, "icon:"):
-					icon = strings.TrimSpace(strings.TrimPrefix(line, "icon:"))
-				case strings.HasPrefix(line, "cover:"):
-					cover = strings.TrimSpace(strings.TrimPrefix(line, "cover:"))
-				}
+// readManifestTitles parses the table titles of the import manifest at name,
+// skipping and counting lines that are overlong, malformed or partial. It
+// returns the titles read before any read failure.
+func readManifestTitles(name string) (titles map[ksid.ID]string, bad int, err error) {
+	titles = make(map[ksid.ID]string)
+	f, err := os.Open(name) //nolint:gosec // G304: the workspace owns the manifest path.
+	if err != nil {
+		return titles, 0, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	r := bufio.NewReaderSize(f, MaxSnapshotMetadataBytes)
+	for {
+		line, e := r.ReadSlice('\n')
+		if errors.Is(e, bufio.ErrBufferFull) {
+			bad++
+			for errors.Is(e, bufio.ErrBufferFull) {
+				_, e = r.ReadSlice('\n')
+			}
+		} else if len(bytes.TrimSpace(line)) > 0 {
+			var entry manifestEntry
+			if json.Unmarshal(line, &entry) != nil {
+				bad++
+			} else if entry.Type == string(NodeTypeTable) {
+				titles[entry.ID] = entry.Title
 			}
 		}
-	}
-
-	if created.IsZero() {
-		created = apidto.Now()
-	}
-	if modified.IsZero() {
-		modified = apidto.Now()
-	}
-
-	return &page{
-		title:    title,
-		content:  content,
-		created:  created,
-		modified: modified,
-		icon:     icon,
-		cover:    cover,
+		if e == io.EOF {
+			return titles, bad, nil
+		}
+		if e != nil {
+			return titles, bad, e
+		}
 	}
 }
 
-func formatMarkdownFile(p *page) []byte {
-	var buf bytes.Buffer
-	buf.WriteString("---")
-	buf.WriteString("\ntitle: " + p.title + "\n")
-	buf.WriteString("created: " + p.created.AsTime().Format(time.RFC3339) + "\n")
-	buf.WriteString("modified: " + p.modified.AsTime().Format(time.RFC3339) + "\n")
-	if len(p.tags) > 0 {
-		buf.WriteString("tags: [" + strings.Join(p.tags, ", ") + "]\n")
+// tableSchemaRevision hashes properties as metadata.json persists them; nil and
+// empty are equal.
+func tableSchemaRevision(properties []contentv1.Property) (string, error) {
+	data, err := json.Marshal(properties)
+	if err != nil {
+		return "", fmt.Errorf("encode table schema revision: %w", err)
 	}
-	if p.icon != "" {
-		buf.WriteString("icon: " + p.icon + "\n")
-	}
-	if p.cover != "" {
-		buf.WriteString("cover: " + p.cover + "\n")
-	}
-	buf.WriteString("---")
-	buf.WriteString("\n\n")
-	buf.WriteString(p.content)
-	return buf.Bytes()
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
-// --- Page Links Extraction and Backlinks Index ---
-
-// ExtractLinkedNodeIDs extracts all node IDs from relative path links in markdown content.
-// Matches links like [text](../nodeID/index.md) and extracts the nodeID from the directory name.
-func ExtractLinkedNodeIDs(content string) []ksid.ID {
-	matches := relativeLinkRe.FindAllStringSubmatch(content, -1)
-	seen := make(map[string]struct{})
-	var ids []ksid.ID
-
-	for _, match := range matches {
-		if len(match) < 3 {
-			continue
-		}
-		href := match[2]
-		if strings.HasPrefix(href, "/") || strings.HasPrefix(href, "http") {
-			continue
-		}
-		nodeIDStr := filepath.Base(filepath.Dir(href))
-		if _, ok := seen[nodeIDStr]; ok {
-			continue
-		}
-		seen[nodeIDStr] = struct{}{}
-		id, err := ksid.Parse(nodeIDStr)
-		if err == nil && !id.IsZero() {
-			ids = append(ids, id)
-		}
+// tableChanges compares title and schema as metadata.json persists them. The file omits empty
+// nested slices, so a resubmitted schema whose empty options or view filters are non-nil is
+// unchanged; rewriting it would only advance "modified" and charge its bytes to the quota.
+func tableChanges(before, after *Node) (NodeChanges, error) {
+	props, err := persistedDiffer(before.Properties, after.Properties)
+	if err != nil {
+		return NodeChanges{}, err
 	}
-	return ids
+	views, err := persistedDiffer(before.Views, after.Views)
+	if err != nil {
+		return NodeChanges{}, err
+	}
+	return NodeChanges{Title: before.Title != after.Title, Schema: props || views}, nil
+}
+
+// persistedDiffer reports whether a and b have different JSON encodings; encoding/json/v2
+// writes nil and empty alike.
+func persistedDiffer[T any](a, b []T) (bool, error) {
+	ea, err := json.Marshal(a, json.Deterministic(true))
+	if err != nil {
+		return false, fmt.Errorf("encode table schema: %w", err)
+	}
+	eb, err := json.Marshal(b, json.Deterministic(true))
+	if err != nil {
+		return false, fmt.Errorf("encode table schema: %w", err)
+	}
+	return !bytes.Equal(ea, eb), nil
 }
 
 // GetBacklinks returns all nodes that link to the given node.
@@ -2167,6 +1361,34 @@ func (ws *WorkspaceFileStore) GetNodeTitles(ctx context.Context, ids []ksid.ID) 
 		titles[id] = node.Title
 	}
 	return titles, nil
+}
+
+// checkTableMetadataVersion accepts any 1.x metadata.json version. A missing version is
+// 1.0: the Notion importer and hand-edited workspaces omit it.
+func checkTableMetadataVersion(v string) error {
+	if v == "" || strings.HasPrefix(v, "1.") {
+		return nil
+	}
+	return fmt.Errorf("unsupported table metadata version %q (expected 1.x)", v)
+}
+
+// marshalTableMetadata encodes metadata.json for every table writer, so a rewrite keeps the
+// layout and quota admission sees only content growth. A nil created is omitted, as are
+// empty views: readers treat a missing key as no views. No properties is always []. Map keys
+// in view filter values are sorted, so an unchanged table keeps its bytes.
+func marshalTableMetadata(title string, created contentv1.Timestamp, modified apidto.Time, properties []contentv1.Property, views []contentv1.View) ([]byte, error) {
+	data, err := json.Marshal(&contentv1.Table{
+		Created:    created,
+		Modified:   contentv1.NewTimestamp(modified),
+		Properties: properties,
+		Title:      title,
+		Version:    contentv1.TableVersion,
+		Views:      views,
+	}, json.Deterministic(true))
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal metadata: %w", err)
+	}
+	return data, nil
 }
 
 // ReadPageSnapshot returns a complete schema and at most limit UTF-8 body bytes.
@@ -2268,6 +1490,796 @@ func (ws *WorkspaceFileStore) ListNodeSummaries(ctx context.Context, parent *ksi
 	return out, err
 }
 
+// NodeParent reads indexed ancestry without loading node content or metadata.
+// It shares the repository read boundary with the discovery projection.
+func (ws *WorkspaceFileStore) NodeParent(ctx context.Context, id ksid.ID) (parent ksid.ID, err error) {
+	err = ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
+		parent, _, err = ws.indexedNodePath(ctx, id)
+		return err
+	})
+	return parent, err
+}
+
+// ReadNodeSummary reads bounded metadata without loading or hashing the body.
+func (ws *WorkspaceFileStore) ReadNodeSummary(ctx context.Context, id ksid.ID) (out *Node, err error) {
+	err = ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
+		out, err = ws.readNodeSummary(ctx, id, MaxSnapshotMetadataBytes)
+		return err
+	})
+	return out, err
+}
+
+// refreshCache rebuilds only the legacy parent cache. It must never change
+// the published bounded index or the ancestry used by bounded readers.
+func (ws *WorkspaceFileStore) refreshCache() error {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	paths := newNodePathIndex(false)
+	if err := paths.scan(func() error { return nil }, ws.wsDir); err != nil {
+		return err
+	}
+	ws.cache = paths.parents
+	return nil
+}
+
+// scanIndex publishes complete identity/ancestry data from a repository read transaction.
+func (ws *WorkspaceFileStore) scanIndex(check func() error) error {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	paths := newNodePathIndex(true)
+	if err := paths.scan(check, ws.wsDir); err != nil {
+		return err
+	}
+	ws.cache = maps.Clone(paths.parents)
+	ws.indexParents = paths.parents
+	ws.pathChildren = paths.children
+	ws.discoverable = paths.discoverable
+	ws.rebuildIndexLocked()
+	return nil
+}
+
+// getParent returns the parent ID for a node.
+// Returns 0 if the node is at the root or not found (caller handles not found via file system).
+// Refreshes cache if node is not found.
+func (ws *WorkspaceFileStore) getParent(id ksid.ID) ksid.ID {
+	ws.mu.RLock()
+	if parent, found := ws.cache[id]; found {
+		ws.mu.RUnlock()
+		return parent
+	}
+	ws.mu.RUnlock()
+
+	// Not found in cache, try refreshing
+	if err := ws.refreshCache(); err != nil {
+		slog.Error("failed to refresh cache", "error", err)
+		return 0
+	}
+
+	ws.mu.RLock()
+	defer ws.mu.RUnlock()
+	return ws.cache[id]
+}
+
+// setParent updates the cache with a new parent relationship.
+func (ws *WorkspaceFileStore) setParent(id, parentID ksid.ID) {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	ws.setIndexParentLocked(id, parentID)
+}
+
+// deleteFromCache removes a node from the cache.
+func (ws *WorkspaceFileStore) deleteFromCache(id ksid.ID) {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	ws.deleteIndexSubtreeLocked(id)
+}
+
+// admitGrowth refuses a growing write that adds pages and tables and brings
+// size incoming bytes when a count would exceed its ceiling, or the measured usage plus size would exceed
+// the workspace, organization or server storage ceiling. Byte limits are
+// coarse: size is the new content's length, never net of what it replaces, so
+// one write may overshoot a ceiling by its own size and concurrent writers in
+// different workspaces by their combined size. Counts are exact: callers hold
+// the repository mutation gate, and admitGrowth scans the workspace and
+// records the scan in the pool. Other workspaces see that scan; they miss
+// this write until the workspace's next check or deletion, within the same
+// overshoot. Callers decide what grows: replacing content with fewer or equal
+// bytes is never checked, so it stays usable over a lowered limit.
+// Administrators are checked like every caller. A failed scan stops the
+// server; see measure.
+func (ws *WorkspaceFileStore) admitGrowth(pages, tables int, size int64) error {
+	u, err := ws.measure()
+	if err != nil {
+		return err
+	}
+	if err := quotaGrowth("pages", int64(u.pages), int64(u.pages+pages), int64(ws.quotas.MaxPages)); err != nil {
+		return err
+	}
+	if err := quotaGrowth("tables per workspace", int64(u.tables), int64(u.tables+tables), int64(ws.quotas.MaxTablesPerWorkspace)); err != nil {
+		return err
+	}
+	if u.bytes+size > ws.quotas.MaxStorageBytes {
+		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "storage bytes", Limit: ws.quotas.MaxStorageBytes}
+	}
+	return ws.pool.admit(ws.org, size)
+}
+
+// admitFile admits writing size bytes to the file name, creating tables
+// tables: only a write that grows the file or creates a table is checked.
+func (ws *WorkspaceFileStore) admitFile(name string, size int64, tables int) error {
+	old, err := fileBytes(name)
+	if err != nil {
+		return err
+	}
+	if size <= old && tables == 0 {
+		return nil
+	}
+	return ws.admitGrowth(0, tables, size)
+}
+
+// measure records this workspace's current usage in the pool. A failure
+// stops the server, as storagePool specifies, and is returned so the request
+// that hit it fails. Callers hold the repository mutation gate.
+func (ws *WorkspaceFileStore) measure() (workspaceUsage, error) {
+	u, err := ws.pool.measure(ws.id, ws.org, ws.wsDir)
+	if err != nil {
+		ws.pool.shutdown(err)
+	}
+	return u, err
+}
+
+// remeasure measures this workspace after a mutation, so other workspaces
+// see what a deletion freed or a failed write left.
+func (ws *WorkspaceFileStore) remeasure() error {
+	_, err := ws.measure()
+	return err
+}
+
+// Path helpers
+
+// relativeDir returns the relative directory path for a node.
+// Top-level nodes (parentID=0) are stored directly in workspace dir.
+// Nested nodes include their parent chain in the path.
+func (ws *WorkspaceFileStore) relativeDir(id, parentID ksid.ID) string {
+	// Build path from parent chain, stopping at workspace level (parentID=0).
+	var parts []string
+	for p := parentID; !p.IsZero(); p = ws.getParent(p) {
+		parts = append(parts, p.String())
+	}
+	slices.Reverse(parts)
+	parts = append(parts, id.String())
+	return filepath.Join(parts...)
+}
+
+// pageDir returns the absolute directory path for a node.
+func (ws *WorkspaceFileStore) pageDir(id, parentID ksid.ID) string {
+	return filepath.Join(ws.wsDir, ws.relativeDir(id, parentID))
+}
+
+func (ws *WorkspaceFileStore) pageIndexFile(id, parentID ksid.ID) string {
+	return filepath.Join(ws.pageDir(id, parentID), "index.md")
+}
+
+func (ws *WorkspaceFileStore) tableRecordsFile(id, parentID ksid.ID) string {
+	return filepath.Join(ws.pageDir(id, parentID), "data.jsonl")
+}
+
+func (ws *WorkspaceFileStore) tableMetadataFile(id, parentID ksid.ID) string {
+	return filepath.Join(ws.pageDir(id, parentID), "metadata.json")
+}
+
+// gitPath builds a git-relative path by walking up the parent chain.
+// parentID must be passed explicitly because during node creation,
+// the node doesn't exist in the cache yet (it's added after gitPath is called).
+// For root node (id=0), returns just the filename.
+func (ws *WorkspaceFileStore) gitPath(parentID, id ksid.ID, fileName string) string {
+	rel := ws.relativeDir(id, parentID)
+	if rel == "" {
+		return fileName
+	}
+	return filepath.Join(rel, fileName)
+}
+
+// writePageFile writes the page file.
+func (ws *WorkspaceFileStore) writePageFile(id, parentID ksid.ID, p *page) error {
+	data := formatMarkdownFile(p)
+	filePath := ws.pageIndexFile(id, parentID)
+	if err := ws.admitFile(filePath, int64(len(data)), 0); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+		return fmt.Errorf("failed to create directory: %w", err)
+	}
+	if err := storage.WriteFile(filePath, data); err != nil {
+		return fmt.Errorf("failed to write page: %w", err)
+	}
+	return nil
+}
+
+func (ws *WorkspaceFileStore) mutatePage(ctx context.Context, id ksid.ID, expectedRevision string, author git.Author, mutate func(*page)) (*Node, error) {
+	var node *Node
+	err := ws.repo.CommitTx(ctx, author, func() (string, []string, error) {
+		parent := ws.getParent(id)
+		current, p, err := ws.readNodeFromPath(ws.pageDir(id, parent), id, parent)
+		if err != nil {
+			return "", nil, err
+		}
+		if p == nil {
+			return "", nil, ErrNodeNotFound
+		}
+		revision, err := Revision(ctx, p.title, strings.NewReader(p.content), int64(len(p.content)))
+		if err != nil {
+			return "", nil, err
+		}
+		if expectedRevision == "" || revision != expectedRevision {
+			return "", nil, &RevisionConflictError{CurrentRevision: revision}
+		}
+		previousPageTitle, previousBody := p.title, p.content
+		previousTitle := current.Title
+		mutate(p)
+		p.modified = apidto.Now()
+		// Parse the exact bytes being persisted so normalization and the returned
+		// revision describe one saved snapshot, without a post-transaction read.
+		data := formatMarkdownFile(p)
+		canonical := ParseMarkdown(data)
+		revision, err = Revision(ctx, canonical.title, strings.NewReader(canonical.content), int64(len(canonical.content)))
+		if err != nil {
+			return "", nil, err
+		}
+		if previousBody == canonical.content && previousPageTitle == canonical.title {
+			node = current
+			node.Revision = revision
+			return "", nil, nil
+		}
+		if err := ws.admitFile(ws.pageIndexFile(id, parent), int64(len(data)), 0); err != nil {
+			return "", nil, err
+		}
+		if err := storage.WriteFile(ws.pageIndexFile(id, parent), data); err != nil {
+			return "", nil, err
+		}
+		node = current
+		if node.Type == NodeTypeDocument {
+			node.Title = canonical.title
+		}
+		node.Content, node.Revision = canonical.content, revision
+		node.Created, node.Modified = canonical.created, canonical.modified
+		node.Icon, node.Cover = canonical.icon, canonical.cover
+		node.Changes = NodeChanges{Body: previousBody != canonical.content || previousPageTitle != canonical.title, Title: previousTitle != node.Title}
+		ws.links.update(id, node.Content)
+		return "update: page " + id.String(), []string{ws.gitPath(parent, id, "index.md")}, nil
+	})
+	return node, err
+}
+
+// deletePage deletes a node and its subtree without committing. It returns
+// the removed regular files so the commit stages every deletion: a table-only
+// node has no index.md, and descendants and assets live below the node.
+func (ws *WorkspaceFileStore) deletePage(id ksid.ID) (_ []string, err error) {
+	if id.IsZero() {
+		return nil, ErrNodeNotFound // No node with ID 0 exists
+	}
+
+	parentID := ws.getParent(id)
+	dir := ws.pageDir(id, parentID)
+	if _, err := os.Stat(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, ErrNodeNotFound
+		}
+		return nil, fmt.Errorf("inspect page before deletion: %w", err)
+	}
+	var files []string
+	if err := filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		// Staging files are never tracked, so staging their removal would fail.
+		if !entry.IsDir() && !strings.HasPrefix(entry.Name(), storage.AtomicFilePrefix) {
+			rel, err := filepath.Rel(ws.wsDir, p)
+			if err != nil {
+				return err
+			}
+			files = append(files, rel)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("list page before deletion: %w", err)
+	}
+	// A removal that fails part way has freed some bytes too.
+	defer func() { err = errors.Join(err, ws.remeasure()) }()
+	if err := os.RemoveAll(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, ErrNodeNotFound
+		}
+		return nil, fmt.Errorf("failed to delete page: %w", err)
+	}
+	ws.deleteFromCache(id)
+	return files, nil
+}
+
+// iterPagesRecursive recursively yields pages from a directory and its subdirectories.
+func (ws *WorkspaceFileStore) iterPagesRecursive(dir string, parentID ksid.ID, yield func(*Node) bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		id, err := ksid.Parse(entry.Name())
+		if err != nil {
+			continue
+		}
+		if _, err := os.Stat(ws.pageIndexFile(id, parentID)); err == nil {
+			if node, err := ws.ReadPage(id); err == nil {
+				if !yield(node) {
+					return
+				}
+			}
+		}
+		// Recursively yield children
+		ws.iterPagesRecursive(filepath.Join(dir, entry.Name()), id, yield)
+	}
+}
+
+// readNodeFromPath reads a node and its canonical page from node directory dir.
+func (ws *WorkspaceFileStore) readNodeFromPath(dir string, id, parentID ksid.ID) (*Node, *page, error) {
+	node := &Node{ID: id, ParentID: parentID, Type: NodeTypeDocument}
+	var p *page
+	indexData, err := os.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // G304: dir is constructed from validated ids
+	if err == nil {
+		p = ParseMarkdown(indexData)
+		node.Title = p.title
+		node.Content = p.content
+		node.Created = p.created
+		node.Modified = p.modified
+		node.Icon = p.icon
+		node.Cover = p.cover
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("failed to read page: %w", err)
+	}
+	switch t, err := ws.readTable(dir, id, p != nil, 0); {
+	case err == nil:
+		t.apply(node)
+	case !errors.Is(err, ErrTableNotFound):
+		return nil, nil, err
+	case p == nil:
+		return nil, nil, ErrNodeNotFound
+	}
+	return node, p, nil
+}
+
+// readTable reads the table part of the node directory dir, page telling
+// whether it holds index.md, and returns ErrTableNotFound when classifyNode
+// finds no table.
+// metadata.json owns the properties and views, and the title when non-empty,
+// so a views-only file keeps the page title. Without metadata.json properties,
+// missing or null, as the Notion importer writes tables, the properties come
+// from the data.jsonl schema header, which admission also counts as the table's
+// columns. A table without a page or a metadata.json title takes the title the
+// import manifest recorded; persisting the table writes it to metadata.json.
+// A positive limit bounds the metadata.json read, as snapshot and summary
+// readers require; zero reads it whole, as node, table and deletion readers
+// always have, because no writer bounds it. The schema header is always read
+// whole: the importer bounds its columns, not its size, so one select with
+// many options can exceed any metadata bound.
+//
+// TODO: an imported table whose data.jsonl header exceeds
+// MaxSnapshotMetadataBytes breaks summaries once the app edits it: the edit
+// writes the header's properties into metadata.json (marshalTableMetadata), and
+// the bounded read here then fails with "table metadata exceeds snapshot limit".
+// readSummary returns that error, so ReadPageSnapshot and the node listings,
+// including the Go Mode node listing, fail for the table and for every page
+// that holds it. Confirmed by reading the code; no test reproduces it. Either
+// bound metadata.json at its writers, which rejects input v1 accepts and so
+// needs a v2 route, or let summaries degrade past the bound.
+func (ws *WorkspaceFileStore) readTable(dir string, id ksid.ID, page bool, limit int64) (*tableContent, error) {
+	t := &tableContent{hybrid: page}
+	f, err := os.Open(filepath.Join(dir, "metadata.json")) //nolint:gosec // G304: dir is constructed from validated ids
+	hasMetadata := err == nil
+	switch {
+	case hasMetadata:
+		var src io.Reader = f
+		if limit > 0 {
+			src = io.LimitReader(f, limit+1)
+		}
+		data, e := io.ReadAll(src)
+		if e := errors.Join(e, f.Close()); e != nil {
+			return nil, e
+		}
+		if limit > 0 && int64(len(data)) > limit {
+			return nil, errors.New("table metadata exceeds snapshot limit")
+		}
+		var m contentv1.Table
+		if e := json.Unmarshal(data, &m); e != nil {
+			return nil, fmt.Errorf("failed to parse table metadata: %w", e)
+		}
+		if e := checkTableMetadataVersion(m.Version); e != nil {
+			return nil, e
+		}
+		t.created, t.modified = m.Created, m.Modified
+		t.properties, t.views = m.Properties, m.Views
+		t.title, t.titled = m.Title, m.Title != ""
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	case page:
+		return nil, ErrTableNotFound
+	}
+	if t.properties == nil {
+		h, err := jsonldb.ReadSchemaHeader(filepath.Join(dir, "data.jsonl"))
+		switch {
+		case err == nil:
+			if len(h.Properties) > 0 {
+				if err := json.Unmarshal(h.Properties, &t.properties); err != nil {
+					return nil, fmt.Errorf("decode table header properties: %w", err)
+				}
+			}
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, err
+		case !hasMetadata:
+			return nil, ErrTableNotFound
+		}
+	}
+	if !t.titled && !page {
+		t.title, t.titled = ws.importedTitle(id), true
+	}
+	if t.revision, err = tableSchemaRevision(t.properties); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// Helper functions
+
+// ParseMarkdown parses a markdown file with optional YAML front matter.
+func ParseMarkdown(data []byte) *page {
+	content := string(data)
+	var title, icon, cover string
+	var created, modified apidto.Time
+
+	if strings.HasPrefix(content, "---") {
+		parts := strings.SplitN(content, "\n---", 2)
+		if len(parts) == 2 {
+			frontMatter := parts[0][4:]
+			content = strings.TrimLeft(parts[1], "\n")
+			for line := range strings.SplitSeq(frontMatter, "\n") {
+				switch {
+				case strings.HasPrefix(line, "title:"):
+					title = strings.TrimSpace(strings.TrimPrefix(line, "title:"))
+				case strings.HasPrefix(line, "created:"):
+					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "created:"))
+					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
+						created = apidto.FromTime(t)
+					}
+				case strings.HasPrefix(line, "modified:"):
+					dateStr := strings.TrimSpace(strings.TrimPrefix(line, "modified:"))
+					if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
+						modified = apidto.FromTime(t)
+					}
+				case strings.HasPrefix(line, "icon:"):
+					icon = strings.TrimSpace(strings.TrimPrefix(line, "icon:"))
+				case strings.HasPrefix(line, "cover:"):
+					cover = strings.TrimSpace(strings.TrimPrefix(line, "cover:"))
+				}
+			}
+		}
+	}
+
+	if created.IsZero() {
+		created = apidto.Now()
+	}
+	if modified.IsZero() {
+		modified = apidto.Now()
+	}
+
+	return &page{
+		title:    title,
+		content:  content,
+		created:  created,
+		modified: modified,
+		icon:     icon,
+		cover:    cover,
+	}
+}
+
+func formatMarkdownFile(p *page) []byte {
+	var buf bytes.Buffer
+	buf.WriteString("---")
+	buf.WriteString("\ntitle: " + p.title + "\n")
+	buf.WriteString("created: " + p.created.AsTime().Format(time.RFC3339) + "\n")
+	buf.WriteString("modified: " + p.modified.AsTime().Format(time.RFC3339) + "\n")
+	if len(p.tags) > 0 {
+		buf.WriteString("tags: [" + strings.Join(p.tags, ", ") + "]\n")
+	}
+	if p.icon != "" {
+		buf.WriteString("icon: " + p.icon + "\n")
+	}
+	if p.cover != "" {
+		buf.WriteString("cover: " + p.cover + "\n")
+	}
+	buf.WriteString("---")
+	buf.WriteString("\n\n")
+	buf.WriteString(p.content)
+	return buf.Bytes()
+}
+
+// ExtractLinkedNodeIDs extracts all node IDs from relative path links in markdown content.
+// Matches links like [text](../nodeID/index.md) and extracts the nodeID from the directory name.
+func ExtractLinkedNodeIDs(content string) []ksid.ID {
+	matches := relativeLinkRe.FindAllStringSubmatch(content, -1)
+	seen := make(map[string]struct{})
+	var ids []ksid.ID
+
+	for _, match := range matches {
+		if len(match) < 3 {
+			continue
+		}
+		href := match[2]
+		if strings.HasPrefix(href, "/") || strings.HasPrefix(href, "http") {
+			continue
+		}
+		nodeIDStr := filepath.Base(filepath.Dir(href))
+		if _, ok := seen[nodeIDStr]; ok {
+			continue
+		}
+		seen[nodeIDStr] = struct{}{}
+		id, err := ksid.Parse(nodeIDStr)
+		if err == nil && !id.IsZero() {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// importedTitle returns the title that the Notion import manifest, nodes.jsonl
+// at the workspace root, records for table id, or "" without one. The importer
+// stores no other copy of a table title. A title is presentation only: a
+// missing, unreadable or malformed manifest, an overlong line, or a malformed or
+// partial line yields no title for the affected entries and never fails a read.
+// Each manifest change is parsed and its failures logged once; the result stays
+// cached until the file's identity, size or modification time changes.
+//
+// TODO: imported table icons and covers are hidden. Mapper.MapDatabaseIconCover
+// downloads them, so they are stored and charged, but only nodes.jsonl records
+// them; this reads only titles, and metadata.json (contentv1.Table) has no icon
+// or cover field. Persist them where readTable reads them, or read them here.
+func (ws *WorkspaceFileStore) importedTitle(id ksid.ID) string {
+	manifest := filepath.Join(ws.wsDir, "nodes.jsonl")
+	st, err := os.Stat(manifest)
+	ws.titlesMu.Lock()
+	defer ws.titlesMu.Unlock()
+	c := &ws.importTitles
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		*c = importTitles{}
+	case err != nil:
+		if c.failure != err.Error() {
+			slog.Warn("Import manifest unavailable; imported tables show no title", "err", err)
+		}
+		*c = importTitles{failure: err.Error()}
+	case c.info == nil || !os.SameFile(c.info, st) || c.info.Size() != st.Size() || !c.info.ModTime().Equal(st.ModTime()):
+		titles, bad, err := readManifestTitles(manifest)
+		if err != nil || bad > 0 {
+			slog.Warn("Import manifest partly unreadable; affected tables show no title", "path", manifest, "skipped_lines", bad, "err", err)
+		}
+		*c = importTitles{info: st, titles: titles}
+	}
+	return c.titles[id]
+}
+
+// writeTable writes table metadata without committing.
+func (ws *WorkspaceFileStore) writeTable(node *Node, isNew bool) error {
+	tables, err := ws.checkTableShape(node.ID, node.Properties)
+	if err != nil {
+		return err
+	}
+	parentID := node.ParentID
+	metadataFile := ws.tableMetadataFile(node.ID, parentID)
+
+	now := apidto.Now()
+	var created contentv1.Timestamp
+	if isNew {
+		created = contentv1.NewTimestamp(now)
+	} else if oldData, err := os.ReadFile(metadataFile); err == nil { //nolint:gosec // G304: metadataFile is constructed from validated id
+		// A rewrite keeps the table's creation time.
+		var old contentv1.Table
+		if err := json.Unmarshal(oldData, &old); err == nil {
+			created = old.Created
+		}
+	}
+	data, err := marshalTableMetadata(node.Title, created, now, node.Properties, node.Views)
+	if err != nil {
+		return err
+	}
+
+	if err := ws.admitFile(metadataFile, int64(len(data)), tables); err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(ws.pageDir(node.ID, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+		return fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	if err := storage.WriteFile(metadataFile, data); err != nil {
+		return fmt.Errorf("failed to write metadata: %w", err)
+	}
+	return nil
+}
+
+// appendRecord appends a record to a table without committing.
+func (ws *WorkspaceFileStore) appendRecord(tableID, tableParentID ksid.ID, record *contentv1.DataRecord) error {
+	recordsFile := ws.tableRecordsFile(tableID, tableParentID)
+
+	// A direct append can introduce the first JSONL table into an existing
+	// page directory. The storage boundary must charge that table slot too.
+	tables := 0
+	if _, err := os.Stat(recordsFile); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(ws.tableMetadataFile(tableID, tableParentID)); errors.Is(err, fs.ErrNotExist) {
+			tables = 1
+		} else if err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+
+	table, err := jsonldb.NewTable[*contentv1.DataRecord](recordsFile, nil)
+	if err != nil {
+		return fmt.Errorf("failed to open table: %w", err)
+	}
+	if table.Len() >= ws.quotas.MaxRecordsPerTable {
+		return &QuotaError{Scope: QuotaScopeWorkspace, Resource: "records per table", Limit: int64(ws.quotas.MaxRecordsPerTable)}
+	}
+
+	line, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if err := ws.admitGrowth(0, tables, int64(len(line))); err != nil {
+		return err
+	}
+	if err := table.Append(record); err != nil {
+		return fmt.Errorf("failed to append record: %w", err)
+	}
+	return nil
+}
+
+// saveAsset streams an asset without committing.
+func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName string, data io.Reader, size int64) (*Asset, error) {
+	if size < 0 {
+		return nil, errors.New("negative asset size")
+	}
+	filePath, err := ws.assetPath(nodeID, parentID, assetName)
+	if err != nil {
+		return nil, err
+	}
+	old, err := fileBytes(filePath)
+	if err != nil {
+		return nil, err
+	}
+	if err := quotaGrowth("asset bytes", old, size, ws.quotas.MaxAssetSizeBytes); err != nil {
+		return nil, err
+	}
+	if err := ws.admitFile(filePath, size, 0); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+		return nil, fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	if err := storage.WriteFileReader(filePath, data, size); err != nil {
+		return nil, fmt.Errorf("failed to write asset: %w", err)
+	}
+
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat asset: %w", err)
+	}
+
+	return &Asset{
+		ID:       assetName,
+		Name:     assetName,
+		MimeType: mime.TypeByExtension(filepath.Ext(assetName)),
+		Size:     info.Size(),
+		Created:  apidto.FromTime(info.ModTime()),
+		Path:     filePath,
+	}, nil
+}
+
+// deleteAsset deletes an asset without committing.
+func (ws *WorkspaceFileStore) deleteAsset(nodeID, parentID ksid.ID, assetName string) error {
+	filePath, err := ws.assetPath(nodeID, parentID, assetName)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(filePath); err != nil {
+		if os.IsNotExist(err) {
+			return errAssetNotFound
+		}
+		return fmt.Errorf("failed to delete asset: %w", err)
+	}
+	return ws.remeasure()
+}
+
+// createNode creates a new node without committing.
+// If parentID is zero, the node is created at the root level.
+// Otherwise, it is created under the parent directory.
+func (ws *WorkspaceFileStore) createNode(title string, nodeType NodeType, parentID ksid.ID) (*Node, []string, error) {
+	id := ksid.NewID()
+	now := apidto.Now()
+
+	node := &Node{
+		ID:       id,
+		ParentID: parentID,
+		Title:    title,
+		Type:     nodeType,
+		Created:  now,
+		Modified: now,
+	}
+
+	// Calculate total storage needed before writing
+	var totalSize int64
+	var pageData []byte
+	var metadataData []byte
+	pages, tables := 0, 0
+
+	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
+		pages = 1
+		p := &page{
+			title:    title,
+			content:  "",
+			created:  now,
+			modified: now,
+		}
+		pageData = formatMarkdownFile(p)
+		totalSize += int64(len(pageData))
+	}
+
+	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
+		tables = 1
+		var err error
+		metadataData, err = marshalTableMetadata(title, contentv1.NewTimestamp(now), now, nil, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		totalSize += int64(len(metadataData))
+	}
+
+	// Admit the whole node before writing any files.
+	if err := ws.admitGrowth(pages, tables, totalSize); err != nil {
+		return nil, nil, err
+	}
+
+	var files []string
+
+	if nodeType == NodeTypeDocument || nodeType == NodeTypeHybrid {
+		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
+		}
+
+		if err := storage.WriteFile(ws.pageIndexFile(id, parentID), pageData); err != nil {
+			return nil, nil, fmt.Errorf("failed to write page: %w", err)
+		}
+		files = append(files, ws.gitPath(parentID, id, "index.md"))
+	}
+
+	if nodeType == NodeTypeTable || nodeType == NodeTypeHybrid {
+		if err := os.MkdirAll(ws.pageDir(id, parentID), 0o755); err != nil { //nolint:gosec // G301: 0o755 is intentional for user data directories
+			return nil, nil, fmt.Errorf("failed to create directory: %w", err)
+		}
+
+		if err := storage.WriteFile(ws.tableMetadataFile(id, parentID), metadataData); err != nil {
+			return nil, nil, fmt.Errorf("failed to write metadata: %w", err)
+		}
+		files = append(files, ws.gitPath(parentID, id, "metadata.json"))
+	}
+
+	ws.setParent(id, parentID)
+
+	return node, files, nil
+}
+
 func (ws *WorkspaceFileStore) listNodeSummaries(ctx context.Context, parent *ksid.ID, after ksid.ID, limit int) (out NodeSummaryPage, err error) {
 	if limit < 1 || limit > 100 {
 		return out, errors.New("invalid node page size")
@@ -2316,25 +2328,6 @@ func (ws *WorkspaceFileStore) listNodeSummaries(ctx context.Context, parent *ksi
 		out.Next = selected[len(selected)-1]
 	}
 	return out, nil
-}
-
-// NodeParent reads indexed ancestry without loading node content or metadata.
-// It shares the repository read boundary with the discovery projection.
-func (ws *WorkspaceFileStore) NodeParent(ctx context.Context, id ksid.ID) (parent ksid.ID, err error) {
-	err = ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
-		parent, _, err = ws.indexedNodePath(ctx, id)
-		return err
-	})
-	return parent, err
-}
-
-// ReadNodeSummary reads bounded metadata without loading or hashing the body.
-func (ws *WorkspaceFileStore) ReadNodeSummary(ctx context.Context, id ksid.ID) (out *Node, err error) {
-	err = ws.repo.ReadTx(ctx, func(*git.SavedFiles) error {
-		out, err = ws.readNodeSummary(ctx, id, MaxSnapshotMetadataBytes)
-		return err
-	})
-	return out, err
 }
 
 // readNodeSummary reads an indexed node's summary; limit bounds its table

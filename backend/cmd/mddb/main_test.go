@@ -55,8 +55,12 @@ func TestRunNotificationCleanup(t *testing.T) {
 }
 
 func TestRunAutoUpdate(t *testing.T) {
+	t.Parallel()
+
 	for _, version := range []string{"devel", "1.0.0+dirty", "0.0.0-20261109120000-abcdef123456", "1.0.0"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				u, err := autoupdate.New(autoupdate.Config{
 					Repository: "maruel/mddb", CurrentVersion: version, Binary: "mddb",
@@ -85,7 +89,11 @@ func TestRunAutoUpdate(t *testing.T) {
 }
 
 func TestShutdownHTTPServer(t *testing.T) {
+	t.Parallel()
+
 	t.Run("graceful", func(t *testing.T) {
+		t.Parallel()
+
 		idle := make(chan struct{})
 		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
@@ -119,6 +127,8 @@ func TestShutdownHTTPServer(t *testing.T) {
 		}
 	})
 	t.Run("stalled body", func(t *testing.T) {
+		t.Parallel()
+
 		entered := make(chan struct{})
 		finished := make(chan error, 1)
 		srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -130,7 +140,7 @@ func TestShutdownHTTPServer(t *testing.T) {
 			panic(http.ErrAbortHandler)
 		}))
 		t.Cleanup(srv.Close)
-		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", srv.Listener.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,6 +170,8 @@ func TestShutdownHTTPServer(t *testing.T) {
 }
 
 func TestRunSessionMaintenance(t *testing.T) {
+	t.Parallel()
+
 	// ksid needs real time: the synctest epoch precedes it.
 	user, early, late, current := ksid.NewID(), ksid.NewID(), ksid.NewID(), ksid.NewID()
 	synctest.Test(t, func(t *testing.T) {

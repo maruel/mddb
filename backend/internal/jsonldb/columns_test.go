@@ -15,8 +15,14 @@ import (
 
 // TestSchemaHeader tests the schemaHeader type and its methods.
 func TestSchemaHeader(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			tests := []struct {
 				name   string
 				header jsonldbv1.SchemaHeader
@@ -56,6 +62,8 @@ func TestSchemaHeader(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+
 					if err := tt.header.Validate(); err != nil {
 						t.Errorf("Validate() error = %v, want nil", err)
 					}
@@ -64,6 +72,8 @@ func TestSchemaHeader(t *testing.T) {
 		})
 
 		t.Run("errors", func(t *testing.T) {
+			t.Parallel()
+
 			tests := []struct {
 				name   string
 				header jsonldbv1.SchemaHeader
@@ -108,6 +118,8 @@ func TestSchemaHeader(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+
 					if err := tt.header.Validate(); err == nil {
 						t.Error("Validate() expected error, got nil")
 					}
@@ -130,9 +142,15 @@ func (s schemaTestStruct) Validate() error         { return nil }
 // TestSchemaFromType tests schemaFromType indirectly through Table creation.
 // Direct testing of schemaFromType is limited due to jsonschema library behavior.
 func TestSchemaFromType(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		// Test that NewTable successfully creates schema for testRow type
 		t.Run("creates schema through table with pointer type", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "schema.jsonl")
 			table, err := NewTable[*testRow](path, nil)
 			if err != nil {
@@ -162,6 +180,8 @@ func TestSchemaFromType(t *testing.T) {
 
 		// Test with value type (non-pointer struct)
 		t.Run("creates schema for value type", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "value.jsonl")
 			table, err := NewTable[schemaTestStruct](path, nil)
 			if err != nil {
@@ -175,6 +195,8 @@ func TestSchemaFromType(t *testing.T) {
 
 		// Test with validatingRow type
 		t.Run("creates schema for validating row type", func(t *testing.T) {
+			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "validating.jsonl")
 			table, err := NewTable[*validatingRow](path, nil)
 			if err != nil {
@@ -188,6 +210,8 @@ func TestSchemaFromType(t *testing.T) {
 
 		// Direct test of schemaFromType with struct type (non-pointer)
 		t.Run("schemaFromType with struct type", func(t *testing.T) {
+			t.Parallel()
+
 			columns, err := schemaFromType[schemaTestStruct]()
 			if err != nil {
 				t.Fatalf("schemaFromType error: %v", err)
@@ -198,6 +222,8 @@ func TestSchemaFromType(t *testing.T) {
 
 		// Direct test of schemaFromType with pointer to struct
 		t.Run("schemaFromType with pointer to struct", func(t *testing.T) {
+			t.Parallel()
+
 			columns, err := schemaFromType[*testRow]()
 			if err != nil {
 				t.Fatalf("schemaFromType error: %v", err)
@@ -208,7 +234,11 @@ func TestSchemaFromType(t *testing.T) {
 	})
 
 	t.Run("errors", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("non-struct type", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := schemaFromType[int]()
 			if err == nil {
 				t.Error("schemaFromType(int) expected error, got nil")
@@ -216,6 +246,8 @@ func TestSchemaFromType(t *testing.T) {
 		})
 
 		t.Run("pointer to non-struct", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := schemaFromType[*int]()
 			if err == nil {
 				t.Error("schemaFromType(*int) expected error, got nil")
@@ -223,6 +255,8 @@ func TestSchemaFromType(t *testing.T) {
 		})
 
 		t.Run("slice type", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := schemaFromType[[]int]()
 			if err == nil {
 				t.Error("schemaFromType([]int) expected error, got nil")
@@ -230,6 +264,8 @@ func TestSchemaFromType(t *testing.T) {
 		})
 
 		t.Run("map type", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := schemaFromType[map[string]int]()
 			if err == nil {
 				t.Error("schemaFromType(map) expected error, got nil")
@@ -240,7 +276,11 @@ func TestSchemaFromType(t *testing.T) {
 
 // TestJsonFieldName tests the jsonFieldName helper function.
 func TestJsonFieldName(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		type testStruct struct {
 			NoTag      string
 			WithTag    string `json:"custom_name"`
@@ -267,6 +307,8 @@ func TestJsonFieldName(t *testing.T) {
 		typ := reflect.TypeFor[testStruct]()
 		for _, tt := range tests {
 			t.Run(tt.fieldName, func(t *testing.T) {
+				t.Parallel()
+
 				field, _ := typ.FieldByName(tt.fieldName)
 				got := jsonFieldName(&field)
 				if got != tt.want {
@@ -279,7 +321,11 @@ func TestJsonFieldName(t *testing.T) {
 
 // TestGoTypeToColumnType tests the goTypeToColumnType helper function.
 func TestGoTypeToColumnType(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name string
 			typ  reflect.Type
@@ -327,6 +373,8 @@ func TestGoTypeToColumnType(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := goTypeToColumnType(tt.typ)
 				if got != tt.want {
 					t.Errorf("goTypeToColumnType(%v) = %q, want %q", tt.typ, got, tt.want)

@@ -25,13 +25,12 @@ type GitRemoteHandler struct {
 }
 
 // GetGitRemote returns the git remote for a workspace, or null if none exists.
-//
-// TODO: "no remote configured" is a nil response with a nil error, which
-// needs a nilnil suppression and answers a null body, while the generated SDK
-// declares getGitRemote as Promise<GitRemoteResponse>. Return a response that
-// states the absence explicitly; changing the body breaks v1 clients, so it
-// needs a v2 route.
 func (h *GitRemoteHandler) GetGitRemote(ctx context.Context, wsID ksid.ID, _ *identityv1.User, _ *dto.GetGitRemoteRequest) (*dto.GitRemoteResponse, error) {
+	// TODO: "no remote configured" is a nil response with a nil error, which
+	// needs a nilnil suppression and answers a null body, while the generated SDK
+	// declares getGitRemote as Promise<GitRemoteResponse>. Return a response that
+	// states the absence explicitly; changing the body breaks v1 clients, so it
+	// needs a v2 route.
 	ws, err := h.Svc.Workspace.Get(wsID)
 	if err != nil {
 		return nil, err
@@ -76,19 +75,6 @@ func (h *GitRemoteHandler) UpdateGitRemote(ctx context.Context, wsID ksid.ID, _ 
 	}
 
 	return gitRemoteToResponse(wsID, &ws.GitRemote), nil
-}
-
-// getAuthURL returns the remote URL with authentication injected.
-// For github_app remotes, it fetches a fresh installation token.
-func (h *GitRemoteHandler) getAuthURL(ctx context.Context, remote *identityv1.GitRemote) (string, error) {
-	if remote.AuthType == "github_app" && h.GitHubApp != nil {
-		token, _, err := h.GitHubApp.GetInstallationToken(ctx, remote.InstallationID)
-		if err != nil {
-			return "", fmt.Errorf("get installation token: %w", err)
-		}
-		return fmt.Sprintf("https://x-access-token:%s@github.com/%s/%s.git", token, remote.RepoOwner, remote.RepoName), nil
-	}
-	return git.InjectTokenInURL(remote.URL, remote.Token, remote.Type), nil
 }
 
 // PushGit pushes changes to the git remote.
@@ -279,4 +265,17 @@ func (h *GitRemoteHandler) DeleteGitRemote(ctx context.Context, wsID ksid.ID, _ 
 	}
 
 	return &dto.OkResponse{Ok: true}, nil
+}
+
+// getAuthURL returns the remote URL with authentication injected.
+// For github_app remotes, it fetches a fresh installation token.
+func (h *GitRemoteHandler) getAuthURL(ctx context.Context, remote *identityv1.GitRemote) (string, error) {
+	if remote.AuthType == "github_app" && h.GitHubApp != nil {
+		token, _, err := h.GitHubApp.GetInstallationToken(ctx, remote.InstallationID)
+		if err != nil {
+			return "", fmt.Errorf("get installation token: %w", err)
+		}
+		return fmt.Sprintf("https://x-access-token:%s@github.com/%s/%s.git", token, remote.RepoOwner, remote.RepoName), nil
+	}
+	return git.InjectTokenInURL(remote.URL, remote.Token, remote.Type), nil
 }

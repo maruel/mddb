@@ -1,4 +1,5 @@
 // SDK route coverage tests compare the generated client specification with registered wrapped endpoints.
+
 package server
 
 import (
@@ -13,6 +14,8 @@ import (
 )
 
 func TestSDKRoutesMatchRouter(t *testing.T) {
+	t.Parallel()
+
 	file, err := parser.ParseFile(token.NewFileSet(), "router.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)

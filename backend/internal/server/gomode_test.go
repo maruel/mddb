@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -78,6 +79,7 @@ func (b *testVoiceChoiceBridge) HandleChoiceOffer(ctx context.Context, sdp, choi
 	return b.HandleOffer(ctx, sdp)
 }
 
+//nolint:paralleltest,tparallel // Later statements of this test depend on its subtests having finished.
 func TestGoModeVoiceGateway(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -751,6 +753,8 @@ func TestGoModeMCPRefusalsMatchHTTP(t *testing.T) {
 		},
 	} {
 		t.Run(c.tool, func(t *testing.T) {
+			t.Parallel()
+
 			var httpErr dto.ErrorResponse
 			if code := env.doJSON(t, http.MethodPost, base+c.route, c.body(), &httpErr, token); code != http.StatusTooManyRequests {
 				t.Fatalf("HTTP %s = %d %+v, want 429", c.route, code, httpErr)
@@ -828,6 +832,8 @@ func TestGoModeMCPWriteRate(t *testing.T) {
 
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			a := accounts[i]
 			before := roots(t, a)
 			c.first(t, a)
@@ -933,14 +939,13 @@ type mcpTestResponse struct {
 
 func mcpResponseAt(t testing.TB, e *testEnv, token, endpoint, method string, params map[string]any, name string) mcpTestResponse {
 	meta, _ := params["_meta"].(map[string]any)
-	params["_meta"] = map[string]any{
+	full := map[string]any{
 		"io.modelcontextprotocol/protocolVersion":    mcp.ProtocolVersion,
 		"io.modelcontextprotocol/clientInfo":         map[string]string{"name": "mddb-test", "version": "1"},
 		"io.modelcontextprotocol/clientCapabilities": map[string]any{},
 	}
-	for key, value := range meta {
-		params["_meta"].(map[string]any)[key] = value
-	}
+	maps.Copy(full, meta)
+	params["_meta"] = full
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": "1", "method": method, "params": params})
 	if err != nil {
 		t.Fatalf("marshal MCP request: %v", err)

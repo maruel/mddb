@@ -13,9 +13,15 @@ import (
 )
 
 func TestWorkspaceIndex(t *testing.T) {
+	t.Parallel()
+
 	for _, b := range backends {
 		t.Run(b.name, func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("UnresolvedMerge", func(t *testing.T) {
+				t.Parallel()
+
 				mgr, repo, dir, node := workspaceIndexFixture(t, b.backend, []string{"index.md"})
 				branch := strings.TrimSpace(string(workspaceGit(t, dir, "branch", "--show-current")))
 				workspaceGit(t, dir, "checkout", "-b", "other")
@@ -29,7 +35,7 @@ func TestWorkspaceIndex(t *testing.T) {
 					t.Fatal(err)
 				}
 				workspaceGit(t, dir, "commit", "-am", "current branch")
-				if out, err := gitOutput(dir, "merge", "other"); err == nil {
+				if out, err := gitOutput(t.Context(), dir, "merge", "other"); err == nil {
 					t.Fatalf("fixture did not conflict: %s", out)
 				}
 				head := workspaceGit(t, dir, "rev-parse", "HEAD")
@@ -69,6 +75,8 @@ func TestWorkspaceIndex(t *testing.T) {
 				}
 			})
 			t.Run("LiteralDeletedMetacharacter", func(t *testing.T) {
+				t.Parallel()
+
 				mgr, repo, dir, node := workspaceIndexFixture(t, b.backend, []string{"*"})
 				if err := os.Remove(filepath.Join(dir, node, "*")); err != nil {
 					t.Fatal(err)
@@ -98,6 +106,8 @@ func TestWorkspaceIndex(t *testing.T) {
 				}
 			})
 			t.Run("WhollyStagedDeletion", func(t *testing.T) {
+				t.Parallel()
+
 				mgr, repo, dir, node := workspaceIndexFixture(t, b.backend, []string{"index.md"})
 				workspaceGit(t, dir, "rm", "--", node+"/index.md")
 				if err := repo.Push(t.Context(), "missing", ""); err == nil {
@@ -118,6 +128,8 @@ func TestWorkspaceIndex(t *testing.T) {
 				}
 			})
 			t.Run("UnsafeStagedRename", func(t *testing.T) {
+				t.Parallel()
+
 				mgr, repo, dir, node := workspaceIndexFixture(t, b.backend, []string{"index.md"})
 				scratch := filepath.Join(dir, "scratch")
 				if err := os.WriteFile(scratch, []byte("tracked scratch"), 0o600); err != nil {
@@ -187,7 +199,7 @@ func workspaceIndexFixture(t *testing.T, backend Backend, files []string) (mgr *
 }
 
 func workspaceGit(t *testing.T, dir string, args ...string) []byte {
-	out, err := gitOutput(dir, args...)
+	out, err := gitOutput(t.Context(), dir, args...)
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}

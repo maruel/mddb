@@ -41,7 +41,7 @@ func TestRows(t *testing.T) {
 		"Session":                     &Session{ID: 2, UserID: 4, TokenHash: "h", DeviceInfo: "d", IPAddress: "203.0.113.5", CountryCode: "CA", Created: at, LastUsed: at, ExpiresAt: at, RevokedAt: at},
 		"Session/live":                &Session{ID: 2, UserID: 4, TokenHash: "h", Created: at, LastUsed: at, ExpiresAt: at},
 		"StoredUser":                  &StoredUser{User: user, PasswordHash: "hash"},
-		"StoredUser/minimal":          &StoredUser{User: User{ID: 2, Email: "a@example.com", Name: "A"}},
+		"StoredUser/minimal":          &StoredUser{ID: 2, Email: "a@example.com", Name: "A"},
 		"Workspace":                   &Workspace{ID: 2, OrganizationID: 4, Name: "W", Quotas: quotas, Settings: WorkspaceSettings{AllowedDomains: []string{"example.com"}, PublicAccess: true, GitAutoPush: true}, GitRemote: GitRemote{URL: "https://github.com/o/r", Type: "github", AuthType: "github_app", InstallationID: 9, RepoOwner: "o", RepoName: "r", Branch: "main", SyncStatus: "idle", Created: at, LastSync: at}, Created: at},
 		"Workspace/local":             &Workspace{ID: 2, OrganizationID: 4, Name: "W", Created: at},
 		"WorkspaceInvitation":         &WorkspaceInvitation{ID: 2, WorkspaceID: 4, Email: "a@example.com", Role: WSRoleAdmin, Token: "t", InvitedBy: 6, ExpiresAt: at, Created: at, ClaimedBy: 8, AcceptedAt: at},

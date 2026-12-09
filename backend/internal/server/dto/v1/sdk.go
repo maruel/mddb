@@ -1,4 +1,5 @@
 // SDK generation specification for mddb HTTP routes.
+
 package dto
 
 import (

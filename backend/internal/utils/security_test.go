@@ -7,7 +7,11 @@ import (
 )
 
 func TestGenerateToken(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Length", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name   string
 			length int
@@ -19,6 +23,8 @@ func TestGenerateToken(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				token, err := GenerateToken(tt.length)
 				if err != nil {
 					t.Fatalf("GenerateToken(%d) returned error: %v", tt.length, err)
@@ -34,6 +40,8 @@ func TestGenerateToken(t *testing.T) {
 	})
 
 	t.Run("Randomness", func(t *testing.T) {
+		t.Parallel()
+
 		length := 16
 		token1, err := GenerateToken(length)
 		if err != nil {

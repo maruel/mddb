@@ -185,8 +185,14 @@ func TestServerConfig(t *testing.T) {
 }
 
 func TestServerQuotas(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			q := storagev1.ServerQuotas{ResourceQuotas: DefaultResourceQuotas()}
 			if err := q.Validate(); err != nil {
 				t.Fatalf("zero non-resource capacities should be unlimited: %v", err)
@@ -196,7 +202,10 @@ func TestServerQuotas(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+		//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for _, field := range []string{"MaxRequestBodyBytes", "MaxSessionsPerUser", "MaxOrganizations", "MaxWorkspaces", "MaxUsers", "MaxTotalStorageBytes", "MaxEgressBandwidthBps", "NotificationRetentionDays", "MaxNotificationsPerUser"} {
 				t.Run(field, func(t *testing.T) {
 					q := DefaultServerQuotas(false)
@@ -216,8 +225,14 @@ func TestServerQuotas(t *testing.T) {
 }
 
 func TestRateLimits(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			for _, r := range []storagev1.RateLimits{{}, DefaultRateLimits()} {
 				if err := r.Validate(); err != nil {
 					t.Fatal(err)
@@ -225,8 +240,12 @@ func TestRateLimits(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for _, field := range []string{"AuthRatePerMin", "WriteRatePerMin", "ReadAuthRatePerMin", "ReadUnauthRatePerMin"} {
 				t.Run(field, func(t *testing.T) {
+					t.Parallel()
+
 					r := DefaultRateLimits()
 					reflect.ValueOf(&r).Elem().FieldByName(field).SetInt(-1)
 					if err := r.Validate(); err == nil {

@@ -32,11 +32,15 @@ func (f *failingWriter) SetWriteDeadline(t time.Time) error {
 }
 
 func TestCompressMiddleware(t *testing.T) {
+	t.Parallel()
+
 	t.Run("compresses", func(t *testing.T) {
+		t.Parallel()
+
 		h := compressMiddleware(testlog.New(t), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("hello"))
 		}))
-		r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 		r.Header.Set("Accept-Encoding", "gzip")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -49,6 +53,8 @@ func TestCompressMiddleware(t *testing.T) {
 	})
 
 	t.Run("compresses after early hints", func(t *testing.T) {
+		t.Parallel()
+
 		srv := httptest.NewServer(compressMiddleware(testlog.New(t), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Add("Link", "</app.js>; rel=preload")
 			w.WriteHeader(http.StatusEarlyHints)
@@ -74,6 +80,8 @@ func TestCompressMiddleware(t *testing.T) {
 	})
 
 	t.Run("bodyless", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name   string
 			method string
@@ -87,10 +95,12 @@ func TestCompressMiddleware(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				h := compressMiddleware(testlog.New(t), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					w.WriteHeader(tc.status)
 				}))
-				r := httptest.NewRequest(tc.method, "/", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), tc.method, "/", http.NoBody)
 				r.Header.Set("Accept-Encoding", "gzip")
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, r)
@@ -106,8 +116,14 @@ func TestCompressMiddleware(t *testing.T) {
 }
 
 func TestCompressWriter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("FlushError", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("reports a connection flush error", func(t *testing.T) {
+			t.Parallel()
+
 			errConn := errors.New("connection reset")
 			cw := &compressWriter{ResponseWriter: &failingWriter{ResponseRecorder: httptest.NewRecorder(), err: errConn}, encoding: "gzip"}
 			if err := cw.FlushError(); !errors.Is(err, errConn) {
@@ -115,6 +131,8 @@ func TestCompressWriter(t *testing.T) {
 			}
 		})
 		t.Run("reaches the connection through wrappers", func(t *testing.T) {
+			t.Parallel()
+
 			errConn := errors.New("connection reset")
 			inner := &failingWriter{ResponseRecorder: httptest.NewRecorder(), err: errConn}
 			cw := &compressWriter{ResponseWriter: &bandwidthWriter{ResponseWriter: inner, ctx: t.Context()}, encoding: "gzip"}
@@ -133,14 +151,18 @@ func TestCompressWriter(t *testing.T) {
 	})
 
 	t.Run("finish", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("logs a failure closing the compressor", func(t *testing.T) {
+			t.Parallel()
+
 			var logs bytes.Buffer
 
 			errConn := errors.New("connection reset")
 			h := compressMiddleware(slog.New(slog.NewTextHandler(&logs, nil)), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("hello"))
 			}))
-			r := httptest.NewRequest(http.MethodGet, "/secret?token=abc", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/secret?token=abc", http.NoBody)
 			r.Header.Set("Accept-Encoding", "gzip")
 			h.ServeHTTP(&failingWriter{ResponseRecorder: httptest.NewRecorder(), err: errConn}, r)
 

@@ -17,8 +17,12 @@ import (
 )
 
 func TestInvitationEmailOwnership(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"org", "ws"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+
 			e := setupTestEnv(t)
 			register := func(email string) dto.AuthResponse {
 				var out dto.AuthResponse
@@ -132,6 +136,8 @@ func TestInvitationEmailOwnership(t *testing.T) {
 }
 
 func TestBearerInvitationLinks(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"org", "ws"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()

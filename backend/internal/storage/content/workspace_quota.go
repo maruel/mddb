@@ -50,7 +50,7 @@ func (e *QuotaError) Error() string {
 func (e *QuotaError) Unwrap() error { return errQuotaExceeded }
 
 // ImportedNode is one hosted-import node in the importer's saved-file format;
-// WorkspaceFileStore.ImportNode defines its admission. A nil Page, Metadata,
+// [WorkspaceFileStore.ImportNode] defines its admission. A nil Page, Metadata,
 // or Table leaves that file unchanged.
 type ImportedNode struct {
 	ID ksid.ID

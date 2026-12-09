@@ -9,11 +9,15 @@ import (
 )
 
 func TestNewLimiters(t *testing.T) {
+	t.Parallel()
+
 	limits := storagev1.RateLimits{AuthRatePerMin: 1, WriteRatePerMin: 2, ReadAuthRatePerMin: 3, ReadUnauthRatePerMin: 4}
 	rates := func(l *Limiters) [4]int {
 		return [4]int{l.Auth.Limiter.Allow("k").Limit, l.Write.Limiter.Allow("k").Limit, l.ReadAuth.Limiter.Allow("k").Limit, l.ReadUnauth.Limiter.Allow("k").Limit}
 	}
 	t.Run("production limits keep the stored rates and scope each tier", func(t *testing.T) {
+		t.Parallel()
+
 		l := NewLimiters(limits, false)
 		if got := rates(l); got != [4]int{1, 2, 3, 4} {
 			t.Errorf("got rates %v", got)
@@ -23,6 +27,8 @@ func TestNewLimiters(t *testing.T) {
 		}
 	})
 	t.Run("an update keeps the e2e multiplier", func(t *testing.T) {
+		t.Parallel()
+
 		l := NewLimiters(limits, true)
 		if got := rates(l); got != [4]int{10000, 20000, 30000, 40000} {
 			t.Errorf("got rates %v", got)
@@ -35,8 +41,12 @@ func TestNewLimiters(t *testing.T) {
 }
 
 func TestLimiters(t *testing.T) {
+	t.Parallel()
+
 	limits := storagev1.RateLimits{AuthRatePerMin: 5, WriteRatePerMin: 60, ReadAuthRatePerMin: 30000, ReadUnauthRatePerMin: 6000}
 	t.Run("MatchUnauth", func(t *testing.T) {
+		t.Parallel()
+
 		limiters := NewLimiters(limits, false)
 
 		tests := []struct {
@@ -56,6 +66,8 @@ func TestLimiters(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+				t.Parallel()
+
 				tier := limiters.MatchUnauth(tt.method, tt.path)
 				if tt.wantTier == "" {
 					if tier != nil {
@@ -73,6 +85,8 @@ func TestLimiters(t *testing.T) {
 	})
 
 	t.Run("MatchAuth", func(t *testing.T) {
+		t.Parallel()
+
 		limiters := NewLimiters(limits, false)
 
 		tests := []struct {
@@ -94,6 +108,8 @@ func TestLimiters(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+				t.Parallel()
+
 				tier := limiters.MatchAuth(tt.method, tt.path)
 				if tt.wantTier == "" {
 					if tier != nil {
@@ -112,6 +128,8 @@ func TestLimiters(t *testing.T) {
 }
 
 func TestIsAuthEndpoint(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		method string
 		path   string
@@ -129,6 +147,8 @@ func TestIsAuthEndpoint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+			t.Parallel()
+
 			got := isAuthEndpoint(tt.method, tt.path)
 			if got != tt.want {
 				t.Errorf("isAuthEndpoint(%s, %s) = %v, want %v", tt.method, tt.path, got, tt.want)
@@ -138,6 +158,8 @@ func TestIsAuthEndpoint(t *testing.T) {
 }
 
 func TestBuildKey(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		scope      Scope
 		identifier string
@@ -152,6 +174,8 @@ func TestBuildKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
+
 			got := BuildKey(tt.scope, tt.identifier, tt.tierName)
 			if got != tt.want {
 				t.Errorf("BuildKey() = %s, want %s", got, tt.want)

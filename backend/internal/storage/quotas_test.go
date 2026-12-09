@@ -9,6 +9,8 @@ import (
 )
 
 func TestMinEffective(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		vals []int
@@ -24,6 +26,8 @@ func TestMinEffective(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := minEffective(tt.vals...)
 			if got != tt.want {
 				t.Errorf("minEffective(%v) = %d, want %d", tt.vals, got, tt.want)
@@ -33,6 +37,8 @@ func TestMinEffective(t *testing.T) {
 }
 
 func TestMinEffectiveInt64(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		vals []int64
@@ -46,6 +52,8 @@ func TestMinEffectiveInt64(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := minEffectiveInt64(tt.vals...)
 			if got != tt.want {
 				t.Errorf("minEffectiveInt64(%v) = %d, want %d", tt.vals, got, tt.want)
@@ -55,6 +63,8 @@ func TestMinEffectiveInt64(t *testing.T) {
 }
 
 func TestEffectiveQuotas(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		server storagev1.ResourceQuotas
@@ -115,6 +125,8 @@ func TestEffectiveQuotas(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := EffectiveQuotas(tt.server, tt.org, tt.ws)
 			if got != tt.want {
 				t.Errorf("EffectiveQuotas() = %+v, want %+v", got, tt.want)
@@ -129,6 +141,8 @@ func TestEffectiveQuotas(t *testing.T) {
 // Previously, passing ResourceQuotas{} (all zeros) would cause every field to resolve
 // to 0 ("disabled"), hiding the real server/org limits from the UI.
 func TestEffectiveParentLimits(t *testing.T) {
+	t.Parallel()
+
 	server := DefaultResourceQuotas() // all positive defaults
 	tests := []struct {
 		name string
@@ -148,6 +162,8 @@ func TestEffectiveParentLimits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := EffectiveQuotas(server, tt.org, AllInheritResourceQuotas())
 			if got != tt.want {
 				t.Errorf("EffectiveQuotas(server, org, AllInherit) = %+v, want %+v", got, tt.want)
@@ -157,8 +173,14 @@ func TestEffectiveParentLimits(t *testing.T) {
 }
 
 func TestResourceQuotas(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("inherit (-1) valid", func(t *testing.T) {
+			t.Parallel()
+
 			q := storagev1.ResourceQuotas{
 				MaxPages: -1, MaxStorageBytes: -1, MaxRecordsPerTable: -1,
 				MaxAssetSizeBytes: -1, MaxTablesPerWorkspace: -1, MaxColumnsPerTable: -1,
@@ -168,24 +190,32 @@ func TestResourceQuotas(t *testing.T) {
 			}
 		})
 		t.Run("disabled (0) valid", func(t *testing.T) {
+			t.Parallel()
+
 			q := storagev1.ResourceQuotas{}
 			if err := q.Validate(); err != nil {
 				t.Errorf("expected no error, got %v", err)
 			}
 		})
 		t.Run("positive valid", func(t *testing.T) {
+			t.Parallel()
+
 			q := DefaultResourceQuotas()
 			if err := q.Validate(); err != nil {
 				t.Errorf("expected no error, got %v", err)
 			}
 		})
 		t.Run("below -1 pages invalid", func(t *testing.T) {
+			t.Parallel()
+
 			q := storagev1.ResourceQuotas{MaxPages: -2}
 			if err := q.Validate(); err == nil {
 				t.Error("expected error for MaxPages < -1")
 			}
 		})
 		t.Run("below -1 storage invalid", func(t *testing.T) {
+			t.Parallel()
+
 			q := storagev1.ResourceQuotas{MaxStorageBytes: -2}
 			if err := q.Validate(); err == nil {
 				t.Error("expected error for MaxStorageBytes < -1")

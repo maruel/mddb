@@ -119,6 +119,8 @@ func TestBroker(t *testing.T) {
 		}
 	})
 	t.Run("ContextAdmissionAndScope", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			broker := NewBroker()
 			ws, user := ksid.NewID(), ksid.NewID()
@@ -284,6 +286,8 @@ func TestBroker(t *testing.T) {
 			}
 		})
 		t.Run("refuses cursors it cannot complete", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				b := NewBroker()
 				ws := ksid.NewID()
@@ -328,6 +332,8 @@ func TestBroker(t *testing.T) {
 			})
 		})
 		t.Run("resumes from where the reader's grant was first presented", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				b := NewBroker()
 				ws := ksid.NewID()
@@ -359,6 +365,8 @@ func TestBroker(t *testing.T) {
 			})
 		})
 		t.Run("keeps the history for replayRetention without subscribers", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				b := NewBroker()
 				ws := ksid.NewID()

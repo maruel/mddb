@@ -9,6 +9,7 @@ package server
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -114,7 +115,12 @@ func serveBrotli(w http.ResponseWriter, r *http.Request, dist fs.FS, clean, ct s
 	w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
 	w.Header().Set("Vary", "Accept-Encoding")
 	setCacheHeaders(w, "/"+clean)
-	http.ServeContent(w, r, clean, stat.ModTime(), f.(io.ReadSeeker))
+	content, ok := f.(io.ReadSeeker)
+	if !ok {
+		http.Error(w, "embedded asset is not seekable", http.StatusInternalServerError)
+		return
+	}
+	http.ServeContent(w, r, clean, stat.ModTime(), content)
 }
 
 // transcode decompresses the .br file and re-compresses to the target
@@ -122,7 +128,10 @@ func serveBrotli(w http.ResponseWriter, r *http.Request, dist fs.FS, clean, ct s
 func transcode(cache *sync.Map, dist fs.FS, clean, enc string) ([]byte, error) {
 	key := clean + "\x00" + enc
 	val, _ := cache.LoadOrStore(key, &transcodeEntry{})
-	entry := val.(*transcodeEntry)
+	entry, ok := val.(*transcodeEntry)
+	if !ok {
+		return nil, fmt.Errorf("transcode cache holds %T", val)
+	}
 	entry.once.Do(func() {
 		entry.data, entry.err = doTranscode(dist, clean, enc)
 	})
@@ -203,8 +212,8 @@ func setCacheHeaders(w http.ResponseWriter, urlPath string) {
 
 	// Get the filename from the path
 	filename := urlPath
-	if idx := strings.LastIndex(urlPath, "/"); idx >= 0 {
-		filename = urlPath[idx+1:]
+	if _, after, ok := strings.CutLast(urlPath, "/"); ok {
+		filename = after
 	}
 
 	// Service worker files must always be revalidated

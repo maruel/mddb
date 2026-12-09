@@ -1,4 +1,5 @@
-// Package bandwidth provides bandwidth rate limiting for egress traffic.
+// Tests for egress bandwidth rate limiting.
+
 package bandwidth
 
 import (
@@ -6,7 +7,11 @@ import (
 )
 
 func TestLimiter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Allow", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name         string
 			bytesPerSec  int64
@@ -41,6 +46,8 @@ func TestLimiter(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				limiter := NewLimiter(tt.bytesPerSec)
 				wait := limiter.Allow(tt.bytesToAllow)
 
@@ -57,6 +64,8 @@ func TestLimiter(t *testing.T) {
 	})
 
 	t.Run("Update", func(t *testing.T) {
+		t.Parallel()
+
 		limiter := NewLimiter(1000)
 
 		// First call uses available tokens (starts with max tokens)
@@ -75,6 +84,8 @@ func TestLimiter(t *testing.T) {
 	})
 
 	t.Run("UpdateToUnlimited", func(t *testing.T) {
+		t.Parallel()
+
 		limiter := NewLimiter(100)
 
 		// Use up tokens

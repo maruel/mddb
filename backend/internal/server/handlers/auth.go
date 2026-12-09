@@ -376,36 +376,6 @@ func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailReque
 	return nil
 }
 
-// sendVerificationEmailAsync sends a verification email in the background.
-// Errors are logged but don't affect the caller.
-func (h *AuthHandler) sendVerificationEmailAsync(ctx context.Context, userID ksid.ID, toEmail, name string, locale email.Locale) {
-	if !h.svc.StartBackground(context.WithoutCancel(ctx), 30*time.Second, func(ctx context.Context) {
-		// Create verification token
-		verification, err := h.svc.EmailVerif.Create(userID, toEmail)
-		if err != nil {
-			slog.ErrorContext(ctx, "Failed to create verification token", "err", err, "user_id", userID)
-			return
-		}
-
-		if err := h.svc.RootRepo.CommitDBChanges(ctx, git.Author{}, "create email verification"); err != nil {
-			slog.ErrorContext(ctx, "Failed to commit email verification", "err", err, "user_id", userID)
-		}
-
-		// Build verify URL
-		verifyURL := h.cfg.BaseURL + "/api/v1/auth/email/verify?token=" + verification.Token
-
-		// Send email
-		if err := h.svc.Email.SendVerification(ctx, toEmail, name, verifyURL, locale); err != nil {
-			slog.ErrorContext(ctx, "Failed to send verification email", "err", err, "user_id", userID)
-			return
-		}
-
-		slog.InfoContext(ctx, "Verification email sent", "user_id", userID, "email", toEmail, "locale", locale)
-	}) {
-		slog.WarnContext(ctx, "Verification email not sent: server is shutting down", "user_id", userID)
-	}
-}
-
 // SetPassword sets or changes the user's password.
 func (h *AuthHandler) SetPassword(_ context.Context, user *identityv1.User, req *dto.SetPasswordRequest) (*dto.OkResponse, error) {
 	if err := h.svc.User.SetPassword(user.ID, req.CurrentPassword, req.NewPassword); err != nil {
@@ -444,4 +414,34 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 	}
 
 	http.Redirect(w, r, successURL, http.StatusFound)
+}
+
+// sendVerificationEmailAsync sends a verification email in the background.
+// Errors are logged but don't affect the caller.
+func (h *AuthHandler) sendVerificationEmailAsync(ctx context.Context, userID ksid.ID, toEmail, name string, locale email.Locale) {
+	if !h.svc.StartBackground(context.WithoutCancel(ctx), 30*time.Second, func(ctx context.Context) {
+		// Create verification token
+		verification, err := h.svc.EmailVerif.Create(userID, toEmail)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to create verification token", "err", err, "user_id", userID)
+			return
+		}
+
+		if err := h.svc.RootRepo.CommitDBChanges(ctx, git.Author{}, "create email verification"); err != nil {
+			slog.ErrorContext(ctx, "Failed to commit email verification", "err", err, "user_id", userID)
+		}
+
+		// Build verify URL
+		verifyURL := h.cfg.BaseURL + "/api/v1/auth/email/verify?token=" + verification.Token
+
+		// Send email
+		if err := h.svc.Email.SendVerification(ctx, toEmail, name, verifyURL, locale); err != nil {
+			slog.ErrorContext(ctx, "Failed to send verification email", "err", err, "user_id", userID)
+			return
+		}
+
+		slog.InfoContext(ctx, "Verification email sent", "user_id", userID, "email", toEmail, "locale", locale)
+	}) {
+		slog.WarnContext(ctx, "Verification email not sent: server is shutting down", "user_id", userID)
+	}
 }

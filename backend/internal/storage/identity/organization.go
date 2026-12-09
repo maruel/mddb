@@ -7,7 +7,6 @@ import (
 	"errors"
 	"iter"
 
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/apisdkgen/apidto"
@@ -19,14 +18,12 @@ import (
 // ResourceQuotas fields default to -1 (inherit from server).
 func DefaultOrganizationQuotas() identityv1.OrganizationQuotas {
 	return identityv1.OrganizationQuotas{
-		ResourceQuotas: storagev1.ResourceQuotas{
-			MaxPages:              -1,
-			MaxStorageBytes:       -1,
-			MaxRecordsPerTable:    -1,
-			MaxAssetSizeBytes:     -1,
-			MaxTablesPerWorkspace: -1,
-			MaxColumnsPerTable:    -1,
-		},
+		MaxPages:               -1,
+		MaxStorageBytes:        -1,
+		MaxRecordsPerTable:     -1,
+		MaxAssetSizeBytes:      -1,
+		MaxTablesPerWorkspace:  -1,
+		MaxColumnsPerTable:     -1,
 		MaxWorkspacesPerOrg:    3,
 		MaxMembersPerOrg:       10,
 		MaxGuestsPerOrg:        10,

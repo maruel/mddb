@@ -11,6 +11,8 @@ import (
 )
 
 func TestKeyedMutex(t *testing.T) {
+	t.Parallel()
+
 	var locks keyedMutex
 	firstID := ksid.NewID()
 	otherID := ksid.NewID()

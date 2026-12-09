@@ -9,7 +9,11 @@ import (
 )
 
 func TestParseManifestBytes(t *testing.T) {
+	t.Parallel()
+
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		yaml := `
 version: 1
 databases:
@@ -98,6 +102,8 @@ databases:
 	})
 
 	t.Run("invalid", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name string
 			yaml string
@@ -144,6 +150,8 @@ databases:
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				_, err := ParseManifestBytes([]byte(tt.yaml))
 				if err == nil {
 					t.Error("expected error, got nil")
@@ -153,6 +161,8 @@ databases:
 	})
 
 	t.Run("compound filters", func(t *testing.T) {
+		t.Parallel()
+
 		yaml := `
 version: 1
 databases:
@@ -207,7 +217,11 @@ databases:
 }
 
 func TestManifest(t *testing.T) {
+	t.Parallel()
+
 	t.Run("ViewsForDatabase", func(t *testing.T) {
+		t.Parallel()
+
 		yaml := `
 version: 1
 databases:
@@ -229,6 +243,8 @@ databases:
 		}
 
 		t.Run("existing database", func(t *testing.T) {
+			t.Parallel()
+
 			views := manifest.ViewsForDatabase("db-2")
 			if len(views) != 2 {
 				t.Fatalf("expected 2 views, got %d", len(views))
@@ -239,6 +255,8 @@ databases:
 		})
 
 		t.Run("non-existing database", func(t *testing.T) {
+			t.Parallel()
+
 			views := manifest.ViewsForDatabase("db-999")
 			if views != nil {
 				t.Errorf("expected nil, got %v", views)
@@ -247,6 +265,8 @@ databases:
 	})
 
 	t.Run("ToContentViews", func(t *testing.T) {
+		t.Parallel()
+
 		yaml := `
 version: 1
 databases:

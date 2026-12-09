@@ -12,6 +12,8 @@ import (
 )
 
 func TestProductionRateLimits(t *testing.T) {
+	t.Parallel()
+
 	if e2eBuild {
 		t.Error("a production build must not select the e2e behavior")
 	}
@@ -21,6 +23,8 @@ func TestProductionRateLimits(t *testing.T) {
 }
 
 func TestResolveConfigFakeOAuth(t *testing.T) {
+	t.Parallel()
+
 	tc := defaultConfig()
 	got, err := resolveConfig(&tc, t.TempDir())
 	if err != nil {
@@ -35,6 +39,8 @@ func TestResolveConfigFakeOAuth(t *testing.T) {
 }
 
 func TestDefaultServerQuotas(t *testing.T) {
+	t.Parallel()
+
 	if got := storage.DefaultServerQuotas(e2eBuild).MaxUsers; got != 50 {
 		t.Errorf("got max users %d, want 50", got)
 	}

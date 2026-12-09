@@ -36,6 +36,11 @@ type voiceFocus struct {
 	context   *voiceContext
 }
 
+// focusAt returns the focus that el, an element of [voiceFocusState.recent], holds.
+func focusAt(el *list.Element) voiceFocus {
+	return el.Value.(voiceFocus) //nolint:forcetypeassert // voiceFocusState.recent holds only voiceFocus values.
+}
+
 type voiceFocusSource uint8
 
 const (
@@ -67,7 +72,7 @@ func (f *voiceFocusState) workspace(key voiceFocusKey) ksid.ID {
 		return 0
 	}
 	if el := f.entries[key]; el != nil {
-		return el.Value.(voiceFocus).workspace
+		return focusAt(el).workspace
 	}
 	return 0
 }
@@ -77,7 +82,7 @@ func (f *voiceFocusState) lookup(key voiceFocusKey, workspace ksid.ID) voiceFocu
 	defer f.mu.Unlock()
 	if key.session != "" {
 		if el := f.entries[key]; el != nil {
-			v := el.Value.(voiceFocus)
+			v := focusAt(el)
 			f.recent.MoveToFront(el)
 			if workspace == 0 || v.workspace == workspace {
 				return v
@@ -87,7 +92,7 @@ func (f *voiceFocusState) lookup(key voiceFocusKey, workspace ksid.ID) voiceFocu
 	}
 	var found voiceFocus
 	for k, el := range f.entries {
-		v := el.Value.(voiceFocus)
+		v := focusAt(el)
 		if k.user != key.user || k.login != key.login || v.workspace == 0 || (workspace != 0 && v.workspace != workspace) {
 			continue
 		}
@@ -107,7 +112,7 @@ func (f *voiceFocusState) set(ctx context.Context, key voiceFocusKey, workspace,
 	}
 	var current voiceFocus
 	if el := f.entries[key]; el != nil {
-		current = el.Value.(voiceFocus)
+		current = focusAt(el)
 	}
 	if expected != nil && (current.version == 0 || *expected != current.version) {
 		// Initial claims do not publish a selection. This prevents an old initial
@@ -153,7 +158,7 @@ func (f *voiceFocusState) putLocked(v voiceFocus) {
 	}
 	if len(f.entries) == maxVoiceFocusEntries {
 		el := f.recent.Back()
-		old := el.Value.(voiceFocus)
+		old := focusAt(el)
 		if old.context != nil {
 			old.context.cancel()
 		}
@@ -195,7 +200,7 @@ func (f *voiceFocusState) subscribe(ctx context.Context, key voiceFocusKey) (eve
 			}
 		}
 		if el := f.entries[key]; el != nil {
-			v := el.Value.(voiceFocus)
+			v := focusAt(el)
 			// Hosted conversations retain their frontend lease across transport
 			// recovery. Headless conversations retire with their last stream.
 			if !v.browser && v.context != nil {
@@ -267,7 +272,7 @@ func goModeFocus(svc *handlers.Services, cfg *handlers.Config, focus *voiceFocus
 		if err == nil && applied && !in.Release && in.NodeID != 0 {
 			// The CAS result is committed. Optional watch setup must not turn it into
 			// a failed focus response or cause the publisher to retry an applied lease.
-			bound, watchErr := withVoiceSession(ctx, &mcp.RequestMeta{OpenAIRequestMeta: mcp.OpenAIRequestMeta{Session: in.Session}})
+			bound, watchErr := withVoiceSession(ctx, &mcp.RequestMeta{Session: in.Session})
 			if watchErr == nil {
 				registry := workspaceRegistry{svc: svc, user: user, wsID: ws, focus: focus}
 				authorized, authErr := registry.bindWorkspace(bound)
@@ -291,7 +296,7 @@ func (f *voiceFocusState) retireContext(key voiceFocusKey, current *voiceContext
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if el := f.entries[key]; el != nil {
-		v := el.Value.(voiceFocus)
+		v := focusAt(el)
 		if v.context == current {
 			// This is the lease/authority worker's exit, not a transient stream
 			// disconnect. Retire its focus authority together with its watches.
@@ -318,7 +323,7 @@ func (f *voiceFocusState) drainContextLocked(key voiceFocusKey, current *voiceCo
 
 func (f *voiceFocusState) applyContextEventLocked(key voiceFocusKey, current *voiceContext, event *sse.Change) {
 	el := f.entries[key]
-	if el == nil || el.Value.(voiceFocus).context != current {
+	if el == nil || focusAt(el).context != current {
 		return
 	}
 	changed := false

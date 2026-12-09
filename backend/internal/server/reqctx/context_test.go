@@ -5,6 +5,8 @@ package reqctx
 import "testing"
 
 func TestRequestID(t *testing.T) {
+	t.Parallel()
+
 	if got := RequestID(t.Context()); got != "" {
 		t.Fatalf("missing hint: got %q", got)
 	}

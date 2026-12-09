@@ -174,6 +174,30 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.handler.ServeHTTP(w, r)
 }
 
+func (g *voiceGateway) HandleOffer(ctx context.Context, sdp string) (answer, sessionID string, err error) {
+	answer, sessionID, err = g.bridge.HandleOffer(ctx, sdp)
+	return g.acceptOffer(ctx, answer, sessionID, err)
+}
+
+func (g *voiceGateway) Close(id string) {
+	if session, ok := g.forget(id); ok {
+		g.stop(id, session)
+	}
+}
+
+func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, client *voicev2.VoiceRTCClientDiagnostics) voicev2.VoiceRTCDiagnosticsResp {
+	if diagnostic, ok := g.bridge.(voicegateway.DiagnosticMediaBridge); ok {
+		return diagnostic.DiagnoseVoiceRTC(ctx, sessionID, client)
+	}
+	return voicev2.VoiceRTCDiagnosticsResp{
+		SessionID: sessionID,
+		Issue:     voicev2.VoiceRTCConnectivityIssueVoiceBridgeUnavailable,
+		Side:      voicev2.VoiceRTCConnectivitySideServer,
+		Message:   "voice diagnostics are unavailable on this server",
+		Client:    *client,
+	}
+}
+
 // serveTextTicket binds a single-use browser ticket to the authenticated owner.
 func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User) {
 	var in voicev2.VoiceTextTicketReq
@@ -229,6 +253,14 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 	w.Header().Set("Cache-Control", "no-store")
 	if err := json.MarshalWrite(w, voicev2.VoiceTextTicketResp{Ticket: ticket}); err != nil {
 		g.log.WarnContext(r.Context(), "write voice ticket", "err", err)
+	}
+}
+
+// setVoiceRetryAfter sends wait when admission knows it; a concurrency rejection leaves the client's
+// own backoff in charge.
+func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
+	if wait > 0 {
+		ratelimit.SetRetryAfter(w.Header(), wait)
 	}
 }
 
@@ -312,14 +344,6 @@ func (g *voiceGateway) admit(id ksid.ID) (time.Duration, bool) {
 	return 0, true
 }
 
-// setVoiceRetryAfter sends wait when admission knows it; a concurrency rejection leaves the client's
-// own backoff in charge.
-func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
-	if wait > 0 {
-		ratelimit.SetRetryAfter(w.Header(), wait)
-	}
-}
-
 // reserve binds an admitted offer to the login session in ctx; the session the
 // offer becomes ends when lifetime does. On failure it returns the admission.
 func (g *voiceGateway) reserve(ctx context.Context, owner ksid.ID) (*voiceReservation, error) {
@@ -344,16 +368,14 @@ func (g *voiceGateway) release(id ksid.ID) {
 	delete(g.inFlightUser, id)
 }
 
-func (g *voiceGateway) HandleOffer(ctx context.Context, sdp string) (answer, sessionID string, err error) {
-	answer, sessionID, err = g.bridge.HandleOffer(ctx, sdp)
-	return g.acceptOffer(ctx, answer, sessionID, err)
-}
-
 func (g *voiceGateway) acceptOffer(ctx context.Context, answer, sessionID string, err error) (sdpAnswer, id string, offerErr error) {
 	if err != nil {
 		return "", "", err
 	}
-	r := ctx.Value(voiceReservationKey{}).(*voiceReservation)
+	r, ok := ctx.Value(voiceReservationKey{}).(*voiceReservation)
+	if !ok {
+		return "", "", errors.New("voice offer has no admission reservation")
+	}
 	// A peer may close while HandleOffer is returning. Track this ID before
 	// probing bridge state so a concurrent callback cannot be missed.
 	g.mu.Lock()
@@ -400,12 +422,6 @@ func (g *voiceGateway) acceptOffer(ctx context.Context, answer, sessionID string
 	return answer, sessionID, nil
 }
 
-func (g *voiceGateway) Close(id string) {
-	if session, ok := g.forget(id); ok {
-		g.stop(id, session)
-	}
-}
-
 func (g *voiceGateway) onSessionClosed(id string) {
 	g.mu.Lock()
 	if pending, ok := g.pending[id]; ok {
@@ -443,19 +459,6 @@ func (g *voiceGateway) stop(id string, session voiceSession) {
 		session.cancel()
 	} else {
 		g.bridge.Close(id)
-	}
-}
-
-func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, client *voicev2.VoiceRTCClientDiagnostics) voicev2.VoiceRTCDiagnosticsResp {
-	if diagnostic, ok := g.bridge.(voicegateway.DiagnosticMediaBridge); ok {
-		return diagnostic.DiagnoseVoiceRTC(ctx, sessionID, client)
-	}
-	return voicev2.VoiceRTCDiagnosticsResp{
-		SessionID: sessionID,
-		Issue:     voicev2.VoiceRTCConnectivityIssueVoiceBridgeUnavailable,
-		Side:      voicev2.VoiceRTCConnectivitySideServer,
-		Message:   "voice diagnostics are unavailable on this server",
-		Client:    *client,
 	}
 }
 

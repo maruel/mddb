@@ -43,12 +43,16 @@ func TestRenderGlassesPage(t *testing.T) {
 		})
 	}
 	t.Run("Intro", func(t *testing.T) {
+		t.Parallel()
+
 		p := renderGlassesPage("Overview\n\n> ## In a quote\n\n# First section\nBody\n## Partial heading", true)
 		if len(p.starts) != 1 || p.text(1) != "First section\nBody…" {
 			t.Fatalf("sections = %d, first section = %q", len(p.starts), p.text(0))
 		}
 	})
 	t.Run("IndentedCode", func(t *testing.T) {
+		t.Parallel()
+
 		p := renderGlassesPage("Overview\n\n    # Space-indented code\n  \t# Tab-indented code\n\n   ## Valid heading\nBody", false)
 		if len(p.starts) != 1 || p.text(1) != "Valid heading\nBody" || p.text(0) != "Overview\n\nSpace-indented code\nTab-indented code\n\nValid heading\nBody" {
 			t.Fatalf("section count = %d, display text = %q", len(p.starts), p.text(0))
@@ -64,6 +68,7 @@ type glassesOutcome struct {
 	Meta              map[string]jsontext.Value `json:"_meta"`
 }
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestGoModeMCPGlassesSections(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -265,7 +270,11 @@ func TestGoModeMCPShowNodeOnGlasses(t *testing.T) {
 	}
 	page := callMCPTool(t, env, token, "page_create", map[string]any{"title": "Groceries", "content": "## Today\n\n- [ ] **milk**\n- [x] eggs"}).StructuredContent.Node
 	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("Page", func(t *testing.T) {
+			t.Parallel()
+
 			out := show(t, page.ID, halo)
 			if out.IsError || out.StructuredContent.Result != `The glasses show the page "Groceries".` {
 				t.Fatalf("result = %+v", out)
@@ -275,6 +284,8 @@ func TestGoModeMCPShowNodeOnGlasses(t *testing.T) {
 			}
 		})
 		t.Run("Long", func(t *testing.T) {
+			t.Parallel()
+
 			line := strings.Repeat("word ", 19) + "end\n"
 			long := callMCPTool(t, env, token, "page_create", map[string]any{"title": "Long", "content": strings.Repeat(line, 2*glassesContentBytes/len(line))}).StructuredContent.Node
 			out := show(t, long.ID, halo)
@@ -288,6 +299,8 @@ func TestGoModeMCPShowNodeOnGlasses(t *testing.T) {
 		})
 	})
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+
 		table := callMCPTool(t, env, token, "table_create", map[string]any{"title": "Tasks", "properties": []any{}}).StructuredContent.Node
 		for name, tc := range map[string]struct {
 			nodeID       string
@@ -299,6 +312,8 @@ func TestGoModeMCPShowNodeOnGlasses(t *testing.T) {
 			"InvalidID": {"invalid", halo},
 		} {
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
 				out := show(t, tc.nodeID, tc.capabilities)
 				if !out.IsError || len(userOnly(out)) != 0 {
 					t.Fatalf("result = %+v, want a tool error without glasses blocks", out)

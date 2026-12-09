@@ -42,7 +42,7 @@ type SSEHandler struct {
 // Browser EventSource authenticates with the host session cookie; API clients
 // may supply an Authorization header. Credentials never travel in query strings.
 //
-// Frames follow the workspaceEvents route of dto.SDKAPI. A retry field and
+// Frames follow the workspaceEvents route of [dto.SDKAPI]. A retry field and
 // "server" open the stream; "server" announces heartbeatInterval, the period at
 // which "heartbeat" repeats, and whether the stream resumed. "access" is the
 // last frame of a stream the server ended.

@@ -9,7 +9,11 @@ import (
 )
 
 func TestBlob(t *testing.T) {
+	t.Parallel()
+
 	t.Run("IsZero", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name string
 			blob Blob
@@ -20,6 +24,8 @@ func TestBlob(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				if got := tt.blob.IsZero(); got != tt.want {
 					t.Errorf("IsZero() = %v, want %v", got, tt.want)
 				}
@@ -28,6 +34,8 @@ func TestBlob(t *testing.T) {
 	})
 
 	t.Run("MarshalJSON", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name string
 			blob Blob
@@ -38,6 +46,8 @@ func TestBlob(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got, err := tt.blob.MarshalJSON()
 				if err != nil {
 					t.Fatalf("MarshalJSON() error = %v", err)
@@ -50,6 +60,8 @@ func TestBlob(t *testing.T) {
 	})
 
 	t.Run("UnmarshalJSON", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name    string
 			data    string
@@ -62,6 +74,8 @@ func TestBlob(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				var b Blob
 				err := b.UnmarshalJSON([]byte(tt.data))
 				if (err != nil) != tt.wantErr {
@@ -76,7 +90,11 @@ func TestBlob(t *testing.T) {
 	})
 
 	t.Run("Reader", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("unset blob", func(t *testing.T) {
+			t.Parallel()
+
 			b := Blob{}
 			_, err := b.Reader()
 			if !errors.Is(err, errUnsetBlob) {
@@ -85,6 +103,8 @@ func TestBlob(t *testing.T) {
 		})
 
 		t.Run("no store", func(t *testing.T) {
+			t.Parallel()
+
 			b := Blob{Ref: "abc123"}
 			_, err := b.Reader()
 			if !errors.Is(err, errNoBlobStore) {
@@ -94,6 +114,8 @@ func TestBlob(t *testing.T) {
 	})
 
 	t.Run("Clone", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: "/tmp"}
 		b := Blob{Ref: "abc123", store: store}
 		cloned := b.Clone()
@@ -108,7 +130,11 @@ func TestBlob(t *testing.T) {
 }
 
 func TestBlobRef(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Validate", func(t *testing.T) {
+		t.Parallel()
+
 		// Base32 hex alphabet: 0-9, A-V (uppercase only)
 		tests := []struct {
 			name    string
@@ -138,6 +164,8 @@ func TestBlobRef(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				err := BlobRef(tt.ref).Validate()
 				if (err != nil) != tt.wantErr {
 					t.Errorf("BlobRef(%q).Validate() error = %v, wantErr %v", tt.ref, err, tt.wantErr)
@@ -148,7 +176,11 @@ func TestBlobRef(t *testing.T) {
 }
 
 func TestBlobFields(t *testing.T) {
+	t.Parallel()
+
 	t.Run("single blob", func(t *testing.T) {
+		t.Parallel()
+
 		type row struct {
 			Content Blob
 		}
@@ -163,6 +195,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("slice of blobs", func(t *testing.T) {
+		t.Parallel()
+
 		type row struct {
 			Attachments []Blob
 		}
@@ -179,6 +213,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("array of blobs", func(t *testing.T) {
+		t.Parallel()
+
 		type row struct {
 			Files [2]Blob
 		}
@@ -190,6 +226,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("nested struct", func(t *testing.T) {
+		t.Parallel()
+
 		type inner struct {
 			Data Blob
 		}
@@ -207,6 +245,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("slice of structs with blobs", func(t *testing.T) {
+		t.Parallel()
+
 		type attachment struct {
 			File Blob
 		}
@@ -221,6 +261,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("nil slice", func(t *testing.T) {
+		t.Parallel()
+
 		type row struct {
 			Attachments []Blob
 		}
@@ -232,6 +274,8 @@ func TestBlobFields(t *testing.T) {
 	})
 
 	t.Run("non-pointer returns nil", func(t *testing.T) {
+		t.Parallel()
+
 		type row struct {
 			Content Blob
 		}

@@ -18,6 +18,8 @@ func makeRecord(data map[string]any) *contentv1.DataRecord {
 }
 
 func TestFilterRecords(t *testing.T) {
+	t.Parallel()
+
 	records := []*contentv1.DataRecord{
 		makeRecord(map[string]any{"name": "Alice", "age": float64(30), "active": true}),
 		makeRecord(map[string]any{"name": "Bob", "age": float64(25), "active": false}),
@@ -25,6 +27,8 @@ func TestFilterRecords(t *testing.T) {
 	}
 
 	t.Run("equals filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "name", Operator: contentv1.FilterOpEquals, Value: "Bob"},
 		}
@@ -38,6 +42,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("not equals filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "name", Operator: contentv1.FilterOpNotEquals, Value: "Bob"},
 		}
@@ -48,6 +54,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("greater than filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "age", Operator: contentv1.FilterOpGreaterThan, Value: float64(28)},
 		}
@@ -58,6 +66,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("less than filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "age", Operator: contentv1.FilterOpLessThan, Value: float64(30)},
 		}
@@ -68,6 +78,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("contains filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "name", Operator: contentv1.FilterOpContains, Value: "li"},
 		}
@@ -78,6 +90,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("starts with filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "name", Operator: contentv1.FilterOpStartsWith, Value: "A"},
 		}
@@ -88,6 +102,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("boolean equals filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "active", Operator: contentv1.FilterOpEquals, Value: true},
 		}
@@ -98,6 +114,8 @@ func TestFilterRecords(t *testing.T) {
 	})
 
 	t.Run("empty filters returns all", func(t *testing.T) {
+		t.Parallel()
+
 		result := FilterRecords(records, nil)
 		if len(result) != 3 {
 			t.Fatalf("expected 3 records, got %d", len(result))
@@ -106,6 +124,8 @@ func TestFilterRecords(t *testing.T) {
 }
 
 func TestFilterRecordsCompound(t *testing.T) {
+	t.Parallel()
+
 	records := []*contentv1.DataRecord{
 		makeRecord(map[string]any{"name": "Alice", "age": float64(30)}),
 		makeRecord(map[string]any{"name": "Bob", "age": float64(25)}),
@@ -113,6 +133,8 @@ func TestFilterRecordsCompound(t *testing.T) {
 	}
 
 	t.Run("AND filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{
 				And: []contentv1.Filter{
@@ -128,6 +150,8 @@ func TestFilterRecordsCompound(t *testing.T) {
 	})
 
 	t.Run("OR filter", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{
 				Or: []contentv1.Filter{
@@ -144,6 +168,8 @@ func TestFilterRecordsCompound(t *testing.T) {
 }
 
 func TestFilterRecordsEmpty(t *testing.T) {
+	t.Parallel()
+
 	records := []*contentv1.DataRecord{
 		makeRecord(map[string]any{"name": "Alice", "email": "alice@example.com"}),
 		makeRecord(map[string]any{"name": "Bob", "email": ""}),
@@ -151,6 +177,8 @@ func TestFilterRecordsEmpty(t *testing.T) {
 	}
 
 	t.Run("is empty", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "email", Operator: contentv1.FilterOpIsEmpty},
 		}
@@ -161,6 +189,8 @@ func TestFilterRecordsEmpty(t *testing.T) {
 	})
 
 	t.Run("is not empty", func(t *testing.T) {
+		t.Parallel()
+
 		filters := []contentv1.Filter{
 			{Property: "email", Operator: contentv1.FilterOpIsNotEmpty},
 		}
@@ -172,6 +202,8 @@ func TestFilterRecordsEmpty(t *testing.T) {
 }
 
 func TestSortRecords(t *testing.T) {
+	t.Parallel()
+
 	records := []*contentv1.DataRecord{
 		makeRecord(map[string]any{"name": "Charlie", "age": float64(35)}),
 		makeRecord(map[string]any{"name": "Alice", "age": float64(30)}),
@@ -179,6 +211,8 @@ func TestSortRecords(t *testing.T) {
 	}
 
 	t.Run("sort ascending by name", func(t *testing.T) {
+		t.Parallel()
+
 		r := make([]*contentv1.DataRecord, len(records))
 		copy(r, records)
 
@@ -196,6 +230,8 @@ func TestSortRecords(t *testing.T) {
 	})
 
 	t.Run("sort descending by age", func(t *testing.T) {
+		t.Parallel()
+
 		r := make([]*contentv1.DataRecord, len(records))
 		copy(r, records)
 
@@ -213,6 +249,8 @@ func TestSortRecords(t *testing.T) {
 	})
 
 	t.Run("multi-sort", func(t *testing.T) {
+		t.Parallel()
+
 		records := []*contentv1.DataRecord{
 			makeRecord(map[string]any{"dept": "Engineering", "name": "Charlie"}),
 			makeRecord(map[string]any{"dept": "Engineering", "name": "Alice"}),
@@ -236,6 +274,8 @@ func TestSortRecords(t *testing.T) {
 	})
 
 	t.Run("empty sorts returns unchanged", func(t *testing.T) {
+		t.Parallel()
+
 		r := make([]*contentv1.DataRecord, len(records))
 		copy(r, records)
 
@@ -249,6 +289,8 @@ func TestSortRecords(t *testing.T) {
 }
 
 func TestQueryRecords(t *testing.T) {
+	t.Parallel()
+
 	records := []*contentv1.DataRecord{
 		makeRecord(map[string]any{"name": "Charlie", "age": float64(35)}),
 		makeRecord(map[string]any{"name": "Alice", "age": float64(30)}),
@@ -256,6 +298,8 @@ func TestQueryRecords(t *testing.T) {
 	}
 
 	t.Run("filter and sort", func(t *testing.T) {
+		t.Parallel()
+
 		view := &contentv1.View{
 			Filters: []contentv1.Filter{
 				{Property: "age", Operator: contentv1.FilterOpGreaterEqual, Value: float64(30)},
@@ -279,6 +323,8 @@ func TestQueryRecords(t *testing.T) {
 	})
 
 	t.Run("nil view returns all", func(t *testing.T) {
+		t.Parallel()
+
 		result := QueryRecords(records, nil)
 		if len(result) != 3 {
 			t.Fatalf("expected 3 records, got %d", len(result))

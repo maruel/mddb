@@ -29,12 +29,18 @@ import (
 )
 
 func TestSSEHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("ServeHTTP", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("no user", func(t *testing.T) {
+			t.Parallel()
+
 			h := &SSEHandler{
 				Svc: &Services{Broker: sse.NewBroker()},
 			}
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/abc/events", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/workspaces/abc/events", http.NoBody)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			if w.Code != http.StatusUnauthorized {
@@ -43,6 +49,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("invalid workspace ID", func(t *testing.T) {
+			t.Parallel()
+
 			f := newSSEFixture(t)
 			r := f.request(t.Context())
 			r.SetPathValue("wsID", "!")
@@ -54,6 +62,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("connection cap asks to retry after a keep-alive", func(t *testing.T) {
+			t.Parallel()
+
 			f := newSSEFixture(t)
 			for {
 				if _, err := f.svc.Broker.Subscribe(t.Context(), f.wsID, f.user.ID, &sse.EventInterest{All: true}, nil); err != nil {
@@ -68,6 +78,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("inactive session", func(t *testing.T) {
+			t.Parallel()
+
 			f := newSSEFixture(t)
 			if err := f.svc.Session.Revoke(f.session.ID); err != nil {
 				t.Fatal(err)
@@ -80,6 +92,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("streams event", func(t *testing.T) {
+			t.Parallel()
+
 			f := newSSEFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
 			w, done := f.serve(t, f.request(ctx))
@@ -123,6 +137,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("observable heartbeat", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				f := newSSEFixture(t)
 				ctx, cancel := context.WithCancel(t.Context())
@@ -150,15 +166,21 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("revocation", func(t *testing.T) {
+			t.Parallel()
+
 			// Each change ends the stream with an access frame and no later event.
 			for _, change := range []string{"workspace membership", "organization membership", "re-admission", "role", "session"} {
 				t.Run(change, func(t *testing.T) {
+					t.Parallel()
+
 					for _, idle := range []bool{false, true} {
 						name := "event"
 						if idle {
 							name = "idle"
 						}
 						t.Run(name, func(t *testing.T) {
+							t.Parallel()
+
 							synctest.Test(t, func(t *testing.T) {
 								f := newSSEFixture(t)
 								w, done := f.serve(t, f.request(t.Context()))
@@ -185,6 +207,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("login expiry", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				// The stream stays open, one heartbeat per interval, until the login
 				// expires, then ends with access.
@@ -208,6 +232,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("resumption", func(t *testing.T) {
+			t.Parallel()
+
 			publish := func(f *sseFixture, n int) []string {
 				nodes := make([]string, 0, n)
 				for range n {
@@ -218,8 +244,12 @@ func TestSSEHandler(t *testing.T) {
 				return nodes
 			}
 			t.Run("replays the missed changes, then continues live", func(t *testing.T) {
+				t.Parallel()
+
 				for _, via := range []string{"Last-Event-ID", "cursor", "Last-Event-ID over cursor"} {
 					t.Run(via, func(t *testing.T) {
+						t.Parallel()
+
 						synctest.Test(t, func(t *testing.T) {
 							f := newSSEFixture(t)
 							first := f.open(t, "", "")
@@ -253,6 +283,8 @@ func TestSSEHandler(t *testing.T) {
 				}
 			})
 			t.Run("a native reconnect before any change resumes", func(t *testing.T) {
+				t.Parallel()
+
 				synctest.Test(t, func(t *testing.T) {
 					f := newSSEFixture(t)
 					first := f.open(t, "", "")
@@ -266,8 +298,12 @@ func TestSSEHandler(t *testing.T) {
 				})
 			})
 			t.Run("a stream that cannot resume replays nothing", func(t *testing.T) {
+				t.Parallel()
+
 				for _, name := range []string{"none", "garbage", "another process", "older than the history", "another workspace"} {
 					t.Run(name, func(t *testing.T) {
+						t.Parallel()
+
 						synctest.Test(t, func(t *testing.T) {
 							f := newSSEFixture(t)
 							first := f.open(t, "", "")
@@ -303,11 +339,15 @@ func TestSSEHandler(t *testing.T) {
 				}
 			})
 			t.Run("a cursor resumes only within the current admission", func(t *testing.T) {
+				t.Parallel()
+
 				// Each case replaces the membership that admits the viewer after
 				// the cursor, so a live stream would not have delivered the
 				// change published in between.
 				for _, change := range []string{"workspace membership", "organization membership", "new member", "promotion to admin"} {
 					t.Run(change, func(t *testing.T) {
+						t.Parallel()
+
 						synctest.Test(t, func(t *testing.T) {
 							f := newSSEFixture(t)
 							first := f.open(t, "", "")
@@ -335,6 +375,8 @@ func TestSSEHandler(t *testing.T) {
 				}
 			})
 			t.Run("a member admitted after the last change resumes from its first server event", func(t *testing.T) {
+				t.Parallel()
+
 				synctest.Test(t, func(t *testing.T) {
 					f := newSSEFixture(t)
 					// The first viewer's stream starts the history the change enters.
@@ -352,7 +394,11 @@ func TestSSEHandler(t *testing.T) {
 				})
 			})
 			t.Run("a clock stepped backwards", func(t *testing.T) {
+				t.Parallel()
+
 				t.Run("between admission and publication still resumes", func(t *testing.T) {
+					t.Parallel()
+
 					synctest.Test(t, func(t *testing.T) {
 						// The membership was written an hour before the clock
 						// stepped back by an hour, so it dates after every change.
@@ -374,6 +420,8 @@ func TestSSEHandler(t *testing.T) {
 					})
 				})
 				t.Run("between publication and re-admission replays nothing", func(t *testing.T) {
+					t.Parallel()
+
 					synctest.Test(t, func(t *testing.T) {
 						// The change is published while the viewer has no access; the
 						// clock then steps back an hour and the viewer is admitted
@@ -396,6 +444,8 @@ func TestSSEHandler(t *testing.T) {
 				})
 			})
 			t.Run("an admin's access rests on the organization membership only", func(t *testing.T) {
+				t.Parallel()
+
 				synctest.Test(t, func(t *testing.T) {
 					// A role set at creation leaves RoleVersion zero.
 					f := newSSEFixture(t)
@@ -443,6 +493,8 @@ func TestSSEHandler(t *testing.T) {
 				})
 			})
 			t.Run("a cursor does not bypass admission", func(t *testing.T) {
+				t.Parallel()
+
 				synctest.Test(t, func(t *testing.T) {
 					f := newSSEFixture(t)
 					first := f.open(t, "", "")
@@ -462,6 +514,8 @@ func TestSSEHandler(t *testing.T) {
 		})
 
 		t.Run("bounds writes", func(t *testing.T) {
+			t.Parallel()
+
 			f := newSSEFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)

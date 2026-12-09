@@ -83,9 +83,17 @@ type cancelReferenceStorage struct {
 func (s *cancelReferenceStorage) Filesystem() billy.Filesystem { return s.disk }
 
 func TestGoGitRepo(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Pull", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("Diverged", func(t *testing.T) {
+				t.Parallel()
+
 				remote, local, repo := newPullFixture(t, BackendGoGit, map[string]string{"a": "a\n"})
 				head := commitFiles(t, local, map[string]string{"local": "local\n"})
 				commitFiles(t, remote, map[string]string{"remote": "remote\n"})
@@ -99,7 +107,11 @@ func TestGoGitRepo(t *testing.T) {
 		})
 	})
 	t.Run("ReadReferences", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("packed refs", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 			if err != nil {
@@ -110,7 +122,7 @@ func TestGoGitRepo(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if out, err := gitOutput(dir, "pack-refs", "--all", "--prune"); err != nil {
+			if out, err := gitOutput(t.Context(), dir, "pack-refs", "--all", "--prune"); err != nil {
 				t.Fatalf("pack refs: %v %s", err, out)
 			}
 			if n, err := repo.CommitCount(t.Context()); err != nil || n != 1 {
@@ -133,6 +145,8 @@ func TestGoGitRepo(t *testing.T) {
 			}
 		})
 		t.Run("malformed packed hash", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 			if err != nil {
@@ -147,7 +161,7 @@ func TestGoGitRepo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if out, err := gitOutput(dir, "pack-refs", "--all", "--prune"); err != nil {
+			if out, err := gitOutput(t.Context(), dir, "pack-refs", "--all", "--prune"); err != nil {
 				t.Fatalf("pack refs: %v %s", err, out)
 			}
 			data := []byte(ref.Hash().String() + "garbage " + ref.Name().String() + "\n")
@@ -166,8 +180,12 @@ func TestGoGitRepo(t *testing.T) {
 		})
 
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for _, mode := range []string{"empty loose ref", "malformed loose ref", "empty loose ref over packed ref", "unreadable loose ref", "unreadable loose ref over packed ref"} {
 				t.Run(mode, func(t *testing.T) {
+					t.Parallel()
+
 					dir := t.TempDir()
 					repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 					if err != nil {
@@ -184,7 +202,7 @@ func TestGoGitRepo(t *testing.T) {
 					}
 					path := filepath.Join(dir, ".git", strings.TrimSpace(strings.TrimPrefix(string(head), "ref: ")))
 					if strings.Contains(mode, "packed") {
-						if out, err := gitOutput(dir, "pack-refs", "--all", "--prune"); err != nil {
+						if out, err := gitOutput(t.Context(), dir, "pack-refs", "--all", "--prune"); err != nil {
 							t.Fatalf("pack refs: %v %s", err, out)
 						}
 					}
@@ -231,14 +249,18 @@ func TestGoGitRepo(t *testing.T) {
 		})
 	})
 	t.Run("cancel during unborn reference resolution", func(t *testing.T) {
+		t.Parallel()
+
 		for _, step := range []string{"HEAD open", "branch open", "packed fallback"} {
 			for _, operation := range []string{"count", "history"} {
 				t.Run(step+"/"+operation, func(t *testing.T) {
+					t.Parallel()
+
 					repo, err := newGoGitRepo(t.Context(), t.TempDir(), "Test", "test@example.com")
 					if err != nil {
 						t.Fatal(err)
 					}
-					base := repo.repo.Storer.(*filesystem.Storage)
+					base := fileStorage(t, repo)
 					head, err := base.Reference(plumbing.HEAD)
 					if err != nil {
 						t.Fatal(err)
@@ -272,7 +294,11 @@ func TestGoGitRepo(t *testing.T) {
 	})
 
 	t.Run("CommitFS", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("cancel during object loads", func(t *testing.T) {
+			t.Parallel()
+
 			for _, tc := range []struct{ name, path, target string }{
 				{"root after commit", ".", "HEAD"},
 				{"root after tree", ".", "HEAD^{tree}"},
@@ -284,11 +310,15 @@ func TestGoGitRepo(t *testing.T) {
 				{"file after blob", "nested/deeper/row", "HEAD:nested/deeper/row"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+
 					for _, api := range []string{"filesystem", "file content"} {
 						if api == "file content" && !strings.HasPrefix(tc.name, "file ") {
 							continue
 						}
 						t.Run(api, func(t *testing.T) {
+							t.Parallel()
+
 							dir := t.TempDir()
 							repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 							if err != nil {
@@ -302,13 +332,13 @@ func TestGoGitRepo(t *testing.T) {
 							}); err != nil {
 								t.Fatal(err)
 							}
-							out, err := gitOutput(dir, "rev-parse", tc.target)
+							out, err := gitOutput(t.Context(), dir, "rev-parse", tc.target)
 							if err != nil {
 								t.Fatal(err)
 							}
 							ctx, cancel := context.WithCancel(t.Context())
 							t.Cleanup(cancel)
-							s := &cancelLoadedObjectStorage{Storage: repo.repo.Storer.(*filesystem.Storage), cancel: cancel, target: plumbing.NewHash(strings.TrimSpace(string(out)))}
+							s := &cancelLoadedObjectStorage{Storage: fileStorage(t, repo), cancel: cancel, target: plumbing.NewHash(strings.TrimSpace(string(out)))}
 							repo.repo.Storer = s
 							if api == "filesystem" {
 								f, openErr := repo.FSAtCommit(ctx, "HEAD").Open(tc.path)
@@ -334,6 +364,8 @@ func TestGoGitRepo(t *testing.T) {
 			}
 		})
 		t.Run("valid files directories and missing paths", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 			if err != nil {
@@ -381,6 +413,8 @@ func TestGoGitRepo(t *testing.T) {
 
 		for _, mode := range []string{"missing nested tree", "corrupt nested tree", "missing top-level blob"} {
 			t.Run(mode, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 				if err != nil {
@@ -407,7 +441,7 @@ func TestGoGitRepo(t *testing.T) {
 					target = "HEAD:row"
 					name = "row"
 				}
-				out, err := gitOutput(dir, "rev-parse", target)
+				out, err := gitOutput(t.Context(), dir, "rev-parse", target)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -447,7 +481,11 @@ func TestGoGitRepo(t *testing.T) {
 		}
 	})
 	t.Run("GetHistory", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("cancel while scanning unmatched commits", func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			repo, err := newGoGitRepo(t.Context(), dir, "Test", "test@example.com")
 			if err != nil {
@@ -462,7 +500,7 @@ func TestGoGitRepo(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			storage := &cancelObjectStorage{Storage: repo.repo.Storer.(*filesystem.Storage), cancel: cancel}
+			storage := &cancelObjectStorage{Storage: fileStorage(t, repo), cancel: cancel}
 			repo.repo.Storer = storage
 			if h, err := repo.GetHistory(ctx, "never-existed", 10); !errors.Is(err, context.Canceled) {
 				t.Fatalf("active filtered cancellation lost: history=%v err=%v", h, err)
@@ -472,4 +510,13 @@ func TestGoGitRepo(t *testing.T) {
 			}
 		})
 	})
+}
+
+// fileStorage returns the filesystem storage that newGoGitRepo opens.
+func fileStorage(t *testing.T, repo *GoGitRepo) *filesystem.Storage {
+	s, ok := repo.repo.Storer.(*filesystem.Storage)
+	if !ok {
+		t.Fatalf("storer %T", repo.repo.Storer)
+	}
+	return s
 }

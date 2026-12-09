@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"iter"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -137,6 +138,49 @@ const (
 	BackendGoGit
 )
 
+// pathMap is a concurrent map from a directory path to a V.
+type pathMap[V any] struct {
+	m sync.Map
+}
+
+// Load returns the value stored for path.
+func (p *pathMap[V]) Load(path string) (V, bool) {
+	v, ok := p.m.Load(path)
+	return pathValue[V](v, ok)
+}
+
+// LoadAndDelete deletes the value for path and returns it.
+func (p *pathMap[V]) LoadAndDelete(path string) (V, bool) {
+	v, ok := p.m.LoadAndDelete(path)
+	return pathValue[V](v, ok)
+}
+
+// Store sets the value for path.
+func (p *pathMap[V]) Store(path string, v V) { p.m.Store(path, v) }
+
+// Delete deletes the value for path.
+func (p *pathMap[V]) Delete(path string) { p.m.Delete(path) }
+
+// All yields each path and value, with the consistency of [sync.Map.Range].
+func (p *pathMap[V]) All() iter.Seq2[string, V] {
+	return func(yield func(string, V) bool) {
+		p.m.Range(func(k, v any) bool {
+			path, _ := k.(string)
+			value, _ := pathValue[V](v, true)
+			return yield(path, value)
+		})
+	}
+}
+
+// pathValue converts a value that a [pathMap] stored, which is always a V.
+func pathValue[V any](v any, ok bool) (V, bool) {
+	if !ok {
+		var zero V
+		return zero, false
+	}
+	return v.(V), true //nolint:forcetypeassert // pathMap.Store accepts only V.
+}
+
 // Manager creates and caches git repositories.
 type Manager struct {
 	rootDir      string
@@ -144,9 +188,9 @@ type Manager struct {
 	defaultEmail string
 	backend      Backend
 	mu           contextGate
-	repos        sync.Map // path -> Repository
-	workspaces   sync.Map // path -> *workspaceRepo
-	unavailable  sync.Map // path -> struct{}
+	repos        pathMap[Repository]
+	workspaces   pathMap[*workspaceRepo]
+	unavailable  pathMap[struct{}]
 }
 
 // NewManager creates a new git repository manager using the exec backend.
@@ -179,31 +223,9 @@ func (m *Manager) Repo(ctx context.Context, subdir string) (Repository, error) {
 	}
 	defer m.mu.Unlock()
 	if r, ok := m.workspaces.Load(filepath.Join(m.rootDir, subdir)); ok {
-		return r.(*workspaceRepo), nil
+		return r, nil
 	}
 	return m.repoLocked(ctx, subdir)
-}
-
-func (m *Manager) repoLocked(ctx context.Context, subdir string) (Repository, error) {
-	dir := filepath.Join(m.rootDir, subdir)
-	if r, ok := m.repos.Load(dir); ok {
-		return r.(Repository), nil
-	}
-
-	var r Repository
-	var err error
-	switch m.backend {
-	case BackendGoGit:
-		r, err = newGoGitRepo(ctx, dir, m.defaultName, m.defaultEmail)
-	default:
-		r, err = newExecRepo(ctx, dir, m.defaultName, m.defaultEmail)
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	m.repos.Store(dir, r)
-	return r, nil
 }
 
 // ForgetRepo removes a repository from the cache after its directory is discarded.
@@ -212,7 +234,6 @@ func (m *Manager) ForgetRepo(subdir string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r, ok := m.workspaces.LoadAndDelete(dir); ok {
-		r := r.(*workspaceRepo)
 		r.mu.Lock()
 		r.retired = true
 		r.pending.Store(false)
@@ -232,10 +253,96 @@ func (m *Manager) WorkspaceRepo(ctx context.Context, subdir string, create bool)
 	return m.workspaceRepoLocked(ctx, subdir, create)
 }
 
+// HasPendingChanges reports degraded workspace history without waiting for Git.
+func (m *Manager) HasPendingChanges() bool {
+	for range m.unavailable.All() {
+		return true
+	}
+	for _, r := range m.workspaces.All() {
+		if r.pending.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+// RunCommitRecovery retries current saved workspace snapshots on a bounded cadence.
+// The caller owns this worker and must cancel and wait for it at shutdown.
+func (m *Manager) RunCommitRecovery(ctx context.Context) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		// Do not wait behind request construction or writes during shutdown.
+		if m.mu.TryLock() {
+			for dir := range m.unavailable.All() {
+				subdir, err := filepath.Rel(m.rootDir, dir)
+				if err == nil {
+					attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
+					_, err = m.workspaceRepoLocked(attempt, subdir, false)
+					cancel()
+				}
+				if err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Workspace history remains unavailable", "err", err)
+				}
+				if ctx.Err() != nil {
+					break
+				}
+			}
+			m.mu.Unlock()
+		}
+		for _, r := range m.workspaces.All() {
+			if r.pending.Load() && r.mu.TryLock() {
+				if !r.retired {
+					attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
+					err := r.recoverLocked(attempt)
+					cancel()
+					if err != nil && ctx.Err() == nil {
+						slog.ErrorContext(ctx, "Failed to recover workspace history", "err", err)
+					}
+				}
+				r.mu.Unlock()
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (m *Manager) repoLocked(ctx context.Context, subdir string) (Repository, error) {
+	dir := filepath.Join(m.rootDir, subdir)
+	if r, ok := m.repos.Load(dir); ok {
+		return r, nil
+	}
+
+	var r Repository
+	var err error
+	switch m.backend {
+	case BackendGoGit:
+		r, err = newGoGitRepo(ctx, dir, m.defaultName, m.defaultEmail)
+	default:
+		r, err = newExecRepo(ctx, dir, m.defaultName, m.defaultEmail)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	m.repos.Store(dir, r)
+	return r, nil
+}
+
 func (m *Manager) workspaceRepoLocked(ctx context.Context, subdir string, create bool) (Repository, error) {
 	dir := filepath.Join(m.rootDir, subdir)
 	if r, ok := m.workspaces.Load(dir); ok {
-		return r.(*workspaceRepo), nil
+		return r, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -266,65 +373,6 @@ func (m *Manager) workspaceRepoLocked(ctx context.Context, subdir string, create
 		return nil, ctx.Err()
 	}
 	return r, nil
-}
-
-// HasPendingChanges reports degraded workspace history without waiting for Git.
-func (m *Manager) HasPendingChanges() bool {
-	pending := false
-	m.unavailable.Range(func(_, _ any) bool { pending = true; return false })
-	if pending {
-		return true
-	}
-	m.workspaces.Range(func(_, value any) bool { pending = value.(*workspaceRepo).pending.Load(); return !pending })
-	return pending
-}
-
-// RunCommitRecovery retries current saved workspace snapshots on a bounded cadence.
-// The caller owns this worker and must cancel and wait for it at shutdown.
-func (m *Manager) RunCommitRecovery(ctx context.Context) {
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		// Do not wait behind request construction or writes during shutdown.
-		if m.mu.TryLock() {
-			m.unavailable.Range(func(key, _ any) bool {
-				subdir, err := filepath.Rel(m.rootDir, key.(string))
-				if err == nil {
-					attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
-					_, err = m.workspaceRepoLocked(attempt, subdir, false)
-					cancel()
-				}
-				if err != nil && ctx.Err() == nil {
-					slog.ErrorContext(ctx, "Workspace history remains unavailable", "err", err)
-				}
-				return ctx.Err() == nil
-			})
-			m.mu.Unlock()
-		}
-		m.workspaces.Range(func(_, value any) bool {
-			r := value.(*workspaceRepo)
-			if r.pending.Load() && r.mu.TryLock() {
-				if !r.retired {
-					attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
-					err := r.recoverLocked(attempt)
-					cancel()
-					if err != nil && ctx.Err() == nil {
-						slog.ErrorContext(ctx, "Failed to recover workspace history", "err", err)
-					}
-				}
-				r.mu.Unlock()
-			}
-			return ctx.Err() == nil
-		})
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
 }
 
 // contextGate serializes repository lifecycle operations while allowing queued

@@ -10,7 +10,11 @@ import (
 )
 
 func TestHealthHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("GetHealth", func(t *testing.T) {
+		t.Parallel()
+
 		cfg := &Config{
 			Version:   "1.0.0",
 			GoVersion: "go1.24.0",

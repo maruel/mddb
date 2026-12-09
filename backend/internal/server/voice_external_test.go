@@ -30,6 +30,8 @@ func TestExternalVoiceGateway(t *testing.T) {
 	for _, mode := range []string{"oauth", "scoped"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			t.Run(mode+"/"+method, func(t *testing.T) {
+				t.Parallel()
+
 				env := setupTestEnv(t)
 				var auth dto.AuthResponse
 				if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "voice-external@example.com", Password: "Pass1234", Name: "Voice"}, &auth, ""); status != http.StatusOK {

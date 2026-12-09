@@ -25,6 +25,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestChildrenResources(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -206,7 +207,7 @@ func TestChildrenResources(t *testing.T) {
 				case <-changes:
 					reg.focus.mu.Lock()
 					if el := reg.focus.entries[key]; el != nil {
-						candidate := el.Value.(voiceFocus).context
+						candidate := focusAt(el).context
 						if candidate != nil && len(candidate.resources) == 1 && candidate.resources[0].readingChildren {
 							owner = candidate
 						}
@@ -265,7 +266,7 @@ func TestChildrenResources(t *testing.T) {
 	})
 
 	t.Run("BoundedContinuation", func(t *testing.T) {
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			create(t, parent, "Window child")
 		}
 		first := list(t, "")

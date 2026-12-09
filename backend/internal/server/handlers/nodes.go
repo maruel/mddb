@@ -173,22 +173,6 @@ func (h *NodeHandler) ListNodeAssets(ctx context.Context, wsID ksid.ID, _ *ident
 	return &dto.ListNodeAssetsResponse{Assets: h.assetsToSummaries(ctx, assets, wsID, req.NodeID)}, nil
 }
 
-// assetsToSummaries converts assets to DTOs with signed URLs.
-func (h *NodeHandler) assetsToSummaries(ctx context.Context, assets []*content.Asset, wsID, nodeID ksid.ID) []dto.AssetSummary {
-	result := make([]dto.AssetSummary, len(assets))
-	for i, a := range assets {
-		result[i] = dto.AssetSummary{
-			ID:       a.ID,
-			Name:     a.Name,
-			Size:     a.Size,
-			MimeType: a.MimeType,
-			Created:  a.Created,
-			URL:      h.Cfg.GenerateSignedAssetURL(ctx, wsID, nodeID, a.Name),
-		}
-	}
-	return result
-}
-
 // DeleteNodeAsset deletes an asset from a node.
 func (h *NodeHandler) DeleteNodeAsset(ctx context.Context, wsID ksid.ID, user *identityv1.User, req *dto.DeleteNodeAssetRequest) (*dto.OkResponse, error) {
 	ws, err := h.Svc.FileStore.GetWorkspaceStore(ctx, wsID)
@@ -302,6 +286,24 @@ func (h *NodeHandler) AppendToPage(ctx context.Context, wsID ksid.ID, user *iden
 	return node, nil
 }
 
+// UpdatePageFrontmatter updates the icon and cover of a page.
+func (h *NodeHandler) UpdatePageFrontmatter(ctx context.Context, wsID ksid.ID, user *identityv1.User, req *dto.UpdatePageFrontmatterRequest) (*dto.UpdatePageFrontmatterResponse, error) {
+	ws, err := h.Svc.FileStore.GetWorkspaceStore(ctx, wsID)
+	if err != nil {
+		return nil, dto.InternalWithError("Failed to get workspace", err)
+	}
+	author := GitAuthor(user)
+	node, err := ws.UpdatePageFrontmatter(ctx, req.ID, req.Icon, req.Cover, author)
+	if err != nil {
+		if errors.Is(err, content.ErrNodeNotFound) {
+			return nil, dto.NotFound("page")
+		}
+		return nil, dto.InternalWithError("Failed to update page front matter", err)
+	}
+	h.Svc.PublishNodeEvent(ctx, wsID, dto.EventNodeUpdated, node, user.ID)
+	return &dto.UpdatePageFrontmatterResponse{ID: node.ID, Modified: node.Modified}, nil
+}
+
 func pageMutationError(err error) error {
 	if errors.Is(err, content.ErrRevisionConflict) {
 		conflict := &dto.Error{
@@ -319,24 +321,6 @@ func pageMutationError(err error) error {
 		return dto.NotFound("page")
 	}
 	return dto.InternalWithError("Failed to save page", err)
-}
-
-// UpdatePageFrontmatter updates the icon and cover of a page.
-func (h *NodeHandler) UpdatePageFrontmatter(ctx context.Context, wsID ksid.ID, user *identityv1.User, req *dto.UpdatePageFrontmatterRequest) (*dto.UpdatePageFrontmatterResponse, error) {
-	ws, err := h.Svc.FileStore.GetWorkspaceStore(ctx, wsID)
-	if err != nil {
-		return nil, dto.InternalWithError("Failed to get workspace", err)
-	}
-	author := GitAuthor(user)
-	node, err := ws.UpdatePageFrontmatter(ctx, req.ID, req.Icon, req.Cover, author)
-	if err != nil {
-		if errors.Is(err, content.ErrNodeNotFound) {
-			return nil, dto.NotFound("page")
-		}
-		return nil, dto.InternalWithError("Failed to update page front matter", err)
-	}
-	h.Svc.PublishNodeEvent(ctx, wsID, dto.EventNodeUpdated, node, user.ID)
-	return &dto.UpdatePageFrontmatterResponse{ID: node.ID, Modified: node.Modified}, nil
 }
 
 // DeletePage removes the page content from a node.
@@ -450,7 +434,7 @@ func (h *NodeHandler) DeleteTable(ctx context.Context, wsID ksid.ID, user *ident
 	return &dto.OkResponse{Ok: true}, nil
 }
 
-// --- Record handlers (moved from databases.go) ---
+// --- Record handlers ---
 
 // ListRecords returns all records in a table.
 func (h *NodeHandler) ListRecords(ctx context.Context, wsID ksid.ID, _ *identityv1.User, req *dto.ListRecordsRequest) (*dto.ListRecordsResponse, error) {
@@ -552,14 +536,8 @@ func (h *NodeHandler) ListRecords(ctx context.Context, wsID ksid.ID, _ *identity
 	}
 
 	// Page
-	start := req.Offset
-	if start > len(records) {
-		start = len(records)
-	}
-	end := start + req.Limit
-	if end > len(records) {
-		end = len(records)
-	}
+	start := min(req.Offset, len(records))
+	end := min(start+req.Limit, len(records))
 	records = records[start:end]
 
 	recordList := make([]dto.DataRecordResponse, len(records))
@@ -700,4 +678,20 @@ func (h *NodeHandler) DeleteRecord(ctx context.Context, wsID ksid.ID, user *iden
 	}
 	h.Svc.PublishRecordEvent(ctx, wsID, req.ID, req.RID, user.ID)
 	return &dto.OkResponse{Ok: true}, nil
+}
+
+// assetsToSummaries converts assets to DTOs with signed URLs.
+func (h *NodeHandler) assetsToSummaries(ctx context.Context, assets []*content.Asset, wsID, nodeID ksid.ID) []dto.AssetSummary {
+	result := make([]dto.AssetSummary, len(assets))
+	for i, a := range assets {
+		result[i] = dto.AssetSummary{
+			ID:       a.ID,
+			Name:     a.Name,
+			Size:     a.Size,
+			MimeType: a.MimeType,
+			Created:  a.Created,
+			URL:      h.Cfg.GenerateSignedAssetURL(ctx, wsID, nodeID, a.Name),
+		}
+	}
+	return result
 }

@@ -28,7 +28,10 @@ import (
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 )
 
+//nolint:paralleltest,tparallel // Subtests share one fixture and run as ordered steps.
 func TestServices(t *testing.T) {
+	t.Parallel()
+
 	t.Run("createWorkspace", func(t *testing.T) {
 		dir := t.TempDir()
 		orgs, err := identity.NewOrganizationService(filepath.Join(dir, "organizations.jsonl"), nil)

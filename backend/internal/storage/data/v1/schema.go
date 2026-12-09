@@ -17,7 +17,7 @@ var Storage = apispec.Storage{
 	Types:  []reflect.Type{reflect.TypeFor[ServerConfig]()},
 }
 
-// IDSchema is the storage schema entry of ksid.ID, which every persisted
+// IDSchema is the storage schema entry of [ksid.ID], which every persisted
 // format holds: ksid decodes a base32hex string of at most 13 digits in either
 // case, with "" and null as zero.
 //

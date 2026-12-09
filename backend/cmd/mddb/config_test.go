@@ -1,4 +1,5 @@
 // Tests for TOML config loading, validation, and path resolution.
+
 package main
 
 import (
@@ -92,7 +93,7 @@ func tomlKeyPaths(v reflect.Value, prefix []string) [][]string {
 	t := v.Type()
 	for i := range t.NumField() {
 		field := t.Field(i)
-		name := strings.Split(field.Tag.Get("toml"), ",")[0]
+		name, _, _ := strings.Cut(field.Tag.Get("toml"), ",")
 		if name == "" || name == "-" {
 			continue
 		}
@@ -240,12 +241,19 @@ log_level = "debug"
 	})
 }
 
+//nolint:tparallel // Subtests that call t.Setenv need every ancestor sequential.
 func TestResolveConfig(t *testing.T) {
 	cfgDir := t.TempDir()
 	t.Run("automatic updates", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			for _, expr := range []string{"50 4 * * *", "0 3 * * 6", ""} {
 				t.Run(expr, func(t *testing.T) {
+					t.Parallel()
+
 					dir := t.TempDir()
 					if err := os.WriteFile(configPath(dir), []byte("auto_update = "+strconv.Quote(expr)), 0o600); err != nil {
 						t.Fatal(err)
@@ -280,6 +288,8 @@ func TestResolveConfig(t *testing.T) {
 			}
 		})
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for _, expr := range []string{"nightly", "60 4 * * *", "0 0 31 2 *"} {
 				tc := defaultConfig()
 				tc.AutoUpdate = expr
@@ -291,6 +301,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("defaults", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		got, err := resolveConfig(&tc, cfgDir)
 		if err != nil {
@@ -317,7 +329,11 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("IP origins", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			for _, origins := range [][]string{
 				{},
 				{"local", "tailscale", "anthropic", "192.0.2.0/24", "::1/128"},
@@ -345,7 +361,10 @@ func TestResolveConfig(t *testing.T) {
 				t.Fatalf("country origins = %+v", got.GeoIP)
 			}
 		})
+		//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
 			for _, token := range []string{"", "US", "1A", "é", "Atlantis", "192.0.2.0/99"} {
 				t.Run(token, func(t *testing.T) {
 					tc := defaultConfig()
@@ -368,6 +387,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("trusted proxies", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		tc.Server.TrustedProxies = []string{"127.0.0.1/32", "10.1.2.3/8"}
 		got, err := resolveConfig(&tc, cfgDir)
@@ -381,6 +402,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("invalid trusted proxy fails with the path", func(t *testing.T) {
+		t.Parallel()
+
 		for _, raw := range []string{"127.0.0.1", "proxy.example.com/24", ""} {
 			tc := defaultConfig()
 			tc.Server.TrustedProxies = []string{raw}
@@ -395,6 +418,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("oauth credentials", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		tc.OAuth.Google = mddbv1.OAuthProvider{ClientID: "google-id", ClientSecret: "google-secret"}
 		tc.OAuth.Microsoft = mddbv1.OAuthProvider{ClientID: "microsoft-id", ClientSecret: "microsoft-secret"}
@@ -414,6 +439,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("incomplete oauth pair fails with the section path", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct {
 			name    string
 			mutate  func(*mddbv1.File)
@@ -430,6 +457,8 @@ func TestResolveConfig(t *testing.T) {
 			}, "oauth.github"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				cfg := defaultConfig()
 				tc.mutate(&cfg)
 				_, err := resolveConfig(&cfg, cfgDir)
@@ -444,6 +473,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("unknown log level fails with the path", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		tc.Debug.LogLevel = "verbose"
 		_, err := resolveConfig(&tc, cfgDir)
@@ -456,6 +487,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("paths resolve against their documented base", func(t *testing.T) {
+		t.Parallel()
+
 		tc := defaultConfig()
 		tc.Server.DataDir = "./content"
 		tc.Server.GeoDB = "GeoLite2-Country.mmdb"
@@ -544,6 +577,8 @@ func TestResolveConfig(t *testing.T) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				cfg := defaultConfig()
 				tc.mutate(&cfg)
 				_, err := resolveConfig(&cfg, tc.cfgDir)
@@ -558,6 +593,8 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("github app needs both id and private key file", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct {
 			name    string
 			app     mddbv1.GitHubApp
@@ -568,6 +605,8 @@ func TestResolveConfig(t *testing.T) {
 			{"disabled", mddbv1.GitHubApp{}, false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				cfg := defaultConfig()
 				cfg.GitHub.App = tc.app
 				_, err := resolveConfig(&cfg, cfgDir)
@@ -599,11 +638,14 @@ func TestDefaultConfigDir(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // t.Setenv needs a sequential top level.
 func TestPathResolutionHelpers(t *testing.T) {
 	home := "/home/tester"
 	t.Setenv("HOME", home)
 
 	t.Run("expandHome", func(t *testing.T) {
+		t.Parallel()
+
 		got, err := expandHome("")
 		if err != nil || got != "" {
 			t.Fatalf("expandHome(\"\") = (%q, %v), want (\"\", nil)", got, err)
@@ -631,6 +673,8 @@ func TestPathResolutionHelpers(t *testing.T) {
 	})
 
 	t.Run("resolveDataDir", func(t *testing.T) {
+		t.Parallel()
+
 		got, err := resolveDataDir("")
 		if err != nil || got != "" {
 			t.Fatalf("resolveDataDir(\"\") = (%q, %v)", got, err)
@@ -654,6 +698,8 @@ func TestPathResolutionHelpers(t *testing.T) {
 	})
 
 	t.Run("resolveConfigPath", func(t *testing.T) {
+		t.Parallel()
+
 		cfgDir := "/etc/mddb"
 		got, err := resolveConfigPath("", cfgDir)
 		if err != nil || got != "" {
@@ -681,6 +727,8 @@ func TestPathResolutionHelpers(t *testing.T) {
 func TestVoiceGatewayConfiguration(t *testing.T) {
 	t.Parallel()
 	t.Run("external OAuth signing identity", func(t *testing.T) {
+		t.Parallel()
+
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(`[server]
 base_url = "https://mddb.example.com"
@@ -726,6 +774,8 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("embedded declarations replace the defaults", func(t *testing.T) {
+		t.Parallel()
+
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[voice-gateway]\nmode = \"embedded\"\nwebrtc_udp_port = 3478\nstun_servers = [\"stun:stun.example:3478\"]\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -750,6 +800,8 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("invalid external", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct{ name, url, issuer, id, mode, key string }{
 			{"missing URL", "", "https://mddb.example.com", "main", "oauth", ""},
 			{"insecure gateway", "http://voice.example.com", "https://mddb.example.com", "main", "oauth", ""},
@@ -763,6 +815,8 @@ token_mode = "oauth"
 			{"unused key", "https://voice.example.com", "https://mddb.example.com", "main", "oauth", "key.pem"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				c := defaultConfig()
 				c.Server.BaseURL = tc.issuer
 				c.VoiceGateway.Mode = mddbv1.VoiceGatewayExternal
@@ -777,11 +831,15 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("invalid embedded", func(t *testing.T) {
+		t.Parallel()
+
 		for _, tc := range []struct{ name, voice string }{
 			{"missing pipelines", ""},
 			{"unknown key", "bogus = 1\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
 				dir := t.TempDir()
 				if err := os.WriteFile(filepath.Join(dir, voicegateway.ConfigFileName), []byte(tc.voice), 0o600); err != nil {
 					t.Fatal(err)
@@ -795,6 +853,8 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("embedded UDP port range", func(t *testing.T) {
+		t.Parallel()
+
 		for _, port := range []int{-1, 65536} {
 			c := defaultConfig()
 			c.VoiceGateway.Mode = mddbv1.VoiceGatewayEmbedded
@@ -805,6 +865,8 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("unknown mode", func(t *testing.T) {
+		t.Parallel()
+
 		c := defaultConfig()
 		c.VoiceGateway.Mode = "unknown"
 		if _, err := resolveConfig(&c, t.TempDir()); err == nil {
@@ -812,6 +874,8 @@ token_mode = "oauth"
 		}
 	})
 	t.Run("disabled voice ignores declarations", func(t *testing.T) {
+		t.Parallel()
+
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, voicegateway.ConfigFileName), []byte("bogus = 1\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -849,6 +913,8 @@ func TestResolvedConfig(t *testing.T) {
 		t.Setenv("home", "")
 		log := testlog.New(t)
 		t.Run("disabled", func(t *testing.T) {
+			t.Parallel()
+
 			c := resolvedConfig{}
 			checker, err := c.openGeoIP(t.Context(), log)
 			if err != nil || checker != nil {
@@ -874,6 +940,8 @@ func TestResolvedConfig(t *testing.T) {
 			}
 		})
 		t.Run("DB error precedes cache", func(t *testing.T) {
+			t.Parallel()
+
 			c := resolvedConfig{GeoIP: geoip.Config{DB: filepath.Join(t.TempDir(), "missing.mmdb")}}
 			if _, err := c.openGeoIP(t.Context(), log); err == nil || !strings.Contains(err.Error(), "geo_db") {
 				t.Fatalf("DB-only without cache location: %v", err)

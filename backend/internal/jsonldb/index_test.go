@@ -12,7 +12,11 @@ import (
 )
 
 func TestUniqueIndex(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Basic", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -78,6 +82,8 @@ func TestUniqueIndex(t *testing.T) {
 	})
 
 	t.Run("ExistingData", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -104,6 +110,8 @@ func TestUniqueIndex(t *testing.T) {
 	})
 
 	t.Run("UpdateSameKey", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -131,7 +139,11 @@ func TestUniqueIndex(t *testing.T) {
 }
 
 func TestIndex(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Basic", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -202,6 +214,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("ExistingData", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -228,6 +242,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("IterEarlyTermination", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -259,6 +275,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("IterIDOrder", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -281,6 +299,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("UpdateSameKey", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -307,6 +327,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("DeleteLastRowWithKey", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {
@@ -335,6 +357,8 @@ func TestIndex(t *testing.T) {
 	})
 
 	t.Run("UpdateRemovesLastRowFromOldKey", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "test.jsonl")
 		table, err := NewTable[*testRow](path, nil)
 		if err != nil {

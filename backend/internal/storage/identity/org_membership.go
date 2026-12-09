@@ -24,6 +24,8 @@ type OrganizationMembershipService struct {
 }
 
 // NewOrganizationMembershipService creates a new organization membership service.
+//
+//nolint:dupl // Organization and workspace memberships are parallel types over separate tables.
 func NewOrganizationMembershipService(tablePath string, userService *UserService, orgService *OrganizationService, onPersist func()) (*OrganizationMembershipService, error) {
 	table, err := jsonldb.NewTable[*identityv1.OrganizationMembership](tablePath, onPersist)
 	if err != nil {
@@ -42,11 +44,6 @@ func NewOrganizationMembershipService(tablePath string, userService *UserService
 		userService: userService,
 		orgService:  orgService,
 	}, nil
-}
-
-// findByUserAndOrg finds a membership by user and organization IDs. O(1) via index.
-func (s *OrganizationMembershipService) findByUserAndOrg(userID, orgID ksid.ID) *identityv1.OrganizationMembership {
-	return s.byUserOrg.Get(userOrgKey{UserID: userID, OrgID: orgID})
 }
 
 // Create adds a user to an organization while the user belongs to fewer than
@@ -142,24 +139,6 @@ func (s *OrganizationMembershipService) CountOrgMembers(orgID ksid.ID) (members,
 	return members, guests
 }
 
-// checkRoom refuses a membership with the role once the organization reaches
-// the limit of the role's kind: guests or other members.
-func (s *OrganizationMembershipService) checkRoom(orgID ksid.ID, role identityv1.OrganizationRole) error {
-	org, err := s.orgService.Get(orgID)
-	if err != nil {
-		return err
-	}
-	members, guests := s.CountOrgMembers(orgID)
-	if role == identityv1.OrgRoleGuest {
-		if guests >= org.Quotas.MaxGuestsPerOrg {
-			return &QuotaError{Resource: QuotaResourceGuestsPerOrg, Limit: org.Quotas.MaxGuestsPerOrg}
-		}
-	} else if members >= org.Quotas.MaxMembersPerOrg {
-		return &QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: org.Quotas.MaxMembersPerOrg}
-	}
-	return nil
-}
-
 // SetRole changes a membership's role. Turning a guest into a member, or a
 // member into a guest, needs room under the new kind's limit, as Create does.
 func (s *OrganizationMembershipService) SetRole(id ksid.ID, role identityv1.OrganizationRole) (*identityv1.OrganizationMembership, error) {
@@ -205,6 +184,29 @@ func (s *OrganizationMembershipService) CountOwners(orgID ksid.ID) int {
 		}
 	}
 	return count
+}
+
+// findByUserAndOrg finds a membership by user and organization IDs. O(1) via index.
+func (s *OrganizationMembershipService) findByUserAndOrg(userID, orgID ksid.ID) *identityv1.OrganizationMembership {
+	return s.byUserOrg.Get(userOrgKey{UserID: userID, OrgID: orgID})
+}
+
+// checkRoom refuses a membership with the role once the organization reaches
+// the limit of the role's kind: guests or other members.
+func (s *OrganizationMembershipService) checkRoom(orgID ksid.ID, role identityv1.OrganizationRole) error {
+	org, err := s.orgService.Get(orgID)
+	if err != nil {
+		return err
+	}
+	members, guests := s.CountOrgMembers(orgID)
+	if role == identityv1.OrgRoleGuest {
+		if guests >= org.Quotas.MaxGuestsPerOrg {
+			return &QuotaError{Resource: QuotaResourceGuestsPerOrg, Limit: org.Quotas.MaxGuestsPerOrg}
+		}
+	} else if members >= org.Quotas.MaxMembersPerOrg {
+		return &QuotaError{Resource: QuotaResourceMembersPerOrg, Limit: org.Quotas.MaxMembersPerOrg}
+	}
+	return nil
 }
 
 //

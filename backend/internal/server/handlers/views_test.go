@@ -3,7 +3,6 @@
 package handlers
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -21,15 +20,7 @@ import (
 )
 
 func setupTestServices(t *testing.T) (*Services, ksid.ID) {
-	dir, err := os.MkdirTemp("", "mddb-views-test-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(dir); err != nil {
-			t.Errorf("Failed to remove temp dir: %v", err)
-		}
-	})
+	dir := t.TempDir()
 
 	if err := ksid.InitIDSlice(0, 1); err != nil {
 		t.Fatal(err)
@@ -77,9 +68,17 @@ func setupTestServices(t *testing.T) (*Services, ksid.ID) {
 }
 
 func TestViewHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("CreateView", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("validation", func(t *testing.T) {
+			t.Parallel()
+
 			t.Run("invalid view type", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.CreateViewRequest{
 					WsID:   ksid.NewID(),
 					NodeID: ksid.NewID(),
@@ -92,6 +91,8 @@ func TestViewHandler(t *testing.T) {
 			})
 
 			t.Run("valid view type", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.CreateViewRequest{
 					WsID:   ksid.NewID(),
 					NodeID: ksid.NewID(),
@@ -105,6 +106,8 @@ func TestViewHandler(t *testing.T) {
 		})
 
 		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
 			svc, wsID := setupTestServices(t)
 			ctx := t.Context()
 			user := &identityv1.User{Name: "Test User", Email: "test@example.com"}
@@ -143,6 +146,8 @@ func TestViewHandler(t *testing.T) {
 	})
 
 	t.Run("UpdateView", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsID := setupTestServices(t)
 		ctx := t.Context()
 		user := &identityv1.User{Name: "Test User", Email: "test@example.com"}
@@ -190,6 +195,8 @@ func TestViewHandler(t *testing.T) {
 	})
 
 	t.Run("DeleteView", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsID := setupTestServices(t)
 		ctx := t.Context()
 		user := &identityv1.User{Name: "Test User", Email: "test@example.com"}
@@ -229,6 +236,8 @@ func TestViewHandler(t *testing.T) {
 		}
 	})
 	t.Run("RevisionConflict", func(t *testing.T) {
+		t.Parallel()
+
 		svc, wsID := setupTestServices(t)
 		ctx := t.Context()
 		user := &identityv1.User{Name: "Test User", Email: "test@example.com"}

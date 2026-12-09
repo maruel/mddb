@@ -29,7 +29,7 @@ type SearchResult struct {
 
 	// For pages: properties contains PropertyValue
 	// For databases: properties contains DBProperty (schema definitions)
-	// The JSON structure differs, so we use jsontext.Value and parse based on Object.
+	// The JSON structure differs, so we use [jsontext.Value] and parse based on Object.
 	PropertiesRaw jsontext.Value `json:"properties,omitempty"`
 
 	// For databases only

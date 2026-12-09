@@ -13,10 +13,16 @@ import (
 )
 
 func TestBlobWriter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("WriteAndClose", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		t.Run("write data", func(t *testing.T) {
+			t.Parallel()
+
 			w, err := store.newBlob()
 			if err != nil {
 				t.Fatalf("NewWriter() error = %v", err)
@@ -52,6 +58,8 @@ func TestBlobWriter(t *testing.T) {
 		})
 
 		t.Run("empty write", func(t *testing.T) {
+			t.Parallel()
+
 			w, err := store.newBlob()
 			if err != nil {
 				t.Fatal(err)
@@ -83,6 +91,8 @@ func TestBlobWriter(t *testing.T) {
 		})
 
 		t.Run("streaming write", func(t *testing.T) {
+			t.Parallel()
+
 			w, err := store.newBlob()
 			if err != nil {
 				t.Fatal(err)
@@ -120,6 +130,8 @@ func TestBlobWriter(t *testing.T) {
 	})
 
 	t.Run("Abort", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		w, err := store.newBlob()
@@ -142,6 +154,8 @@ func TestBlobWriter(t *testing.T) {
 	})
 
 	t.Run("DoubleClose", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		w, err := store.newBlob()
@@ -168,7 +182,11 @@ func TestBlobWriter(t *testing.T) {
 }
 
 func TestBlobStore(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Open", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		// Create a blob
@@ -185,6 +203,8 @@ func TestBlobStore(t *testing.T) {
 		}
 
 		t.Run("existing", func(t *testing.T) {
+			t.Parallel()
+
 			r, err := store.open(blob.Ref)
 			if err != nil {
 				t.Fatalf("Open() error = %v", err)
@@ -202,6 +222,8 @@ func TestBlobStore(t *testing.T) {
 		})
 
 		t.Run("non-existent", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := store.open(BlobRef("sha256:" + strings.Repeat("A", 52) + "-100"))
 			if !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("Open() error = %v, want os.ErrNotExist", err)
@@ -209,6 +231,8 @@ func TestBlobStore(t *testing.T) {
 		})
 
 		t.Run("invalid hash", func(t *testing.T) {
+			t.Parallel()
+
 			_, err := store.open("invalid")
 			if err == nil {
 				t.Error("Open() invalid hash should error")
@@ -217,6 +241,8 @@ func TestBlobStore(t *testing.T) {
 	})
 
 	t.Run("Delete", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		w, err := store.newBlob()
@@ -252,6 +278,8 @@ func TestBlobStore(t *testing.T) {
 	})
 
 	t.Run("GC", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		// Create blobs
@@ -290,6 +318,8 @@ func TestBlobStore(t *testing.T) {
 	})
 
 	t.Run("GCCleansTmpDir", func(t *testing.T) {
+		t.Parallel()
+
 		dir := filepath.Join(t.TempDir(), "blobs")
 		store := &blobStore{dir: dir}
 
@@ -314,6 +344,8 @@ func TestBlobStore(t *testing.T) {
 	})
 
 	t.Run("EmptyBlobOptimization", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		// Write empty content
@@ -361,6 +393,8 @@ func TestBlobStore(t *testing.T) {
 	})
 
 	t.Run("DeduplicatesSameContent", func(t *testing.T) {
+		t.Parallel()
+
 		store := &blobStore{dir: filepath.Join(t.TempDir(), "blobs")}
 
 		content := []byte("duplicate content")

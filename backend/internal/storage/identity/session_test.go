@@ -22,7 +22,11 @@ import (
 )
 
 func TestSessionService(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Context/revocation precedes persistence completion", func(t *testing.T) {
+		t.Parallel()
+
 		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -53,6 +57,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("Context/concurrent revocation", func(t *testing.T) {
+		t.Parallel()
+
 		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -69,7 +75,7 @@ func TestSessionService(t *testing.T) {
 			var wg sync.WaitGroup
 			wg.Go(func() {
 				<-start
-				ctx, cancel, bindErr = s.Context(t.Context(), session)
+				ctx, cancel, bindErr = s.Context(t.Context(), session) //nolint:fatcontext // The goroutine hands its one bound context to the test.
 			})
 			wg.Go(func() {
 				<-start
@@ -92,8 +98,12 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("Context", func(t *testing.T) {
+		t.Parallel()
+
 		for _, action := range []string{"cancel", "delete", "expire", "replace-credential", "revoke", "revoke-all"} {
 			t.Run(action, func(t *testing.T) {
+				t.Parallel()
+
 				user, id := ksid.NewID(), ksid.NewID()
 				synctest.Test(t, func(t *testing.T) {
 					s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
@@ -163,6 +173,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("CreateWithID/duplicate does not return another session", func(t *testing.T) {
+		t.Parallel()
+
 		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -176,6 +188,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("CreateWithID/close failure preserves handle", func(t *testing.T) {
+		t.Parallel()
+
 		if runtime.GOOS != "linux" {
 			t.Skip("requires Linux descriptor inspection")
 		}
@@ -206,6 +220,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("FlushUses", func(t *testing.T) {
+		t.Parallel()
+
 		// ksid needs real time: the synctest epoch precedes it.
 		user, id := ksid.NewID(), ksid.NewID()
 		synctest.Test(t, func(t *testing.T) {
@@ -253,6 +269,8 @@ func TestSessionService(t *testing.T) {
 		})
 	})
 	t.Run("Create/concurrent at quota", func(t *testing.T) {
+		t.Parallel()
+
 		s, err := NewSessionService(filepath.Join(t.TempDir(), "sessions.jsonl"), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -275,6 +293,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("Create/restart recounts active sessions", func(t *testing.T) {
+		t.Parallel()
+
 		path := filepath.Join(t.TempDir(), "sessions.jsonl")
 		s, err := NewSessionService(path, nil)
 		if err != nil {
@@ -298,6 +318,8 @@ func TestSessionService(t *testing.T) {
 		}
 	})
 	t.Run("Create/revokes least recently used", func(t *testing.T) {
+		t.Parallel()
+
 		// ksid needs real time: the synctest epoch precedes it.
 		userID, other := ksid.NewID(), ksid.NewID()
 		ids := make(chan ksid.ID, 6)

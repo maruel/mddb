@@ -23,7 +23,11 @@ func generateTestKey(t *testing.T) *rsa.PrivateKey {
 }
 
 func TestClient(t *testing.T) {
+	t.Parallel()
+
 	t.Run("GenerateJWT", func(t *testing.T) {
+		t.Parallel()
+
 		key := generateTestKey(t)
 		c := NewClient(12345, key)
 
@@ -60,6 +64,8 @@ func TestClient(t *testing.T) {
 	})
 
 	t.Run("GetInstallationToken", func(t *testing.T) {
+		t.Parallel()
+
 		key := generateTestKey(t)
 
 		expiry := time.Now().Add(1 * time.Hour)
@@ -76,10 +82,12 @@ func TestClient(t *testing.T) {
 			}
 
 			w.WriteHeader(http.StatusCreated)
-			_ = json.MarshalWrite(w, map[string]any{
+			if err := json.MarshalWrite(w, map[string]any{
 				"token":      "ghs_test_token_123",
 				"expires_at": expiry.Format(time.RFC3339),
-			})
+			}); err != nil {
+				t.Error(err)
+			}
 		}))
 		t.Cleanup(server.Close)
 
@@ -111,18 +119,22 @@ func TestClient(t *testing.T) {
 	})
 
 	t.Run("ListInstallationRepos", func(t *testing.T) {
+		t.Parallel()
+
 		key := generateTestKey(t)
 
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/app/installations/42/access_tokens":
 				w.WriteHeader(http.StatusCreated)
-				_ = json.MarshalWrite(w, map[string]any{
+				if err := json.MarshalWrite(w, map[string]any{
 					"token":      "ghs_test",
 					"expires_at": time.Now().Add(1 * time.Hour).Format(time.RFC3339),
-				})
+				}); err != nil {
+					t.Error(err)
+				}
 			case "/installation/repositories":
-				_ = json.MarshalWrite(w, map[string]any{
+				if err := json.MarshalWrite(w, map[string]any{
 					"repositories": []map[string]any{
 						{
 							"full_name": "org/repo",
@@ -133,7 +145,9 @@ func TestClient(t *testing.T) {
 							"clone_url": "https://github.com/org/repo.git",
 						},
 					},
-				})
+				}); err != nil {
+					t.Error(err)
+				}
 			default:
 				t.Errorf("unexpected path: %s", r.URL.Path)
 			}

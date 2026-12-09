@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -31,6 +32,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
 
+//nolint:paralleltest // newFakeNotion replaces http.DefaultTransport for the whole process.
 func TestExtractor(t *testing.T) {
 	t.Run("Extract", func(t *testing.T) {
 		t.Run("hosted units match a standalone export", func(t *testing.T) {
@@ -291,8 +293,6 @@ func newFakeNotion(t *testing.T) *fakeNotion {
 	return f
 }
 
-func (f *fakeNotion) client() *Client { return NewClient("token") }
-
 func (f *fakeNotion) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err := r.Context().Err(); err != nil {
 		return nil, err
@@ -378,6 +378,8 @@ func (f *fakeNotion) RoundTrip(r *http.Request) (*http.Response, error) {
 	resp.Request = r
 	return resp, nil
 }
+
+func (f *fakeNotion) client() *Client { return NewClient("token") }
 
 // interruptedBody cancels the import after delivering data. Without eof the
 // download fails; with eof it completes, leaving the asset staged.
@@ -584,7 +586,7 @@ func sortedColumns(t *testing.T, table []byte) []byte {
 	if err := json.Unmarshal(h["properties"], &props); err != nil {
 		t.Fatal(err)
 	}
-	slices.SortFunc(props, func(a, b map[string]any) int { return strings.Compare(a["name"].(string), b["name"].(string)) })
+	slices.SortFunc(props, func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a["name"]), fmt.Sprint(b["name"])) })
 	raw, err := json.Marshal(props, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)

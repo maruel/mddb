@@ -10,7 +10,11 @@ import (
 )
 
 func TestCoerceValue(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Text", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name  string
 			input any
@@ -29,6 +33,8 @@ func TestCoerceValue(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := coerceValue(tt.input, affinityTEXT)
 				if !equalAny(got, tt.want) {
 					t.Errorf("coerceValue(%v, TEXT) = %v (%T), want %v (%T)", tt.input, got, got, tt.want, tt.want)
@@ -38,6 +44,8 @@ func TestCoerceValue(t *testing.T) {
 	})
 
 	t.Run("Integer", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name  string
 			input any
@@ -57,6 +65,8 @@ func TestCoerceValue(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := coerceValue(tt.input, affinityINTEGER)
 				if !equalAny(got, tt.want) {
 					t.Errorf("coerceValue(%v, INTEGER) = %v (%T), want %v (%T)", tt.input, got, got, tt.want, tt.want)
@@ -66,6 +76,8 @@ func TestCoerceValue(t *testing.T) {
 	})
 
 	t.Run("Real", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name  string
 			input any
@@ -84,6 +96,8 @@ func TestCoerceValue(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := coerceValue(tt.input, affinityREAL)
 				if !equalAny(got, tt.want) {
 					t.Errorf("coerceValue(%v, REAL) = %v (%T), want %v (%T)", tt.input, got, got, tt.want, tt.want)
@@ -93,6 +107,8 @@ func TestCoerceValue(t *testing.T) {
 	})
 
 	t.Run("Numeric", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name  string
 			input any
@@ -113,6 +129,8 @@ func TestCoerceValue(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := coerceValue(tt.input, affinityNUMERIC)
 				if !equalAny(got, tt.want) {
 					t.Errorf("coerceValue(%v, NUMERIC) = %v (%T), want %v (%T)", tt.input, got, got, tt.want, tt.want)
@@ -122,6 +140,8 @@ func TestCoerceValue(t *testing.T) {
 	})
 
 	t.Run("Blob", func(t *testing.T) {
+		t.Parallel()
+
 		tests := []struct {
 			name  string
 			input any
@@ -136,6 +156,8 @@ func TestCoerceValue(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
 				got := coerceValue(tt.input, affinityBLOB)
 				if !equalAny(got, tt.input) {
 					t.Errorf("coerceValue(%v, BLOB) = %v, want %v (passthrough)", tt.input, got, tt.input)
@@ -145,7 +167,11 @@ func TestCoerceValue(t *testing.T) {
 	})
 
 	t.Run("EdgeCases", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("infinity to text", func(t *testing.T) {
+			t.Parallel()
+
 			got := coerceValue(math.Inf(1), affinityTEXT)
 			if got != "+Inf" {
 				t.Errorf("coerceValue(+Inf, TEXT) = %v, want +Inf", got)
@@ -153,6 +179,8 @@ func TestCoerceValue(t *testing.T) {
 		})
 
 		t.Run("NaN to text", func(t *testing.T) {
+			t.Parallel()
+
 			got := coerceValue(math.NaN(), affinityTEXT)
 			if got != "NaN" {
 				t.Errorf("coerceValue(NaN, TEXT) = %v, want NaN", got)
@@ -160,6 +188,8 @@ func TestCoerceValue(t *testing.T) {
 		})
 
 		t.Run("large float stays float64", func(t *testing.T) {
+			t.Parallel()
+
 			large := float64(1e20)
 			got := coerceValue(large, affinityNUMERIC)
 			if _, ok := got.(float64); !ok {
@@ -170,6 +200,8 @@ func TestCoerceValue(t *testing.T) {
 }
 
 func TestPropertyAffinity(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		propType contentv1.PropertyType
 		want     affinity
@@ -188,6 +220,8 @@ func TestPropertyAffinity(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.propType), func(t *testing.T) {
+			t.Parallel()
+
 			got := propertyAffinity(tt.propType)
 			if got != tt.want {
 				t.Errorf("propertyAffinity(%s) = %v, want %v", tt.propType, got, tt.want)
@@ -197,7 +231,11 @@ func TestPropertyAffinity(t *testing.T) {
 }
 
 func TestCoerceRecordData(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Basic", func(t *testing.T) {
+		t.Parallel()
+
 		properties := []contentv1.Property{
 			{Name: "name", Type: contentv1.PropertyTypeText},
 			{Name: "age", Type: contentv1.PropertyTypeNumber},
@@ -228,6 +266,8 @@ func TestCoerceRecordData(t *testing.T) {
 	})
 
 	t.Run("Nil", func(t *testing.T) {
+		t.Parallel()
+
 		properties := []contentv1.Property{{Name: "col", Type: contentv1.PropertyTypeText}}
 		result := CoerceRecordData(nil, properties)
 		if result != nil {
@@ -236,6 +276,8 @@ func TestCoerceRecordData(t *testing.T) {
 	})
 
 	t.Run("EmptyProperties", func(t *testing.T) {
+		t.Parallel()
+
 		data := map[string]any{"key": "value"}
 		result := CoerceRecordData(data, nil)
 		if result["key"] != "value" {
@@ -245,6 +287,8 @@ func TestCoerceRecordData(t *testing.T) {
 }
 
 func TestCompareValues(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		a, b any
@@ -279,10 +323,16 @@ func TestCompareValues(t *testing.T) {
 		// REAL
 		{"real-equal", 10.5, 10.5, affinityREAL, 0},
 		{"real-int-equal", 10.0, int64(10), affinityREAL, 0},
+
+		// BLOB
+		{"blob-list-equal", []any{"a"}, []any{"a"}, affinityBLOB, 0},
+		{"blob-list-less", []any{"a"}, []any{"b"}, affinityBLOB, -1},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := CompareValues(tt.a, tt.b, tt.aff)
 			if got != tt.want {
 				t.Errorf("CompareValues(%v, %v, %v) = %d, want %d", tt.a, tt.b, tt.aff, got, tt.want)

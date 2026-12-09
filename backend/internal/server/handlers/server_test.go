@@ -103,7 +103,7 @@ func TestServerHandler(t *testing.T) {
 				case "invalid quotas":
 					req.Quotas = &dto.QuotasConfigUpdate{}
 				case "invalid mixed fields":
-					req.Quotas = &dto.QuotasConfigUpdate{ResourceQuotas: dto.ResourceQuotas{MaxPages: 1, MaxStorageBytes: 1, MaxRecordsPerTable: 1, MaxAssetSizeBytes: 1, MaxTablesPerWorkspace: 1, MaxColumnsPerTable: 1}}
+					req.Quotas = &dto.QuotasConfigUpdate{MaxPages: 1, MaxStorageBytes: 1, MaxRecordsPerTable: 1, MaxAssetSizeBytes: 1, MaxTablesPerWorkspace: 1, MaxColumnsPerTable: 1}
 					req.RateLimits = &dto.RateLimitsConfigUpdate{WriteRatePerMin: -1}
 				case "save":
 					h.ConfigDir = path

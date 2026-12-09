@@ -25,8 +25,14 @@ import (
 )
 
 func TestRouter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("ServeHTTP", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("session metadata", func(t *testing.T) {
+			t.Parallel()
+
 			for _, tc := range []struct {
 				name, peer, forwarded, ip, country string
 				geo                                bool
@@ -37,6 +43,8 @@ func TestRouter(t *testing.T) {
 				{name: "optional geo disabled", peer: "192.0.2.1:1234", forwarded: "100.101.102.103", ip: "100.101.102.103"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+
 					env := setupTestEnv(t)
 					cfg := &Config{
 						ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}),
@@ -77,6 +85,8 @@ func TestRouter(t *testing.T) {
 			}
 		})
 		t.Run("configured origin filtering", func(t *testing.T) {
+			t.Parallel()
+
 			request := func(t *testing.T, peer, forwarded string) (*httptest.ResponseRecorder, *testEnv) {
 				env := setupTestEnv(t)
 				geo := geoip.Config{AllowOrigins: []string{"local", "203.0.113.0/24"}}
@@ -98,8 +108,12 @@ func TestRouter(t *testing.T) {
 				return w, env
 			}
 			t.Run("valid", func(t *testing.T) {
+				t.Parallel()
+
 				for _, forwarded := range []string{"127.0.0.1", "203.0.113.5"} {
 					t.Run(forwarded, func(t *testing.T) {
+						t.Parallel()
+
 						w, env := request(t, "192.0.2.1:1234", forwarded)
 						if w.Code != http.StatusOK || env.services.User.Count() != 1 {
 							t.Fatalf("registration: status=%d users=%d body=%s", w.Code, env.services.User.Count(), w.Body.String())
@@ -108,11 +122,15 @@ func TestRouter(t *testing.T) {
 				}
 			})
 			t.Run("error", func(t *testing.T) {
+				t.Parallel()
+
 				for _, tc := range []struct{ name, peer, forwarded string }{
 					{"unknown forwarded client", "192.0.2.1:1234", "8.8.8.8"},
 					{"untrusted spoof", "198.51.100.1:1234", "127.0.0.1"},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+
 						w, env := request(t, tc.peer, tc.forwarded)
 						if w.Code != http.StatusForbidden || env.services.User.Count() != 0 {
 							t.Fatalf("blocked registration: status=%d users=%d", w.Code, env.services.User.Count())
@@ -122,6 +140,8 @@ func TestRouter(t *testing.T) {
 			})
 		})
 		t.Run("host and cross-origin policies", func(t *testing.T) {
+			t.Parallel()
+
 			env := setupTestEnv(t)
 			cfg := &Config{
 				ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}),
@@ -146,6 +166,8 @@ func TestRouter(t *testing.T) {
 			}
 		})
 		t.Run("cancels bandwidth wait", func(t *testing.T) {
+			t.Parallel()
+
 			env := setupTestEnv(t)
 			settings := &storagev1.ServerConfig{
 				JWTSecret:  testJWTSecret,
@@ -213,6 +235,8 @@ func TestRouter(t *testing.T) {
 		}
 	})
 	t.Run("auth tier limits login without owning a worker", func(t *testing.T) {
+		t.Parallel()
+
 		env := setupTestEnv(t)
 		cfg := &Config{ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{
 			JWTSecret:  testJWTSecret,
@@ -224,16 +248,16 @@ func TestRouter(t *testing.T) {
 			r := NewRouter(testlog.New(t), env.services, cfg)
 			for i := range 5 {
 				w := httptest.NewRecorder()
-				r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
+				r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
 				if w.Code != http.StatusBadRequest {
 					t.Fatalf("login status = %d", w.Code)
 				}
-				if got, want := w.Header().Get("X-RateLimit-Remaining"), strconv.Itoa(4-i); got != want {
+				if got, want := w.Header().Get("X-Ratelimit-Remaining"), strconv.Itoa(4-i); got != want {
 					t.Errorf("login %d X-RateLimit-Remaining = %q, want %q", i+1, got, want)
 				}
 			}
 			w := httptest.NewRecorder()
-			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
+			r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
 			if w.Code != http.StatusTooManyRequests {
 				t.Fatalf("login status after the burst = %d", w.Code)
 			}
@@ -245,7 +269,11 @@ func TestRouter(t *testing.T) {
 }
 
 func TestBandwidthWriter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("Write", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			rw := &bandwidthWriter{ResponseWriter: w, ctx: t.Context(), bandwidthLimiter: bandwidth.NewLimiter(8)}
@@ -263,6 +291,8 @@ func TestBandwidthWriter(t *testing.T) {
 			}
 		})
 		t.Run("canceled", func(t *testing.T) {
+			t.Parallel()
+
 			for _, limit := range []int64{0, 8} {
 				ctx, cancel := context.WithCancel(t.Context())
 				cancel()
@@ -275,6 +305,8 @@ func TestBandwidthWriter(t *testing.T) {
 			}
 		})
 		t.Run("deadline", func(t *testing.T) {
+			t.Parallel()
+
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 				t.Cleanup(cancel)

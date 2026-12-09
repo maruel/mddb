@@ -88,8 +88,14 @@ func createTestTable(t *testing.T, svc *Services, wsID ksid.ID) ksid.ID {
 }
 
 func TestNodeHandler(t *testing.T) {
+	t.Parallel()
+
 	t.Run("GetNodeVersion", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("NestedNode", func(t *testing.T) {
+			t.Parallel()
+
 			svc, wsID := testServices(t)
 			ctx := t.Context()
 			author := git.Author{Name: "Test", Email: "test@test.com"}
@@ -159,7 +165,11 @@ func TestNodeHandler(t *testing.T) {
 	})
 
 	t.Run("ListRecords", func(t *testing.T) {
+		t.Parallel()
+
 		t.Run("validation", func(t *testing.T) {
+			t.Parallel()
+
 			svc, wsID := testServices(t)
 			ctx := t.Context()
 			if err := svc.FileStore.InitWorkspace(ctx, wsID); err != nil {
@@ -170,6 +180,8 @@ func TestNodeHandler(t *testing.T) {
 			nh := &NodeHandler{Svc: svc}
 
 			t.Run("InvalidViewID", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:   wsID,
 					ID:     nodeID,
@@ -183,6 +195,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("MalformedFiltersJSON", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:    wsID,
 					ID:      nodeID,
@@ -196,6 +210,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("MalformedSortsJSON", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:  wsID,
 					ID:    nodeID,
@@ -209,6 +225,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("InvalidFilterOperator", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:    wsID,
 					ID:      nodeID,
@@ -222,6 +240,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("UnknownFilterProperty", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:    wsID,
 					ID:      nodeID,
@@ -235,6 +255,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("UnknownSortProperty", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:  wsID,
 					ID:    nodeID,
@@ -248,6 +270,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("InvalidSortDirection", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:  wsID,
 					ID:    nodeID,
@@ -261,6 +285,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("DuplicateFilterProperty", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:    wsID,
 					ID:      nodeID,
@@ -274,6 +300,8 @@ func TestNodeHandler(t *testing.T) {
 			})
 
 			t.Run("DuplicateSortProperty", func(t *testing.T) {
+				t.Parallel()
+
 				req := &dto.ListRecordsRequest{
 					WsID:  wsID,
 					ID:    nodeID,
