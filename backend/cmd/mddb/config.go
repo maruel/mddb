@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/gomodedev/gomode/httpserver"
@@ -142,7 +142,7 @@ type resolvedConfig struct {
 	GitHubApp      githubAppSettings
 	VoiceMode      mddbv1.VoiceGatewayMode
 	VoiceConfig    voicegateway.ResolvedConfig
-	VoiceWebRTC    voicegatewayv1.WebRTC
+	VoiceWebRTC    voicegatewayv2.WebRTC
 	ExternalVoice  *server.ExternalVoiceGateway
 }
 

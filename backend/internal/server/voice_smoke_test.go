@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 	"github.com/maruel/mddb/backend/internal/testlog"
@@ -92,7 +92,7 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 	bridgeCtx, bridgeCancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	t.Cleanup(bridgeCancel)
 	started := time.Now()
-	bridge, err := voicertc.NewBridge(bridgeCtx, testlog.New(t), &voiceCfg, voicegatewayv1.WebRTC{}, t.TempDir())
+	bridge, err := voicertc.NewBridge(bridgeCtx, testlog.New(t), &voiceCfg, voicegatewayv2.WebRTC{}, t.TempDir())
 	if err != nil {
 		t.Fatalf("start voice bridge: %v", err)
 	}

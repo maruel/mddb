@@ -7,7 +7,7 @@
 // contrib/config.toml accordingly. Document all default values in the example.
 package v1
 
-import voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+import voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 // File mirrors the config.toml file layout.
 type File struct {
@@ -58,7 +58,7 @@ type GitHubApp struct {
 // VoiceGateway is the [voice-gateway] table. It embeds Go Mode's published WebRTC
 // fragment, whose keys sit directly in this table.
 type VoiceGateway struct {
-	voicegatewayv1.WebRTC
+	voicegatewayv2.WebRTC
 
 	Mode                 VoiceGatewayMode `toml:"mode"`
 	URL                  string           `toml:"url"`

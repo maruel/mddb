@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	mddbv1 "github.com/maruel/mddb/backend/cmd/mddb/data/v1"
 
@@ -190,7 +190,7 @@ log_level = "debug"
 				PrivateKeyFile: "github-app.pem",
 				WebhookSecret:  "webhook-secret",
 			}},
-			VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayEmbedded, TokenMode: string(server.VoiceTokenModeScoped), WebRTC: voicegatewayv1.WebRTC{STUNServers: []string{}}},
+			VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayEmbedded, TokenMode: string(server.VoiceTokenModeScoped), WebRTC: voicegatewayv2.WebRTC{STUNServers: []string{}}},
 			Debug:        mddbv1.Debug{LogLevel: "debug"},
 		}
 		if !reflect.DeepEqual(got, want) {
