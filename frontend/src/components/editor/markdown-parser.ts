@@ -112,11 +112,7 @@ function convertInlineContent(content: ProseMirrorNode | null): ProseMirrorNode[
  * Parses using nested schema first, then flattens the structure.
  */
 export function parseMarkdown(markdown: string): ProseMirrorNode {
-  const md = createMarkdownIt();
-  // prosemirror-markdown 1.13 types its constructor against @types/markdown-it 14, whose token
-  // attributes are [string, string]; markdown-it 15 ships its own types and widened the value to
-  // string | number. The runtime API is unchanged, so the instance is bridged at this boundary.
-  const parser = new MarkdownParser(nestedSchema, md as unknown as ConstructorParameters<typeof MarkdownParser>[1], {
+  const parser = new MarkdownParser(nestedSchema, createMarkdownIt(), {
     blockquote: { block: "blockquote" },
     paragraph: { block: "paragraph" },
     list_item: {
