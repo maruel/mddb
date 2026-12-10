@@ -130,6 +130,7 @@ lint-variants: custom-gcl
 # be undone by another formatter, and the index refresh runs after fixes so the
 # index matches the fixed tree. Does not re-check; run verify for that.
 fix: custom-gcl $(FRONTEND_STAMP) types
+	@go mod tidy
 	@# The plugin fixes only within a file; the standalone fixer also moves code
 	@# across files. It runs the version .custom-gcl.yml pins.
 	@go run github.com/maruel/methodfilecheck/cmd/methodfilecheck@$$(awk '/maruel\/methodfilecheck$$/ {getline; print $$2}' .custom-gcl.yml) -fix ./...

@@ -55,9 +55,12 @@ A breaking change ships as version N+1 beside version N:
 
 ## Roll Go Mode
 
-Pick a Git commit and roll both the `github.com/gomodedev/gomode` Go module and the `@gomodedev/gomode` package in
-`package.json` to it. Run `make test-e2e FILES=e2e/voice-context-health.spec.ts` to rebuild the embedded frontend and
-check browser and native voice recovery. Commit the updated `backend/frontend/dist`.
+Run `scripts/roll_gomode.sh <tag|commit>`. It pins the `github.com/gomodedev/gomode` Go module and the
+`@gomodedev/gomode` package in `package.json` to the same version and prints the Go Mode release notes since the
+previous pin. Apply each upgrade step they list and record the ones operators must apply in
+[RELEASE_NOTES.md](RELEASE_NOTES.md). Then run `make fix`, `make verify`, `make test`, and
+`make test-e2e FILES=e2e/voice-context-health.spec.ts`, which rebuilds the embedded frontend and checks browser and
+native voice recovery. Commit the updated `backend/frontend/dist`.
 
 ## Python tools
 
