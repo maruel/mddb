@@ -75,6 +75,8 @@ for (const external of [true, false]) {
             defaults: [{ transport: "webrtc", id: "fake" }],
           },
         });
+      } else if (gatewayRequest.url().endsWith("/voice/info")) {
+        await route.fulfill({ headers, json: {} });
       } else if (gatewayRequest.url().endsWith("/voice/rtc/offer")) {
         const body = gatewayRequest.postDataJSON();
         expect(body.service).toEqual(service);
@@ -297,6 +299,8 @@ test("voice token failure stops the offer without forwarding login credentials",
           defaults: [{ transport: "webrtc", id: "fake" }],
         },
       });
+    } else if (route.request().url().endsWith("/voice/info")) {
+      await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: {} });
     } else {
       offers++;
       await route.abort();

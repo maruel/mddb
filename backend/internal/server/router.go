@@ -125,6 +125,7 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 		mux.HandleFunc("GET "+voiceRoutePrefix+"/text/browser", voice.serveBrowserText)
 		for _, path := range []string{
 			"GET " + voiceRoutePrefix + "/choices",
+			"GET " + voiceRoutePrefix + "/info",
 			"GET " + voiceRoutePrefix + "/text",
 			"POST " + voiceRoutePrefix + "/text/ticket",
 			"POST " + voiceRoutePrefix + "/rtc/offer",

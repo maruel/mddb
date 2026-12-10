@@ -222,7 +222,7 @@ func (m *workspaceRegistry) Instructions(ctx context.Context, meta *mcp.RequestM
 	return mddbVoiceSystemInstruction, nil
 }
 
-func (m *workspaceRegistry) Tools(context.Context) ([]mcp.ToolDescriptor, error) {
+func (m *workspaceRegistry) Tools(context.Context, *mcp.RequestMeta) ([]mcp.ToolDescriptor, error) {
 	specs := m.visibleSpecs()
 	out := make([]mcp.ToolDescriptor, 0, len(specs))
 	for _, s := range specs {

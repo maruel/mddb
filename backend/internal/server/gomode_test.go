@@ -122,6 +122,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		want                     int
 	}{
 		{name: "choices", method: http.MethodGet, path: "/api/voicegateway/v2/voice/choices", want: http.StatusOK},
+		{name: "info", method: http.MethodGet, path: "/api/voicegateway/v2/voice/info", want: http.StatusOK},
 		{name: "offer", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/offer", body: `{}`, want: http.StatusBadRequest},
 		{name: "diagnostics", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
 		{name: "close", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session", want: http.StatusNotFound},
@@ -873,7 +874,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 	_, wsID := setupGoModeWorkspace(t, env, "gomode-viewer@example.com")
 
 	viewer := &workspaceRegistry{svc: env.services, wsID: wsID, access: handlers.WorkspaceAccess{Role: identityv1.WSRoleViewer}}
-	tools, err := viewer.Tools(t.Context())
+	tools, err := viewer.Tools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("Tools() error: %v", err)
 	}
@@ -891,7 +892,7 @@ func TestGoModeMCPWriteToolsRequireEditor(t *testing.T) {
 	}
 
 	editor := &workspaceRegistry{svc: env.services, wsID: wsID, access: handlers.WorkspaceAccess{Role: identityv1.WSRoleEditor}}
-	tools, err = editor.Tools(t.Context())
+	tools, err = editor.Tools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("Tools() error: %v", err)
 	}

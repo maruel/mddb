@@ -127,7 +127,7 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.handler.ServeHTTP(w, r)
 		return
 	}
-	if r.URL.Path == voiceRoutePrefix+"/choices" {
+	if r.URL.Path == voiceRoutePrefix+"/choices" || r.URL.Path == voiceRoutePrefix+"/info" {
 		g.handler.ServeHTTP(w, r)
 		return
 	}

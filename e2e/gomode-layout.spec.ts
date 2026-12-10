@@ -55,6 +55,7 @@ async function exerciseReservedViewport(page: Page, request: APIRequestContext, 
       },
     }),
   );
+  await page.route("**/api/voicegateway/v2/voice/info", (route) => route.fulfill({ json: {} }));
   await gotoWithSession(page, token);
   await expect(page.getByTestId("user-menu-button")).toBeVisible();
   await page.getByRole("button", { name: "Voice settings", exact: true }).click();

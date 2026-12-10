@@ -244,6 +244,7 @@ export async function installBrowserTools(page: Page) {
           defaults: [{ transport: "webrtc", id: "fixture" }],
         },
       });
+    else if (url.endsWith("/voice/info")) await route.fulfill({ json: {} });
     else if (url.endsWith("/voice/rtc/offer"))
       await route.fulfill({ json: { sdp: "fixture-answer", sessionID: "fixture-session" } });
     else if (url.endsWith("/voice/rtc/fixture-session")) await route.fulfill({ json: { status: "closed" } });
