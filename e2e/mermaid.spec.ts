@@ -29,6 +29,14 @@ async function sourceCaret(source: Locator, offset: number) {
   }, offset);
 }
 
+// Places the caret before the first source character with a click. Keyboard
+// navigation to the document start within 200 ms of focus would look to
+// ProseMirror like the browser resetting the selection on focus, which it
+// reverts.
+async function clickSourceStart(source: Locator) {
+  await source.click({ position: { x: 1, y: 4 } });
+}
+
 for (const width of [390, 1280]) {
   for (const kind of ["prose", "code", "mermaid"]) {
     test(`Native caret survives focus reconciliation in ${kind} at ${width}px`, async ({ page, request }) => {
@@ -51,8 +59,7 @@ for (const width of [390, 1280]) {
       // the caret, then let it run before the selectionchange notification.
       await page.clock.install();
       await page.clock.pauseAt(new Date());
-      await editable.click();
-      await page.keyboard.press("Control+Home");
+      await clickSourceStart(editable);
       await expect.poll(() => sourceCaret(editable, 0)).toEqual({ native: true, model: true });
       const release = await page.evaluateHandle(() => {
         const hold = (event: Event) => event.stopImmediatePropagation();
@@ -175,8 +182,7 @@ for (const width of [390, 1280]) {
     await expect(diagramText).toHaveCSS("fill", lightFill);
 
     const editableSource = editor.locator("pre code").first();
-    await editableSource.click();
-    await page.keyboard.press("Control+Home");
+    await clickSourceStart(editableSource);
     await expect.poll(() => sourceCaret(editableSource, 0)).toEqual({ native: true, model: true });
     let lineStart = 0;
     for (const line of flowchart.split("\n").slice(0, -1)) {

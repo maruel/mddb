@@ -52,8 +52,13 @@ test.describe("Floating Toolbar Visibility", () => {
     await editor.locator("p").first().selectText();
     await expect(toolbar).toBeVisible({ timeout: 3000 });
 
-    // 4. Click away (clear selection): Toolbar should become HIDDEN
-    await editor.locator("p").first().click();
+    // 4. Click away (clear selection): Toolbar should become HIDDEN. Click away
+    // from step 2's point: ProseMirror counts a click within 500 ms near the
+    // previous one as a double-click, which selects a word.
+    await editor
+      .locator("p")
+      .first()
+      .click({ position: { x: 4, y: 4 } });
     await expect(toolbar).not.toBeVisible({ timeout: 3000 });
 
     // Mode toggle should STILL be visible
