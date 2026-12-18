@@ -791,16 +791,12 @@ func (m *workspaceRegistry) visibleSpecs() []mcp.ToolSpec {
 	return m.readSpecs()
 }
 
-// validateToolSchemas fails when an advertised workspace tool schema is
-// structurally invalid, so a malformed catalog is caught at startup instead of
-// on the request path.
-func (m *workspaceRegistry) validateToolSchemas() error {
+// validateTools fails when an advertised workspace tool is malformed, so the
+// catalog is checked at startup instead of on the request path.
+func (m *workspaceRegistry) validateTools() error {
 	for _, spec := range m.allSpecs() {
-		if err := mcp.ValidateToolSchema(spec.InputSchema); err != nil {
-			return fmt.Errorf("MCP tool %s input schema: %w", spec.Name, err)
-		}
-		if err := mcp.ValidateToolSchema(spec.OutputSchema); err != nil {
-			return fmt.Errorf("MCP tool %s output schema: %w", spec.Name, err)
+		if err := spec.Validate(); err != nil {
+			return fmt.Errorf("MCP %w", err)
 		}
 	}
 	return nil

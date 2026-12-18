@@ -143,8 +143,8 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	// Go Mode MCP: workspace-scoped reads for every member, writes for editors.
 	focus := newVoiceFocusState()
 	mux.Handle("POST /api/v1/workspaces/{wsID}/gomode/focus", WrapAuthReadRaw(goModeFocus(svc, hcfg, focus), svc, hcfg, identityv1.WSRoleViewer, limiters))
-	if err := (&workspaceRegistry{svc: svc}).validateToolSchemas(); err != nil {
-		log.Error("Go Mode MCP disabled: invalid tool schemas", "err", err)
+	if err := (&workspaceRegistry{svc: svc}).validateTools(); err != nil {
+		log.Error("Go Mode MCP disabled: invalid tools", "err", err)
 	} else {
 		mcpHandler := WrapAuthReadRaw(goModeMCP(log, svc, hcfg, nh, focus, &limiters.Write), svc, hcfg, identityv1.WSRoleViewer, limiters)
 		mux.Handle("POST "+goModeMCPEndpoint, mcpHandler)

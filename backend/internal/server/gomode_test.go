@@ -427,15 +427,15 @@ func TestGoModeMCP(t *testing.T) {
 	}
 }
 
-// TestMCPToolSchemas validates every advertised workspace tool schema and
+// TestMCPToolSchemas validates every advertised workspace tool and
 // guards the parameter header mapping, so a malformed read-only catalog fails
 // the build instead of the request path.
 func TestMCPToolSchemas(t *testing.T) {
 	t.Parallel()
 
 	registry := &workspaceRegistry{}
-	if err := registry.validateToolSchemas(); err != nil {
-		t.Fatalf("validateToolSchemas() error: %v", err)
+	if err := registry.validateTools(); err != nil {
+		t.Fatalf("validateTools() error: %v", err)
 	}
 
 	// Every advertised tool carries no header-mirrored parameters; the empty
