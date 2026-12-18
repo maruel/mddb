@@ -733,18 +733,22 @@ func (m *workspaceRegistry) HandleInput(ctx context.Context, params *mcp.InputPa
 	return res, nil
 }
 
-// readSpecs lists the tools every workspace member can call.
+// readSpecs lists the tools every workspace member can call. Every workspace
+// tool reaches only the workspace, so each declares openWorldHint false.
 func (m *workspaceRegistry) readSpecs() []mcp.ToolSpec {
 	list := mcp.NewToolSpec("nodes_list", "List nodes", "List direct children of a workspace node, or root nodes when parentId is omitted.", m.listNodes)
 	read := mcp.NewToolSpec("node_read", "Read node", "Read a document or table node by its ID, including markdown content and schema.", m.readNode)
-	annotations := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+	annotations := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
 	list.Annotations = annotations
 	read.Annotations = annotations
 	workspaces := mcp.NewToolSpec("workspaces_list", "List workspaces", "List accessible workspaces. Select one explicitly when using an unscoped native connection.", m.listWorkspaces)
 	selectSpec := mcp.NewToolSpec("workspace_select", "Select workspace", "Choose a workspace for this conversation, independently of other tabs and conversations.", m.selectWorkspace)
 	workspaces.Annotations = annotations
+	selectSpec.Annotations = &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)}
 	glasses := mcp.NewToolSpec("node_show_on_glasses", "Show page on glasses", "Show a page's text on the user's connected glasses, from its start. Call when the user asks to see a page. Returns which page the glasses show; do not read it out. Fails when no glasses are connected or the page has no text.", m.showNodeOnGlasses)
-	glasses.Annotations = annotations
+	// The glasses display changes, so the tool is not read-only and gateway
+	// voice holds the reply until the page shows.
+	glasses.Annotations = &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)}
 	record := mcp.NewToolSpec("record_read", "Read record", "Read one table record's actual data and watch it independently of the node schema.", m.readRecord)
 	query := mcp.NewToolSpec("records_query", "Query records", "Read a bounded data window, optionally using a saved view's filters and ordering. Follow nextURI for more rows; absent records may be outside this window.", m.queryRecords)
 	record.Annotations = annotations
@@ -759,11 +763,12 @@ func (m *workspaceRegistry) writeSpecs() []mcp.ToolSpec {
 	page := mcp.NewToolSpec("page_create", "Create text page", "Create a text page with a Markdown body under a parent node, or at the workspace root when parentId is omitted.", m.createPage)
 	table := mcp.NewToolSpec("table_create", "Create table", "Create a table with a column schema under a parent node, or at the workspace root when parentId is omitted.", m.createTable)
 	appendSpec := mcp.NewToolSpec("node_append", "Append to page", "Append markdown to the end of a page without replacing its body.", m.appendNode)
-	annotations := &mcp.ToolAnnotations{DestructiveHint: true}
-	update.Annotations = annotations
-	page.Annotations = annotations
-	table.Annotations = annotations
-	appendSpec.Annotations = annotations
+	// node_update overwrites a page body; the others only add content.
+	update.Annotations = &mcp.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: new(false)}
+	additive := &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)}
+	page.Annotations = additive
+	table.Annotations = additive
+	appendSpec.Annotations = additive
 	return []mcp.ToolSpec{update, page, table, appendSpec}
 }
 

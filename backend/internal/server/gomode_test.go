@@ -633,6 +633,16 @@ func TestGoModeMCPWriteTools(t *testing.T) {
 	names := make(map[string]bool, len(tools.Tools))
 	for _, tool := range tools.Tools {
 		names[tool.Name] = true
+		// Every workspace tool sends openWorldHint false, and every tool that
+		// can write sends destructiveHint, true only for node_update.
+		a := tool.Annotations
+		if a == nil || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s annotations = %+v, want openWorldHint false", tool.Name, a)
+			continue
+		}
+		if !a.ReadOnlyHint && (a.DestructiveHint == nil || *a.DestructiveHint != (tool.Name == "node_update")) {
+			t.Errorf("%s destructiveHint = %v", tool.Name, a.DestructiveHint)
+		}
 	}
 	for _, want := range []string{"node_update", "page_create", "table_create", "node_append"} {
 		if !names[want] {
@@ -1014,18 +1024,20 @@ func (b *websocketVoiceBridge) ServeTextChoice(ctx context.Context, w http.Respo
 func TestGoModeTextVoiceBrowser(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
-	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "browser-voice@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
-		t.Fatalf("register: %d", status)
-	}
 	cfg := &storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}
 	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(cfg), Version: "test", VoiceBridge: &websocketVoiceBridge{}})
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
 	// Each served wire version redeems its own tickets with its own subprotocol.
+	// Each version has its own user: the gateway admits one session per user,
+	// so a concurrent session of the same user would replace the other.
 	for _, v := range voiceapi.ProtocolVersions() {
 		t.Run(v.String(), func(t *testing.T) {
 			t.Parallel()
+			var auth dto.AuthResponse
+			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "browser-voice-" + v.String() + "@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
+				t.Fatalf("register: %d", status)
+			}
 			prefix := "/api/voicegateway/" + v.String() + "/voice"
 			ticketRequest := func(token string) *http.Response {
 				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+prefix+"/text/ticket", strings.NewReader(`{"choiceID":"text"}`))

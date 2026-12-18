@@ -10,7 +10,7 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gomodedev/gomode v0.7.2-0.20261217232610-b1e8f2bed267
+	github.com/gomodedev/gomode v0.7.2-0.20261218155233-5c9861fde0c0
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1

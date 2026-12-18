@@ -6,7 +6,8 @@
 - The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` beside v2, and
   browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
   `records_query`, without holding the reply: the model may keep speaking while they run, and a call it cancels
-  closes its MCP request. Write tools still hold the reply.
+  closes its MCP request. Write tools and `node_show_on_glasses`, which changes what the glasses show, still hold
+  the reply.
 - Embedded voice offers **MOSS-Live** when `MOSS_API_KEY` is set. A copied `voice-choices.toml` adds the
   `[[realtime]]` entry with `provider = "moss"` to offer it.
 - Voice instructions end with the session language named in English for both sides, such as "The user speaks
@@ -27,6 +28,7 @@
 
 ## Fixes
 
+- MCP clients see that mddb's tools reach only the workspace, and that only `node_update` can destroy content. Every tool now sends `openWorldHint: false`, and `page_create`, `table_create`, `node_append`, `workspace_select`, and `node_show_on_glasses` send `destructiveHint: false`; `node_update` sends `destructiveHint: true`. MCP reads a missing hint as `true`, so clients that confirm destructive or open-world calls stop asking for these tools.
 - Embedded voice on a native llama.cpp realtime or OpenAI Realtime choice connects when the client shows reasoning. Setup failed with `unsupported llama.cpp realtime option genai.ReasoningOutput`; the session now connects without reasoning, which these backends do not produce.
 - OpenAI Realtime voice lists no longer mark `alloy` as the default voice; the provider picks it.
 - A voice request to a model provider fails at once when the provider's `Retry-After` exceeds the 60-second retry

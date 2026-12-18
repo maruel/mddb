@@ -9,12 +9,12 @@ import { resolve } from "path";
 import manifest from "./frontend/manifest.json" with { type: "json" };
 
 // pnpm installs a GitHub dependency under a store directory named after its
-// commit. Vite adds the source path of each lazily imported chunk, such as Go
-// Mode's BrowserVoiceRuntime, to the hash of the chunk importing it
+// commit. With build.chunkImportMap, Vite keys each chunk by its source path
+// and adds the keys of lazily imported chunks, such as Go Mode's
+// BrowserVoiceRuntime, to the hash of the chunk importing it
 // (getChunkImportMapKeySignatures in vite/src/node/plugins/importAnalysisBuild.ts),
-// so every Go Mode roll renamed the entry chunk and rewrote index.html even when
-// no code changed. Resolve Go Mode modules through the stable node_modules
-// symlink instead. Its imports then resolve from the root node_modules, which
+// so every Go Mode roll renamed the entry chunk even when no code changed.
+// Resolve Go Mode modules through the stable node_modules symlink instead. Its imports then resolve from the root node_modules, which
 // must hold Go Mode's dependencies; a missing one fails the build.
 function stableGomodeIds(): Plugin {
   const link = resolve(import.meta.dirname, "node_modules/@gomodedev/gomode");
@@ -99,6 +99,10 @@ export default defineConfig({
     // dist/ is brotli-compressed into the Go binary, so a source map would be
     // embedded as dead weight. Debug against the dev server instead.
     sourcemap: false,
+    // Chunks import each other through stable keys that an import map in
+    // index.html resolves to hashed names, so a changed chunk renames only
+    // itself rather than every chunk that imports it, directly or not.
+    chunkImportMap: true,
     rolldownOptions: {
       output: {
         // Split chunks for better caching and lazy loading

@@ -24,7 +24,6 @@ import (
 	"github.com/gomodedev/gomode/httpserver"
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/voicegateway"
-	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	"github.com/maruel/mddb/backend/frontend"
 	"github.com/maruel/mddb/backend/internal/githubapp"
 	"github.com/maruel/mddb/backend/internal/server/bandwidth"
@@ -124,19 +123,14 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	} else if cfg.VoiceBridge != nil {
 		voice := newVoiceGateway(log, svc.Session, cfg.VoiceBridge)
 		serve := WrapAuthReadRaw(voice.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters)
-		for _, v := range voiceapi.ProtocolVersions() {
-			prefix := voiceRoutePrefix(v)
-			mux.HandleFunc("GET "+prefix+"/text/browser", voice.serveBrowserText)
-			for _, path := range []string{
-				"GET " + prefix + "/choices",
-				"GET " + prefix + "/info",
-				"GET " + prefix + "/text",
-				"POST " + prefix + "/text/ticket",
-				"POST " + prefix + "/rtc/offer",
-				"POST " + prefix + "/rtc/{sessionID}/diagnostics",
-				"POST " + prefix + "/rtc/{sessionID}",
-			} {
-				mux.Handle(path, serve)
+		// The browser text redemption authenticates its own single-use ticket; mddb
+		// authenticates every other route before voice.ServeHTTP applies its owner
+		// and admission rules.
+		for rt := range voicegateway.EmbeddedRoutes() {
+			if rt.TicketAuth {
+				mux.HandleFunc(rt.Pattern, voice.serveBrowserText)
+			} else {
+				mux.Handle(rt.Pattern, serve)
 			}
 		}
 	}
