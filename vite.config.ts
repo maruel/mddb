@@ -33,6 +33,21 @@ function stableGomodeIds(): Plugin {
   };
 }
 
+// build.chunkImportMap writes the import map into index.html and also emits it
+// as importmap.json, which nothing loads. Drop the copy once index.html has it.
+function dropImportMapAsset(): Plugin {
+  return {
+    name: "mddb:drop-import-map-asset",
+    enforce: "post",
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        delete bundle["importmap.json"];
+      },
+    },
+  };
+}
+
 export default defineConfig({
   root: "frontend",
   cacheDir: "../node_modules/.vite",
@@ -45,6 +60,7 @@ export default defineConfig({
   },
   plugins: [
     stableGomodeIds(),
+    dropImportMapAsset(),
     solid(),
     solidSVG(),
     VitePWA({
