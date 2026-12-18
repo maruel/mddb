@@ -22,7 +22,7 @@ import (
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
@@ -31,7 +31,7 @@ import (
 
 // voiceTokenEndpoint issues external gateway authorization. Authenticated
 // clients call it with GET (Go Mode Android) or POST (browser) and receive a
-// voicev2.ServiceAuthorization: kind "mddb", the instance ID, the issuer
+// voicev3.ServiceAuthorization: kind "mddb", the instance ID, the issuer
 // (server.base_url), and a five-minute token for the signed-in user. The mddb
 // login bearer never leaves mddb's origin.
 //
@@ -143,7 +143,7 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, voicev2.ServiceAuthorization{Kind: "mddb", InstanceID: c.InstanceID, BaseURL: c.Issuer, Token: token}); err != nil {
+	if err := json.MarshalWrite(w, voicev3.ServiceAuthorization{Kind: "mddb", InstanceID: c.InstanceID, BaseURL: c.Issuer, Token: token}); err != nil {
 		slog.WarnContext(r.Context(), "write voice token", "err", err)
 	}
 }

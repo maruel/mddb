@@ -235,7 +235,7 @@ export async function installBrowserTools(page: Page) {
     manifest.webShell.voiceGateway = { url: "/" };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/**", async (route) => {
+  await page.route("**/api/voicegateway/v3/**", async (route) => {
     const url = route.request().url();
     if (url.endsWith("/voice/choices"))
       await route.fulfill({

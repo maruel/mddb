@@ -2,9 +2,32 @@
 
 ## Features
 
-- Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v2/voice/info`.
+- Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v3/voice/info`.
+- The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` beside v2, and
+  browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
+  `records_query`, without holding the reply: the model may keep speaking while they run, and a call it cancels
+  closes its MCP request. Write tools still hold the reply.
+- Embedded voice offers **MOSS-Live** when `MOSS_API_KEY` is set. A copied `voice-choices.toml` adds the
+  `[[realtime]]` entry with `provider = "moss"` to offer it.
+- Voice instructions end with the session language named in English for both sides, such as "The user speaks
+  Canadian French. Reply in Canadian French." for `fr-CA`.
 - During Android voice, phone notifications posted since the conversation began reach the model as silent context. The embedded voice gateway's activity log keeps them for 90 days.
+
+## Upgrading
+
+- Browser and Android voice need a gateway that serves v3. With `voice-gateway.mode = "external"`,
+  upgrade that gateway to the Go Mode release this mddb pins before or with mddb: a gateway from Go Mode v0.7.1 or
+  earlier serves only v2, and voice fails to connect to it.
+- v2 stays served until two Go Mode release tags contain v3, and not before 2026-12-22. A v2 client keeps its
+  behavior; to move one to v3, switch the route prefix to `/api/voicegateway/v3/voice/` and the text subprotocol to
+  `gomode.text.v3`, stop a call on `tool.cancel`, and stop reading `interrupted.source`.
+- The voice gateway no longer sends a model provider's API key when a redirect leaves the scheme, host, or port of
+  the request. If a model's `server` in `voice-choices.toml` is an `http://` URL that redirects to `https://`, set
+  the `https://` URL.
 
 ## Fixes
 
 - Embedded voice on a native llama.cpp realtime or OpenAI Realtime choice connects when the client shows reasoning. Setup failed with `unsupported llama.cpp realtime option genai.ReasoningOutput`; the session now connects without reasoning, which these backends do not produce.
+- OpenAI Realtime voice lists no longer mark `alloy` as the default voice; the provider picks it.
+- A voice request to a model provider fails at once when the provider's `Retry-After` exceeds the 60-second retry
+  budget or the request deadline, instead of sleeping first.

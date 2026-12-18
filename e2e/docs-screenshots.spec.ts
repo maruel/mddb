@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
-import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
+import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 import type { APIClient } from "../sdk/mddb/ts/v1/api.gen";
 import { nodeUrl } from "../frontend/src/utils/urls";
@@ -250,7 +250,7 @@ async function enableBrowserVoice(page: Page, baseURL: string, choices: VoiceCho
     manifest.webShell.voiceGateway = { url: baseURL };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) => route.fulfill({ json: choices }));
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) => route.fulfill({ json: choices }));
 }
 
 const LIVE_VOICE: VoiceChoicesResp = {

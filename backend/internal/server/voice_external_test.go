@@ -20,7 +20,7 @@ import (
 
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth/oauthverify"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage"
 )
@@ -115,7 +115,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 				if res.Header.Get("Cache-Control") != "no-store" {
 					t.Fatal("token response is cacheable")
 				}
-				var svc voicev2.ServiceAuthorization
+				var svc voicev3.ServiceAuthorization
 				if err := json.UnmarshalRead(res.Body, &svc); err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +153,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 						t.Fatal("voice token accepted for other scope")
 					}
 				}
-				embedded := request("GET", "/api/voicegateway/v2/voice/choices", auth.Token)
+				embedded := request("GET", "/api/voicegateway/v3/voice/choices", auth.Token)
 				t.Cleanup(func() {
 					if err := embedded.Body.Close(); err != nil {
 						t.Error(err)

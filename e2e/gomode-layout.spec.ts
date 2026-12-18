@@ -47,7 +47,7 @@ async function exerciseReservedViewport(page: Page, request: APIRequestContext, 
     manifest.webShell.voiceGateway = { url: baseURL };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [{ id: "layout", label: "Layout voice", transports: ["webrtc"] }],
@@ -55,7 +55,7 @@ async function exerciseReservedViewport(page: Page, request: APIRequestContext, 
       },
     }),
   );
-  await page.route("**/api/voicegateway/v2/voice/info", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/voicegateway/v3/voice/info", (route) => route.fulfill({ json: {} }));
   await gotoWithSession(page, token);
   await expect(page.getByTestId("user-menu-button")).toBeVisible();
   await page.getByRole("button", { name: "Voice settings", exact: true }).click();

@@ -30,7 +30,7 @@ import (
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/mcpschema"
@@ -65,10 +65,10 @@ type testVoiceChoiceBridge struct {
 	testVoiceBridge
 }
 
-func (b *testVoiceChoiceBridge) VoiceChoices() voicev2.VoiceChoicesResp {
-	return voicev2.VoiceChoicesResp{
-		Defaults: []voicev2.VoiceChoiceDefault{{Transport: voicev2.VoiceTransportWebRTC, ID: "live"}},
-		Choices:  []voicev2.VoiceChoice{{ID: "live", Label: "Live", Transports: []voicev2.VoiceTransport{voicev2.VoiceTransportWebRTC}}},
+func (b *testVoiceChoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
+	return voicev3.VoiceChoicesResp{
+		Defaults: []voicev3.VoiceChoiceDefault{{Transport: voicev3.VoiceTransportWebRTC, ID: "live"}},
+		Choices:  []voicev3.VoiceChoice{{ID: "live", Label: "Live", Transports: []voicev3.VoiceTransport{voicev3.VoiceTransportWebRTC}}},
 	}
 }
 
@@ -117,16 +117,23 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("voice discovery = %+v", settings.WebShell.VoiceGateway)
 	}
 
-	for _, tc := range []struct {
+	type voiceRouteCase struct {
 		name, method, path, body string
 		want                     int
-	}{
-		{name: "choices", method: http.MethodGet, path: "/api/voicegateway/v2/voice/choices", want: http.StatusOK},
-		{name: "info", method: http.MethodGet, path: "/api/voicegateway/v2/voice/info", want: http.StatusOK},
-		{name: "offer", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/offer", body: `{}`, want: http.StatusBadRequest},
-		{name: "diagnostics", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
-		{name: "close", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session", want: http.StatusNotFound},
-	} {
+	}
+	versions := voiceapi.ProtocolVersions()
+	routes := make([]voiceRouteCase, 0, 5*len(versions))
+	for _, v := range versions {
+		prefix := "/api/voicegateway/" + v.String() + "/voice"
+		routes = append(routes,
+			voiceRouteCase{name: v.String() + "/choices", method: http.MethodGet, path: prefix + "/choices", want: http.StatusOK},
+			voiceRouteCase{name: v.String() + "/info", method: http.MethodGet, path: prefix + "/info", want: http.StatusOK},
+			voiceRouteCase{name: v.String() + "/offer", method: http.MethodPost, path: prefix + "/rtc/offer", body: `{}`, want: http.StatusBadRequest},
+			voiceRouteCase{name: v.String() + "/diagnostics", method: http.MethodPost, path: prefix + "/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
+			voiceRouteCase{name: v.String() + "/close", method: http.MethodPost, path: prefix + "/rtc/session", want: http.StatusNotFound},
+		)
+	}
+	for _, tc := range routes {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, authCase := range []struct {
 				name, token string
@@ -147,11 +154,11 @@ func TestGoModeVoiceGateway(t *testing.T) {
 					if err != nil {
 						t.Fatalf("voice request: %v", err)
 					}
-					if tc.name == "choices" && authCase.token != "" {
-						var choices voicev2.VoiceChoicesResp
+					if strings.HasSuffix(tc.name, "/choices") && authCase.token != "" {
+						var choices voicev3.VoiceChoicesResp
 						if err := json.UnmarshalRead(resp.Body, &choices); err != nil {
 							t.Errorf("decode voice choices: %v", err)
-						} else if choices.DefaultChoiceID(voicev2.VoiceTransportWebRTC) != "live" || len(choices.Choices) != 1 || choices.Choices[0].ID != "live" {
+						} else if choices.DefaultChoiceID(voicev3.VoiceTransportWebRTC) != "live" || len(choices.Choices) != 1 || choices.Choices[0].ID != "live" {
 							t.Errorf("voice choices = %+v", choices)
 						}
 					}
@@ -187,7 +194,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		}
 		return resp.StatusCode
 	}
-	offer := "/api/voicegateway/v2/voice/rtc/offer"
+	offer := "/api/voicegateway/v3/voice/rtc/offer"
 	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("valid offer status = %d", status)
 	}
@@ -203,7 +210,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 	if len(closed) != 0 {
 		t.Fatalf("rejected reconnect closed active session: %v", closed)
 	}
-	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
+	if status := voiceRequest("/api/voicegateway/v3/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("original session after rejected reconnect status = %d", status)
 	}
 	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
@@ -214,11 +221,11 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("replaced session closes = %v", bridge.closed)
 	}
 	bridge.mu.Unlock()
-	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusNotFound {
+	if status := voiceRequest("/api/voicegateway/v3/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusNotFound {
 		t.Fatalf("replaced session diagnostics status = %d", status)
 	}
-	diagnostics := "/api/voicegateway/v2/voice/rtc/session-2/diagnostics"
-	closeSession := "/api/voicegateway/v2/voice/rtc/session-2"
+	diagnostics := "/api/voicegateway/v3/voice/rtc/session-2/diagnostics"
+	closeSession := "/api/voicegateway/v3/voice/rtc/session-2"
 	for _, path := range []string{diagnostics, closeSession} {
 		if status := voiceRequest(path, `{}`, other.Token); status != http.StatusNotFound {
 			t.Fatalf("cross-user request %s status = %d", path, status)
@@ -992,7 +999,7 @@ func (b *websocketVoiceBridge) ServeTextChoice(ctx context.Context, w http.Respo
 	if r.Header.Get("Authorization") != "" {
 		return errors.New("browser upgrade unexpectedly forwarded a login bearer")
 	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"gomode.text.v2"}})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{voiceapi.ProtocolVersionFromContext(ctx).TextSubprotocol()}})
 	if err != nil {
 		return err
 	}
@@ -1015,85 +1022,92 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(cfg), Version: "test", VoiceBridge: &websocketVoiceBridge{}})
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
-	ticketRequest := func(token string) *http.Response {
-		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/voicegateway/v2/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.Header.Set("Origin", ts.URL)
-		r.Header.Set("Content-Type", "application/json")
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		res, err := http.DefaultClient.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	anonymous := ticketRequest("")
-	t.Cleanup(func() {
-		if err := anonymous.Body.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if anonymous.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("anonymous ticket status: %d", anonymous.StatusCode)
-	}
-	authorized := ticketRequest(auth.Token)
-	t.Cleanup(func() {
-		if err := authorized.Body.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	if authorized.StatusCode != http.StatusOK {
-		t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
-	}
-	var out voicev2.VoiceTextTicketResp
-	if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
-		t.Fatal(err)
-	}
-	dial := func(ticket string) (*websocket.Conn, *http.Response, error) {
-		return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+"/api/voicegateway/v2/voice/text/browser", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{"gomode.text.v2", "gomode.ticket." + ticket}})
-	}
-	conn, res, err := dial(out.Ticket)
-	if res != nil && res.Body != nil {
-		t.Cleanup(func() {
-			if err := res.Body.Close(); err != nil {
-				t.Error(err)
+	// Each served wire version redeems its own tickets with its own subprotocol.
+	for _, v := range voiceapi.ProtocolVersions() {
+		t.Run(v.String(), func(t *testing.T) {
+			t.Parallel()
+			prefix := "/api/voicegateway/" + v.String() + "/voice"
+			ticketRequest := func(token string) *http.Response {
+				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+prefix+"/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.Header.Set("Origin", ts.URL)
+				r.Header.Set("Content-Type", "application/json")
+				if token != "" {
+					r.Header.Set("Authorization", "Bearer "+token)
+				}
+				res, err := http.DefaultClient.Do(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res
+			}
+			anonymous := ticketRequest("")
+			t.Cleanup(func() {
+				if err := anonymous.Body.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if anonymous.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("anonymous ticket status: %d", anonymous.StatusCode)
+			}
+			authorized := ticketRequest(auth.Token)
+			t.Cleanup(func() {
+				if err := authorized.Body.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if authorized.StatusCode != http.StatusOK {
+				t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
+			}
+			var out voicev3.VoiceTextTicketResp
+			if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
+				t.Fatal(err)
+			}
+			dial := func(ticket string) (*websocket.Conn, *http.Response, error) {
+				return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+prefix+"/text/browser", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{v.TextSubprotocol(), "gomode.ticket." + ticket}})
+			}
+			conn, res, err := dial(out.Ticket)
+			if res != nil && res.Body != nil {
+				t.Cleanup(func() {
+					if err := res.Body.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if err != nil {
+				t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)
+			}
+			t.Cleanup(func() { _ = conn.CloseNow() })
+			if conn.Subprotocol() != v.TextSubprotocol() {
+				t.Fatalf("selected protocol: %s", conn.Subprotocol())
+			}
+			if err := conn.Write(t.Context(), websocket.MessageText, []byte("ping")); err != nil {
+				t.Fatal(err)
+			}
+			_, msg, err := conn.Read(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := auth.User.ID.String() + ":text:ping"; string(msg) != want {
+				t.Fatalf("voice message %q, want %q", msg, want)
+			}
+			for _, ticket := range []string{out.Ticket, "invalid-ticket"} {
+				bad, res, err := dial(ticket)
+				if bad != nil {
+					_ = bad.CloseNow()
+					t.Fatal("invalid/replayed ticket upgraded")
+				}
+				if res != nil && res.Body != nil {
+					if err := res.Body.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+				if err == nil || res == nil || res.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("invalid/replayed ticket: response=%v err=%v", res, err)
+				}
 			}
 		})
-	}
-	if err != nil {
-		t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.CloseNow() })
-	if conn.Subprotocol() != "gomode.text.v2" {
-		t.Fatalf("selected protocol: %s", conn.Subprotocol())
-	}
-	if err := conn.Write(t.Context(), websocket.MessageText, []byte("ping")); err != nil {
-		t.Fatal(err)
-	}
-	_, msg, err := conn.Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := auth.User.ID.String() + ":text:ping"; string(msg) != want {
-		t.Fatalf("voice message %q, want %q", msg, want)
-	}
-	for _, ticket := range []string{out.Ticket, "invalid-ticket"} {
-		bad, res, err := dial(ticket)
-		if bad != nil {
-			_ = bad.CloseNow()
-			t.Fatal("invalid/replayed ticket upgraded")
-		}
-		if res != nil && res.Body != nil {
-			if err := res.Body.Close(); err != nil {
-				t.Error(err)
-			}
-		}
-		if err == nil || res == nil || res.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("invalid/replayed ticket: response=%v err=%v", res, err)
-		}
 	}
 }

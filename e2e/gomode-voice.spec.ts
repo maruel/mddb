@@ -2,7 +2,7 @@
 
 import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession } from "./helpers";
 import { installBrowserTools } from "./gomode-fixtures";
-import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
+import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 
 // Individual tests grant capture explicitly; auto-grant UI would bypass denied permissions.
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
@@ -43,7 +43,7 @@ for (const external of [true, false]) {
       expect(route.request().headers()["x-mddb-session"]).toBe(expectedSession);
       await route.fulfill({ json: service, headers: { "Cache-Control": "no-store" } });
     });
-    await page.route(`${gateway}/api/voicegateway/v2/**`, async (route) => {
+    await page.route(`${gateway}/api/voicegateway/v3/**`, async (route) => {
       const gatewayRequest = route.request();
       expect(gatewayRequest.headers().authorization).toBeUndefined();
       expect(gatewayRequest.headers()["x-mddb-session"]).toBe(external ? undefined : expectedSession);
@@ -130,7 +130,7 @@ for (const external of [true, false]) {
     await expect(recognition.locator('input[value="model:asr"]')).toBeChecked();
     await expect(output.locator('input[value="model:tts"]')).toBeChecked();
     await page.getByRole("button", { name: "Close voice settings", exact: true }).click();
-    const offer = page.waitForRequest(`${gateway}/api/voicegateway/v2/voice/rtc/offer`);
+    const offer = page.waitForRequest(`${gateway}/api/voicegateway/v3/voice/rtc/offer`);
     await page.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
     await offer;
     await expect(page.getByRole("region", { name: "Voice assistant", exact: true }).getByRole("alert")).toHaveText(
@@ -149,7 +149,7 @@ test("German voice setup keeps both setups and stage choices usable on mobile", 
     manifest.webShell.voiceGateway = { url: baseURL! };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [
@@ -233,7 +233,7 @@ test.describe("localized microphone permissions", () => {
         manifest.webShell.voiceGateway = { url: baseURL! };
         await route.fulfill({ response, json: manifest });
       });
-      await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+      await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
         route.fulfill({
           json: {
             choices: [{ id: "permission", label: "Teststimme", transports: ["webrtc"] }],
@@ -241,7 +241,7 @@ test.describe("localized microphone permissions", () => {
           } satisfies VoiceChoicesResp,
         }),
       );
-      await page.route("**/api/voicegateway/v2/voice/rtc/offer", async (route) => {
+      await page.route("**/api/voicegateway/v3/voice/rtc/offer", async (route) => {
         offers++;
         await route.abort();
       });
@@ -330,7 +330,7 @@ test("a late retry of browser MCP work cannot use replacement-cookie authority",
     manifest.webShell.voiceGateway = { url: baseURL! };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [{ id: "fake", label: "Test voice", transports: ["webrtc"] }],
@@ -388,7 +388,7 @@ test("logout aborts pending voice discovery and a late manifest cannot mount con
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   let gatewayRequests = 0;
-  await page.route("**/api/voicegateway/v2/**", (route) => {
+  await page.route("**/api/voicegateway/v3/**", (route) => {
     gatewayRequests++;
     return route.abort();
   });

@@ -29,7 +29,7 @@ import (
 
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -107,18 +107,18 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 	tools := smokeToolDeclarations(t, env, auth.Token)
 
 	client, sessionID := newSmokeVoiceClient(t, server.URL, auth.Token)
-	client.send(t, voicev2.SessionSetup{
-		Kind:  voicev2.MessageKindSessionSetup,
-		Voice: voicev2.VoiceConfig{Name: "Orus", Language: "en"},
+	client.send(t, voicev3.SessionSetup{
+		Kind:  voicev3.MessageKindSessionSetup,
+		Voice: voicev3.VoiceConfig{Name: "Orus", Language: "en"},
 		Tools: tools,
-		Context: voicev2.Context{
+		Context: voicev3.Context{
 			SystemInstruction: mddbVoiceSystemInstruction,
 		},
 	})
-	client.wait(t, voicev2.MessageKindSessionReady)
+	client.wait(t, voicev3.MessageKindSessionReady)
 
 	ask := time.Now()
-	client.send(t, voicev2.UserMessage{Kind: voicev2.MessageKindUserMessage, Text: "List the documents in my workspace."})
+	client.send(t, voicev3.UserMessage{Kind: voicev3.MessageKindUserMessage, Text: "List the documents in my workspace."})
 	sawToolCall, answered, err := client.runTurn(t, env, auth.Token, ask)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 
 // smokeToolDeclarations fetches the workspace MCP tool catalog and converts it
 // to provider-neutral voice tool declarations, mirroring the browser client.
-func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev2.ToolDeclaration {
+func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev3.ToolDeclaration {
 	raw := smokeMCPCall(t, env, token, "tools/list", "", map[string]any{})
 	var listed struct {
 		Tools []struct {
@@ -153,9 +153,9 @@ func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev2.T
 	if len(listed.Tools) == 0 {
 		t.Fatal("workspace MCP advertised no tools")
 	}
-	out := make([]voicev2.ToolDeclaration, 0, len(listed.Tools))
+	out := make([]voicev3.ToolDeclaration, 0, len(listed.Tools))
 	for _, tool := range listed.Tools {
-		out = append(out, voicev2.ToolDeclaration{
+		out = append(out, voicev3.ToolDeclaration{
 			Name:        tool.Name,
 			Description: tool.Description,
 			Parameters:  tool.InputSchema,
@@ -165,7 +165,7 @@ func smokeToolDeclarations(t *testing.T, env *testEnv, token string) []voicev2.T
 }
 
 type smokeVoiceMessage struct {
-	kind voicev2.MessageKind
+	kind voicev3.MessageKind
 	raw  []byte
 }
 
@@ -213,7 +213,7 @@ func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVo
 	c.dc = dc
 	dc.OnOpen(func() { close(c.opened) })
 	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
-		var env voicev2.MessageEnvelope
+		var env voicev3.MessageEnvelope
 		if err := json.Unmarshal(msg.Data, &env); err != nil {
 			return
 		}
@@ -271,12 +271,12 @@ func (c *smokeVoiceClient) send(t *testing.T, msg any) {
 	}
 }
 
-func (c *smokeVoiceClient) wait(t *testing.T, want voicev2.MessageKind) []byte {
+func (c *smokeVoiceClient) wait(t *testing.T, want voicev3.MessageKind) []byte {
 	deadline := time.After(60 * time.Second)
 	for {
 		select {
 		case msg := <-c.messages:
-			if msg.kind == voicev2.MessageKindError {
+			if msg.kind == voicev3.MessageKindError {
 				t.Fatalf("gateway error: %s", msg.raw)
 			}
 			if msg.kind == want {
@@ -309,10 +309,10 @@ func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sen
 		select {
 		case msg := <-c.messages:
 			switch msg.kind {
-			case voicev2.MessageKindError:
+			case voicev3.MessageKindError:
 				return sawToolCall, answered, fmt.Errorf("gateway error: %s", msg.raw)
-			case voicev2.MessageKindToolCall:
-				var call voicev2.ToolCall
+			case voicev3.MessageKindToolCall:
+				var call voicev3.ToolCall
 				if err := json.Unmarshal(msg.raw, &call); err != nil {
 					return sawToolCall, answered, fmt.Errorf("decode tool.call: %w", err)
 				}
@@ -321,14 +321,14 @@ func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sen
 				result := smokeCallMCPTool(t, env, token, call.Name, call.Args)
 				toolResultAt = time.Now()
 				t.Logf("tool.call %s executed in %s", call.Name, toolResultAt.Sub(started))
-				c.send(t, voicev2.ToolResult{
-					Kind:   voicev2.MessageKindToolResult,
+				c.send(t, voicev3.ToolResult{
+					Kind:   voicev3.MessageKindToolResult,
 					ID:     call.ID,
 					Name:   call.Name,
 					Result: result,
 				})
-			case voicev2.MessageKindAssistantTextDelta:
-				var delta voicev2.AssistantTextDelta
+			case voicev3.MessageKindAssistantTextDelta:
+				var delta voicev3.AssistantTextDelta
 				if err := json.Unmarshal(msg.raw, &delta); err != nil {
 					return sawToolCall, answered, fmt.Errorf("decode assistant text: %w", err)
 				}
@@ -342,7 +342,7 @@ func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sen
 				if grace == nil && sawToolCall && strings.TrimSpace(assistant.String()) != "" {
 					grace = time.After(5 * time.Second)
 				}
-			case voicev2.MessageKindSpeechEnded:
+			case voicev3.MessageKindSpeechEnded:
 				if sawToolCall {
 					return finish()
 				}
@@ -362,12 +362,12 @@ func (c *smokeVoiceClient) close(t *testing.T) {
 	}
 }
 
-func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTCAnswerResp {
-	body, err := json.Marshal(voicev2.VoiceRTCOfferReq{SDP: sdp})
+func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev3.VoiceRTCAnswerResp {
+	body, err := json.Marshal(voicev3.VoiceRTCOfferReq{SDP: sdp})
 	if err != nil {
 		t.Fatalf("marshal offer: %v", err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+"/api/voicegateway/v2/voice/rtc/offer", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+"/api/voicegateway/v3/voice/rtc/offer", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("new offer request: %v", err)
 	}
@@ -387,7 +387,7 @@ func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTC
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("offer status = %d: %s", resp.StatusCode, data)
 	}
-	var answer voicev2.VoiceRTCAnswerResp
+	var answer voicev3.VoiceRTCAnswerResp
 	if err := json.Unmarshal(data, &answer); err != nil {
 		t.Fatalf("decode offer response: %v", err)
 	}
@@ -481,7 +481,7 @@ func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params
 // session, proving hang-up released capacity.
 func waitVoiceSessionGone(t *testing.T, serverURL, token, sessionID string, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
-	path := "/api/voicegateway/v2/voice/rtc/" + sessionID + "/diagnostics"
+	path := "/api/voicegateway/v3/voice/rtc/" + sessionID + "/diagnostics"
 	for time.Now().Before(deadline) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+path, strings.NewReader(`{"client":{}}`))
 		if err != nil {

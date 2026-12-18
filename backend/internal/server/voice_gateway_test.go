@@ -24,7 +24,7 @@ import (
 
 	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
@@ -141,8 +141,8 @@ type testTextVoiceBridge struct {
 	started chan ksid.ID
 }
 
-func (b *testTextVoiceBridge) VoiceChoices() voicev2.VoiceChoicesResp {
-	return voicev2.VoiceChoicesResp{Defaults: []voicev2.VoiceChoiceDefault{{Transport: voicev2.VoiceTransportText, ID: "text"}}, Choices: []voicev2.VoiceChoice{{ID: "text", Label: "Local text", Transports: []voicev2.VoiceTransport{voicev2.VoiceTransportText}}}}
+func (b *testTextVoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
+	return voicev3.VoiceChoicesResp{Defaults: []voicev3.VoiceChoiceDefault{{Transport: voicev3.VoiceTransportText, ID: "text"}}, Choices: []voicev3.VoiceChoice{{ID: "text", Label: "Local text", Transports: []voicev3.VoiceTransport{voicev3.VoiceTransportText}}}}
 }
 
 func (b *testTextVoiceBridge) HandleChoiceOffer(ctx context.Context, sdp, id string) (answer, sessionID string, err error) {
@@ -408,7 +408,7 @@ func TestVoiceGateway(t *testing.T) {
 			g.tickets[strconv.Itoa(i)] = voiceTextTicket{expiry: now.Add(30 * time.Second)}
 		}
 		g.tickets["0"] = voiceTextTicket{expiry: now.Add(5 * time.Second)}
-		r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), &identityv1.User{ID: ksid.NewID()}), http.MethodPost, "/api/voicegateway/v2/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+		r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), &identityv1.User{ID: ksid.NewID()}), http.MethodPost, "/api/voicegateway/v3/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
 		w := httptest.NewRecorder()
 		g.ServeHTTP(w, r)
 		var body voiceapi.ErrorResponse
@@ -428,26 +428,26 @@ func TestVoiceGateway(t *testing.T) {
 		owner := &identityv1.User{ID: ksid.NewID()}
 		login := voiceLogin(t, g, owner.ID)
 		ticket := func() string {
-			r := httptest.NewRequestWithContext(login, http.MethodPost, "/api/voicegateway/v2/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+			r := httptest.NewRequestWithContext(login, http.MethodPost, "/api/voicegateway/v3/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
 			r.Header.Set("Origin", "https://mddb.example.com")
 			w := httptest.NewRecorder()
 			g.ServeHTTP(w, r)
 			if w.Code != http.StatusOK {
 				t.Fatalf("ticket: %d %s", w.Code, w.Body.String())
 			}
-			var out voicev2.VoiceTextTicketResp
+			var out voicev3.VoiceTextTicketResp
 			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 				t.Fatal(err)
 			}
 			return out.Ticket
 		}
 		browser := func(token, origin string) *http.Request {
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/voicegateway/v2/voice/text/browser", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/voicegateway/v3/voice/text/browser", http.NoBody)
 			r.Header.Set("Connection", "Upgrade")
 			r.Header.Set("Upgrade", "websocket")
 			r.Header.Set("Sec-WebSocket-Version", "13")
 			r.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v2, gomode.ticket."+token)
+			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v3, gomode.ticket."+token)
 			r.Header.Set("Origin", origin)
 			return r
 		}
@@ -498,7 +498,7 @@ func TestVoiceGateway(t *testing.T) {
 			t.Fatal("ticket replay accepted")
 		}
 		stranger := &identityv1.User{ID: ksid.NewID()}
-		r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), stranger), http.MethodPost, "/api/voicegateway/v2/voice/rtc/"+id, http.NoBody)
+		r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), stranger), http.MethodPost, "/api/voicegateway/v3/voice/rtc/"+id, http.NoBody)
 		r.SetPathValue("sessionID", id)
 		w = httptest.NewRecorder()
 		g.ServeHTTP(w, r)
@@ -510,7 +510,7 @@ func TestVoiceGateway(t *testing.T) {
 			badCtx, cancel := context.WithTimeout(t.Context(), time.Second)
 			malformed := browser("unused", "")
 			malformed = malformed.WithContext(reqctx.WithUser(badCtx, owner))
-			malformed.URL.Path = "/api/voicegateway/v2/voice/text"
+			malformed.URL.Path = "/api/voicegateway/v3/voice/text"
 			malformed.URL.RawQuery = "choiceID=text"
 			if protocol == "" {
 				malformed.Header.Del("Upgrade")
@@ -615,12 +615,12 @@ func TestVoiceGateway(t *testing.T) {
 			b := &testTextVoiceBridge{started: make(chan ksid.ID, 1)}
 			g := newTestVoiceGateway(t, b)
 			ctx := voiceLogin(t, g, ksid.NewID())
-			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/voicegateway/v2/voice/text?choiceID=text", http.NoBody)
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/voicegateway/v3/voice/text?choiceID=text", http.NoBody)
 			r.Header.Set("Connection", "Upgrade")
 			r.Header.Set("Upgrade", "websocket")
 			r.Header.Set("Sec-WebSocket-Version", "13")
 			r.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v2")
+			r.Header.Set("Sec-WebSocket-Protocol", "gomode.text.v3")
 			done := make(chan struct{})
 			var wg sync.WaitGroup
 			wg.Go(func() {
@@ -651,7 +651,7 @@ func TestVoiceGateway(t *testing.T) {
 			if err := g.logins.Revoke(reqctx.Session(ctx).ID); err != nil {
 				t.Fatal(err)
 			}
-			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v2/voice/rtc/offer", strings.NewReader(`{"sdp":"m=audio 9"}`))
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v3/voice/rtc/offer", strings.NewReader(`{"sdp":"m=audio 9"}`))
 			w := httptest.NewRecorder()
 			g.ServeHTTP(w, r)
 			if w.Code != http.StatusUnauthorized {
