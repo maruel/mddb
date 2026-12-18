@@ -10,5 +10,5 @@ import "embed"
 
 // Files contains the embedded web frontend.
 //
-//go:embed dist/*
+//go:embed dist
 var Files embed.FS

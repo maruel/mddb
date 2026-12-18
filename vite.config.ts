@@ -1,6 +1,6 @@
 // Vite builds the SolidJS frontend and proxies same-origin development API requests.
 import { realpathSync } from "fs";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type Rolldown } from "vite";
 import solid from "vite-plugin-solid";
 import solidSVG from "vite-solid-svg";
 import { VitePWA, type ManifestOptions } from "vite-plugin-pwa";
@@ -45,6 +45,51 @@ function dropImportMapAsset(): Plugin {
         delete bundle["importmap.json"];
       },
     },
+  };
+}
+
+// startupChunks lays out the modules index.tsx loads before the first render
+// as three chunks that the entry chunk imports directly: gomode (the Go Mode
+// shell, renamed by each roll), vendor (other npm code, renamed by dependency
+// updates), and app (mddb code, renamed by most changes). Automatic splitting
+// otherwise gives each module that the startup path shares with a lazy
+// feature its own file, down to 200-byte icons, and the browser discovers
+// those nested imports one round trip at a time. Lazy features keep their
+// automatic chunks.
+function startupChunks(): Rolldown.CodeSplittingOptions {
+  const entry = resolve(import.meta.dirname, "frontend/src/index.tsx");
+  // The module graph is fixed within one chunking pass, which reuses each
+  // ModuleInfo; key the startup set on the entry's.
+  const sets = new WeakMap<Rolldown.ModuleInfo, Set<string>>();
+  const startup = (ctx: Rolldown.ChunkingContext): Set<string> => {
+    const root = ctx.getModuleInfo(entry);
+    if (root === null) throw new Error(`startupChunks: ${entry} is not in the module graph`);
+    let set = sets.get(root);
+    if (set === undefined) {
+      set = new Set();
+      for (const stack = [entry]; stack.length > 0;) {
+        const id = stack.pop()!;
+        if (set.has(id)) continue;
+        set.add(id);
+        stack.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+      }
+      sets.set(root, set);
+    }
+    return set;
+  };
+  const group = (name: string, priority: number, match: (id: string) => boolean): Rolldown.CodeSplittingGroup => ({
+    name: (id: string, ctx: Rolldown.ChunkingContext) => (match(id) && startup(ctx).has(id) ? name : null),
+    debugName: name,
+    priority,
+  });
+  return {
+    groups: [
+      group("gomode", 3, (id) => id.includes("/node_modules/@gomodedev/gomode/")),
+      group("vendor", 2, (id) => id.includes("/node_modules/")),
+      // The entry stays its own chunk: when a group absorbs it, Vite drops
+      // index.html from its manifest and leaves a dangling import map entry.
+      group("app", 1, (id) => id !== entry),
+    ],
   };
 }
 
@@ -119,33 +164,12 @@ export default defineConfig({
     // index.html resolves to hashed names, so a changed chunk renames only
     // itself rather than every chunk that imports it, directly or not.
     chunkImportMap: true,
+    // The startup budget walks Vite's static imports and CSS dependencies.
+    // Keep this build-only metadata in .vite, which go:embed and git exclude.
+    manifest: true,
     rolldownOptions: {
       output: {
-        // Split chunks for better caching and lazy loading
-        manualChunks: (id) => {
-          if (id.includes("node_modules")) {
-            // Go Mode's shell is eager, but its optional voice runtime and
-            // overlay retain their own dynamic import boundary.
-            if (id.includes("/@gomodedev/gomode/")) return;
-            // Preserve Pele's per-diagram dynamic imports instead of putting
-            // the optional renderer in the eager shared vendor chunk.
-            if (id.includes("/pele/")) return;
-            // ProseMirror and markdown-it are lazy-loaded with Editor
-            if (
-              id.includes("prosemirror") ||
-              id.includes("markdown-it") ||
-              id.includes("entities") ||
-              id.includes("linkify-it") ||
-              id.includes("mdurl") ||
-              id.includes("uc.micro") ||
-              id.includes("punycode")
-            ) {
-              return "editor-vendor";
-            }
-            // Core dependencies always loaded
-            return "vendor";
-          }
-        },
+        codeSplitting: startupChunks(),
       },
     },
   },

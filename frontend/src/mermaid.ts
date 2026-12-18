@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import type * as peleApi from "pele/lazy";
 import styles from "./Mermaid.module.css";
 
-type Pele = typeof peleApi;
+type Pele = Pick<typeof peleApi, "PeleError" | "renderAsync">;
 
 let pelePromise: Promise<Pele> | null = null;
 let nextDiagramId = 1;
@@ -18,11 +18,20 @@ export function isMermaidFence(info: string | null | undefined): boolean {
   return info?.trim().split(/\s+/)[0] === "mermaid";
 }
 
+// Destructuring the import keeps Rolldown from building Pele's namespace
+// object. That object needs Rolldown's runtime helper, and with markdown-it in
+// vendor also needing it, the helper would get its own startup file:
+// Rolldown puts the helper in a codeSplitting group chunk only when that chunk
+// is its sole user. A possible upstream fix would also allow a group chunk
+// that every user already imports, here gomode; see "Runtime Module
+// Placement" in Rolldown's internal-docs/code-splitting/implementation.md.
 function loadPele(): Promise<Pele> {
-  pelePromise ??= import("pele/lazy").catch((error: unknown) => {
-    pelePromise = null;
-    throw error;
-  });
+  pelePromise ??= import("pele/lazy")
+    .then(({ PeleError, renderAsync }) => ({ PeleError, renderAsync }))
+    .catch((error: unknown) => {
+      pelePromise = null;
+      throw error;
+    });
   return pelePromise;
 }
 

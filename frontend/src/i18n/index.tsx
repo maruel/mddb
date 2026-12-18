@@ -90,6 +90,11 @@ export const I18nProvider: ParentComponent<{ initialLocale?: Locale }> = (props)
   return <I18nContext.Provider value={value}>{props.children}</I18nContext.Provider>;
 };
 
+/** Returns the locale an account's language setting selects, English by default. */
+export function accountLocale(language: string | undefined): Locale {
+  return language === "fr" || language === "de" || language === "es" ? language : "en";
+}
+
 export function useI18n(): I18nContextValue {
   const context = useContext(I18nContext);
   if (!context) {

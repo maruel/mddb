@@ -17,7 +17,7 @@ import { createApi, APIError, type Api } from "../useApi";
 import { createApiClient } from "@sdk/api.gen";
 import type { UserResponse } from "@sdk/types.gen";
 import { createFrontendPreparationClient, type FrontendPreparation } from "@gomodedev/gomode/web/FrontendVoiceTools";
-import { useI18n, type Locale } from "../i18n";
+import { accountLocale, useI18n } from "../i18n";
 
 export interface AuthContextValue {
   user: Accessor<UserResponse | null>;
@@ -100,9 +100,7 @@ export const AuthProvider: ParentComponent = (props) => {
   });
   createEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- API or persisted data can omit fields despite the generated types.
-    const lang = user()?.settings?.language;
-    const locale: Locale = lang === "fr" || lang === "de" || lang === "es" ? lang : "en";
-    setLocale(locale);
+    setLocale(accountLocale(user()?.settings?.language));
   });
   const changing = () => {
     generation++;

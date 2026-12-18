@@ -16,7 +16,7 @@ import { createStore, reconcile, type SetStoreFunction } from "solid-js/store";
 import { useLocation } from "@solidjs/router";
 import { WSRoleAdmin, WSRoleEditor, type NodeResponse, type UserResponse } from "@sdk/types.gen";
 import { useAuth } from "./AuthContext";
-import { useI18n } from "../i18n";
+import { accountLocale, useI18n } from "../i18n";
 import type { Api } from "../useApi";
 import { provisionFirstWorkspace } from "./firstLogin";
 
@@ -62,7 +62,13 @@ const WorkspaceDataContext = createContext<WorkspaceDataContextValue>();
 export const WorkspaceDataProvider: ParentComponent = (props) => {
   const auth = useAuth();
   const location = useLocation();
-  const { t, ready: i18nReady } = useI18n();
+  const { t, locale, ready: dictionaryReady } = useI18n();
+  // Preparation writes translated names, such as a provisioned workspace's, so
+  // it needs the account's own dictionary. Until AuthContext applies the
+  // account's language, the loaded dictionary can still be English.
+  const i18nReady = () =>
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- API or persisted data can omit fields despite the generated types.
+    dictionaryReady() && locale() === accountLocale(auth.user()?.settings?.language);
   const scope = createMemo(() => {
     const user = auth.user();
     return user ? `${auth.identity()}:${user.id}:${user.session_id ?? ""}:${user.workspace_id ?? ""}` : null;
