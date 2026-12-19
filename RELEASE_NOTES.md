@@ -16,6 +16,14 @@
 
 ## Upgrading
 
+- Building mddb now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
+- If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
+  `gpt-live` and `gemini-live-1`.
+- Typed JSON API routes and embedded voice text-ticket requests return 415 for a body with an unsupported
+  `Content-Type`, or 406 if `Accept` excludes JSON. Send `Content-Type: application/json` with JSON bodies
+  and allow `application/json` in `Accept`. Workspace event streams accept `text/event-stream`. Clients
+  may omit `Accept` to use each route's default, and JSON bodies still work without `Content-Type`.
+  Embedded voice info and choices also return 406 if `Accept` excludes JSON.
 - Browser and Android voice need a gateway that serves v3. With `voice-gateway.mode = "external"`,
   upgrade that gateway to the Go Mode release this mddb pins before or with mddb: a gateway from Go Mode v0.7.1 or
   earlier serves only v2, and voice fails to connect to it.

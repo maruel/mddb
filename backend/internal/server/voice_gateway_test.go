@@ -400,6 +400,37 @@ func TestVoiceGateway(t *testing.T) {
 		g.release(ksid.ID(voiceMaxGlobal + 1))
 	})
 
+	t.Run("media refusals leave tickets untouched", func(t *testing.T) {
+		t.Parallel()
+
+		g := newTestVoiceGateway(t, &testTextVoiceBridge{})
+		ctx := reqctx.WithUser(t.Context(), &identityv1.User{ID: ksid.NewID()})
+		for _, tc := range []struct {
+			contentType, accept string
+			status              int
+		}{
+			{"text/plain", "application/json", http.StatusUnsupportedMediaType},
+			{"application/json", "text/plain", http.StatusNotAcceptable},
+		} {
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v3/voice/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+			r.Header.Set("Content-Type", tc.contentType)
+			r.Header.Set("Accept", tc.accept)
+			r.Header.Set("X-Request-ID", "ticket-media")
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, r)
+			var body voiceapi.ErrorResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != tc.status || body.Error.Code != voiceapi.CodeBadRequest || body.Error.RequestID != "ticket-media" || w.Header().Get("Vary") != "Accept" {
+				t.Fatalf("expected %d with JSON error and Vary Accept, got %d %s %+v", tc.status, w.Code, w.Body.String(), w.Header())
+			}
+		}
+		if len(g.tickets) != 0 {
+			t.Fatalf("rejected request created %d tickets", len(g.tickets))
+		}
+	})
+
 	t.Run("a full ticket table reports when the earliest ticket expires", func(t *testing.T) {
 		t.Parallel()
 		g := newTestVoiceGateway(t, &testTextVoiceBridge{})

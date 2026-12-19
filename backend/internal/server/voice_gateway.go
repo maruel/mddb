@@ -24,6 +24,7 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
@@ -213,6 +214,16 @@ func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, c
 
 // serveTextTicket binds a single-use browser ticket to the authenticated owner.
 func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User) {
+	_, _, status := apidto.Negotiate(w.Header(), r, jsonMediaTypes, jsonMediaTypes)
+	switch status {
+	case http.StatusUnsupportedMediaType:
+		g.writeError(w, r, status, "request body must use application/json")
+		return
+	case http.StatusNotAcceptable:
+		g.writeError(w, r, status, "no acceptable response media type; this route serves application/json")
+		return
+	}
+
 	var in voicev3.VoiceTextTicketReq
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
 		g.writeError(w, r, http.StatusBadRequest, "invalid text ticket request")

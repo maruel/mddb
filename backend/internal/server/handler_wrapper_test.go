@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,6 +77,70 @@ func TestErrorRequestID(t *testing.T) {
 				t.Fatalf("sent %q, echoed %q, body %s", sent, echoed, data)
 			}
 		})
+	}
+}
+
+func TestHTTPMediaNegotiation(t *testing.T) {
+	t.Parallel()
+
+	f := newEventsFixture(t)
+	workspace := "/api/v1/workspaces/" + f.ws2.String()
+	create := workspace + "/nodes/0/page/create"
+	const page = `{"title":"Rejected"}`
+	cases := []struct {
+		name, method, path, token, contentType, accept, body string
+		status                                               int
+		code                                                 dto.ErrorCode
+	}{
+		{"unsupported body", http.MethodPost, create, f.owner.token, "text/plain", "*/*", page, http.StatusUnsupportedMediaType, dto.ErrorCodeInvalidFormat},
+		{"unacceptable success", http.MethodPost, create, f.owner.token, "application/json; charset=UTF-8", "application/json;q=0, */*;q=1", page, http.StatusNotAcceptable, dto.ErrorCodeBadRequest},
+		{"authentication first", http.MethodPost, create, "", "text/plain", "text/plain", page, http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"workspace role first", http.MethodPost, create, f.b1.token, "text/plain", "text/plain", page, http.StatusForbidden, dto.ErrorCodeForbidden},
+		{"unacceptable stream", http.MethodGet, workspace + "/events", f.owner.token, "", "application/json", "", http.StatusNotAcceptable, dto.ErrorCodeBadRequest},
+		{"legacy health", http.MethodGet, "/api/v1/health", "", "text/plain", "", "", http.StatusOK, ""},
+	}
+	for _, tc := range cases {
+		req, err := http.NewRequestWithContext(t.Context(), tc.method, f.env.server.URL+tc.path, strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.token != "" {
+			req.Header.Set("Authorization", "Bearer "+tc.token)
+		}
+		if tc.contentType != "" {
+			req.Header.Set("Content-Type", tc.contentType)
+		}
+		if tc.accept != "" {
+			req.Header.Set("Accept", tc.accept)
+		}
+		req.Header.Set("X-Request-ID", "media-fixture")
+		resp, err := f.env.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(resp.Body)
+		if err := errors.Join(err, resp.Body.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != tc.status || resp.Header.Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: status %d, headers %v, body %s", tc.name, resp.StatusCode, resp.Header, data)
+		}
+		vary := resp.Header.Values("Vary")
+		if tc.status != http.StatusUnauthorized && tc.status != http.StatusForbidden &&
+			(!slices.Contains(vary, "Accept") || !slices.Contains(vary, "Accept-Encoding") || !resp.Uncompressed) {
+			t.Fatalf("%s: Vary = %v, decompressed = %v", tc.name, vary, resp.Uncompressed)
+		}
+		if tc.code != "" {
+			wantErrorResponse(t, resp.StatusCode, data, tc.status, tc.code)
+			var failure dto.ErrorResponse
+			if err := json.Unmarshal(data, &failure); err != nil || failure.Error.RequestID != "media-fixture" || resp.Header.Get("X-Request-ID") != failure.Error.RequestID {
+				t.Fatalf("%s: error body %s and request ID %q", tc.name, data, resp.Header.Get("X-Request-ID"))
+			}
+		}
+	}
+	var got dto.ListNodeChildrenResponse
+	if status := f.env.doJSON(t, http.MethodGet, workspace+"/nodes/0/children", nil, &got, f.owner.token); status != http.StatusOK || len(got.Nodes) != 0 {
+		t.Errorf("list after refusals: status %d, nodes %+v", status, got.Nodes)
 	}
 }
 

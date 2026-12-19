@@ -9,10 +9,27 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage/content"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
 )
+
+// NegotiateContent checks a route's request and success media types and writes
+// the usual JSON error when the client cannot use them.
+func NegotiateContent(w http.ResponseWriter, r *http.Request, requestTypes, responseTypes []string) bool {
+	_, _, status := apidto.Negotiate(w.Header(), r, requestTypes, responseTypes)
+	switch status {
+	case http.StatusUnsupportedMediaType:
+		WriteError(w, r, &dto.Error{Status: status, Code: dto.ErrorCodeInvalidFormat, Message: "request body must use " + requestTypes[0]})
+		return false
+	case http.StatusNotAcceptable:
+		WriteError(w, r, &dto.Error{Status: status, Code: dto.ErrorCodeBadRequest, Message: "no acceptable response media type; this route serves " + responseTypes[0]})
+		return false
+	default:
+		return true
+	}
+}
 
 // StorageError maps storage-owned admission failures to the API contract,
 // including errors wrapped by handlers: workspace content and identity count

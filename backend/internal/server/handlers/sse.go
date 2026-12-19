@@ -96,6 +96,9 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, apiErr.Message, apiErr.Status)
 		return
 	}
+	if !NegotiateContent(w, r, nil, []string{apidto.MediaTypeSSE}) {
+		return
+	}
 	authorized := func() bool {
 		current, err := h.Svc.WorkspaceAccess(user, wsID)
 		return err == nil && current == access

@@ -21,6 +21,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gomodedev/gomode/httpserver"
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
@@ -80,9 +81,39 @@ func checkRateLimit(w http.ResponseWriter, r *http.Request, tier *ratetier.Tier,
 	return result.Allowed
 }
 
-// readAndDecodeBody reads the request body with size limit and decodes JSON into input.
+var jsonMediaTypes = []string{apidto.MediaTypeJSON}
+
+// negotiatedJSONRoutes maps opted-in unary SDK routes to whether they declare
+// a request body. Keep response-only routes from checking Content-Type.
+var negotiatedJSONRoutes = func() map[string]bool {
+	routes := make(map[string]bool)
+	for _, route := range dto.SDKAPI.Routes {
+		if route.NegotiateContent && !route.IsSSE {
+			routes[route.Method+" "+route.Path] = route.Req != nil
+		}
+	}
+	return routes
+}()
+
+// readAndDecodeBody negotiates opted-in SDK routes after the caller checks
+// access, then reads and decodes the size-limited JSON request.
 // Returns false if an error occurred and was written to the response.
 func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *http.Request, input *In, cfg *handlers.Config) bool {
+	pattern := r.Pattern
+	if pattern == "/api/v1/health" {
+		// The health route is registered with a methodless ServeMux pattern.
+		pattern = "GET " + pattern
+	}
+	if hasRequest, ok := negotiatedJSONRoutes[pattern]; ok {
+		var requestTypes []string
+		if hasRequest {
+			requestTypes = jsonMediaTypes
+		}
+		if !handlers.NegotiateContent(w, r, requestTypes, jsonMediaTypes) {
+			return false
+		}
+	}
+
 	// Limit request body size
 	if cfg != nil {
 		if limit := cfg.Snapshot().Quotas.MaxRequestBodyBytes; limit > 0 {
@@ -123,7 +154,7 @@ func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, r *h
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", apidto.MediaTypeJSON)
 	w.WriteHeader(http.StatusOK)
 	if err := json.MarshalWrite(w, output); err != nil {
 		slog.ErrorContext(ctx, "Failed to encode response", "err", err)

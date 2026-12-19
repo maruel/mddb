@@ -1,6 +1,6 @@
 module github.com/maruel/mddb
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
@@ -10,11 +10,11 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gomodedev/gomode v0.7.2-0.20261218170608-c1696001f697
+	github.com/gomodedev/gomode v0.7.2-0.20261220183116-14b84e0e5f10
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
-	github.com/maruel/apisdkgen v0.5.1
+	github.com/maruel/apisdkgen v0.5.2-0.20261220173158-f9b77db2b09c
 	github.com/maruel/ksid v0.1.3
 	github.com/mattn/go-colorable v0.1.16
 	github.com/mattn/go-isatty v0.0.24
@@ -165,7 +165,7 @@ require (
 	github.com/manuelarte/funcorder v0.6.1 // indirect
 	github.com/maratori/testableexamples v1.0.1 // indirect
 	github.com/maratori/testpackage v1.1.2 // indirect
-	github.com/maruel/genai v0.12.2-0.20261217231943-ef2f5f416b2f // indirect
+	github.com/maruel/genai v0.12.2-0.20261219025210-fcaa2266b165 // indirect
 	github.com/maruel/genaipy v0.3.0 // indirect
 	github.com/maruel/httpjson v0.6.0 // indirect
 	github.com/maruel/release v0.1.7 // indirect
