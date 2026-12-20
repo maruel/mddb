@@ -83,19 +83,19 @@ func checkRateLimit(w http.ResponseWriter, r *http.Request, tier *ratetier.Tier,
 
 var jsonMediaTypes = []string{apidto.MediaTypeJSON}
 
-// negotiatedJSONRoutes maps opted-in unary SDK routes to whether they declare
+// negotiatedJSONRoutes maps negotiating unary SDK routes to whether they declare
 // a request body. Keep response-only routes from checking Content-Type.
 var negotiatedJSONRoutes = func() map[string]bool {
 	routes := make(map[string]bool)
 	for _, route := range dto.SDKAPI.Routes {
-		if route.NegotiateContent && !route.IsSSE {
+		if !route.SkipContentNegotiation && !route.IsSSE {
 			routes[route.Method+" "+route.Path] = route.Req != nil
 		}
 	}
 	return routes
 }()
 
-// readAndDecodeBody negotiates opted-in SDK routes after the caller checks
+// readAndDecodeBody negotiates eligible SDK routes after the caller checks
 // access, then reads and decodes the size-limited JSON request.
 // Returns false if an error occurred and was written to the response.
 func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *http.Request, input *In, cfg *handlers.Config) bool {

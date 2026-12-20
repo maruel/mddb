@@ -10,11 +10,11 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gomodedev/gomode v0.7.2-0.20261220183116-14b84e0e5f10
+	github.com/gomodedev/gomode v0.7.2-0.20261220190757-f5ee88a15d0b
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
-	github.com/maruel/apisdkgen v0.5.2-0.20261220173158-f9b77db2b09c
+	github.com/maruel/apisdkgen v0.5.2-0.20261220190454-6badf071f92f
 	github.com/maruel/ksid v0.1.3
 	github.com/mattn/go-colorable v0.1.16
 	github.com/mattn/go-isatty v0.0.24
