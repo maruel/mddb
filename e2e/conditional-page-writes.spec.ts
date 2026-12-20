@@ -7,6 +7,7 @@ import {
   createClient,
   waitForWorkspace,
   gotoWithSession,
+  pauseBrowserClock,
   fillEditorContent,
 } from "./helpers";
 import { gate, installNativeTools, invokeNativeFocus, nativeResult, waitNativeReady } from "./gomode-fixtures";
@@ -30,8 +31,7 @@ test("returning title and native body undo to acknowledged text avoids a draft w
   page.on("request", (req) => {
     if (req.method() === "POST" && req.url().endsWith(`/nodes/${source.id}/page`)) writes++;
   });
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   await title.fill("Edited title");
   await title.fill("Original title");
   await expect(page.getByText("Unsaved", { exact: true })).not.toBeVisible();
@@ -62,8 +62,7 @@ test("a closed comparison keeps review available for a clean draft and writes an
   await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Original title");
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   let writes = 0;
   page.on("request", (req) => {
     if (req.method() === "POST" && req.url().endsWith(`/nodes/${source.id}/page`)) writes++;
@@ -151,8 +150,7 @@ test("a failed latest read after an uncertain recovery save keeps unknown-outcom
   await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Original");
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   await title.fill("Private recovery draft");
   await ws.updatePage(source.id, {
     title: "Remote title",
@@ -297,8 +295,7 @@ test("a conflict preserves draft and focus until explicit copy and discard recov
   await waitNativeReady(page);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Conflict source");
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   await title.fill("Private draft");
   const latest = await ws.updatePage(source.id, {
     title: "External title",
@@ -348,8 +345,7 @@ for (const scenario of ["independent", "overlapping"] as const) {
     await gotoWithSession(page, token, `/w/@${wsID}/@${source.id}`);
     const title = page.getByRole("textbox", { name: "Title", exact: true });
     await expect(title).toHaveValue("Original title");
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await pauseBrowserClock(page);
     await fillEditorContent(page, scenario === "independent" ? "ONE\ntwo\nthree\n" : "one\nlocal passage\nthree\n");
     if (scenario === "overlapping") await title.fill("Draft title");
     const latest = await ws.updatePage(source.id, {
@@ -484,8 +480,7 @@ for (const locale of ["en", "de"] as const) {
     const source = await ws.createPage("0", { title: "Region review", content: original.join("") });
     await page.goto(`/w/@${wsID}/@${source.id}`);
     await expect(page.getByTestId("wysiwyg-editor")).toContainText("Unchanged section 0");
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await pauseBrowserClock(page);
     await fillEditorContent(page, ours.join(""));
     await ws.updatePage(source.id, {
       title: "Region review",
@@ -615,8 +610,7 @@ for (const preference of ["native zoom", "default font"] as const) {
       await page.goto(`/w/@${wsID}/@${source.id}`);
       const title = page.getByRole("textbox", { name: "Title", exact: true });
       await expect(title).toHaveValue("Original title");
-      await page.clock.install();
-      await page.clock.pauseAt(new Date());
+      await pauseBrowserClock(page);
       await title.fill("Draft title");
       await ws.updatePage(source.id, {
         title: "Saved title",

@@ -1,5 +1,13 @@
 // Browser coverage for Pele diagrams, native caret reconciliation, editable source, and history disclosure.
-import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  waitForWorkspace,
+  createClient,
+  gotoWithSession,
+  pauseBrowserClock,
+} from "./helpers";
 import type { Locator } from "@playwright/test";
 import type { EditorView } from "prosemirror-view";
 
@@ -57,8 +65,7 @@ for (const width of [390, 1280]) {
 
       // Keep the initial focus timer pending until native navigation has moved
       // the caret, then let it run before the selectionchange notification.
-      await page.clock.install();
-      await page.clock.pauseAt(new Date());
+      await pauseBrowserClock(page);
       await clickSourceStart(editable);
       await expect.poll(() => sourceCaret(editable, 0)).toEqual({ native: true, model: true });
       const release = await page.evaluateHandle(() => {

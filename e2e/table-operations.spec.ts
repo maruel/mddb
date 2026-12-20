@@ -8,6 +8,7 @@ import {
   waitForWorkspace,
   createClient,
   gotoWithSession,
+  pauseBrowserClock,
   type SharedWorkspace,
 } from "./helpers";
 import type { DataRecordResponse, Property } from "../sdk/mddb/ts/v1/types.gen";
@@ -128,8 +129,7 @@ test.describe("Table Creation and Basic Operations", () => {
           .click();
         await expect(title).toHaveValue("Other document");
       } else {
-        await page.clock.install();
-        await page.clock.pauseAt(new Date());
+        await pauseBrowserClock(page);
         await title.fill("Private title during schema write");
       }
       release.resolve();

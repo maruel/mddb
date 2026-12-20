@@ -8,7 +8,15 @@
 // are untested. Add one after inviting a second member, as invitations.spec.ts
 // does.
 
-import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  waitForWorkspace,
+  createClient,
+  gotoWithSession,
+  pauseBrowserClock,
+} from "./helpers";
 import { gate } from "./gomode-fixtures";
 
 test("same-account API edits update the open page and preserve unsaved drafts", async ({ page, request }) => {
@@ -58,8 +66,7 @@ test("same-account API edits update the open page and preserve unsaved drafts", 
   await expect(observerTitle).toHaveValue("Updated elsewhere");
 
   // Freeze browser timers so the draft cannot autosave before the external edit.
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   await title.fill("Unsaved draft");
   const notice = page.getByText("This page changed elsewhere. Refresh to load it and discard your unsaved edits.");
 
@@ -175,8 +182,7 @@ test("hybrid page removal refreshes another client's tree without discarding its
   await observer.goto(page.url());
   await expect(observer.getByTestId("connection-status")).toHaveText("Connected");
   await expect(observer.getByTestId(`sidebar-node-${node.id}`)).toContainText("🚀");
-  await observer.clock.install();
-  await observer.clock.pauseAt(new Date());
+  await pauseBrowserClock(observer);
   const title = observer.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("Unsaved hybrid draft");
   await ws.deletePage(node.id);
@@ -266,8 +272,7 @@ for (const dirty of [false, true]) {
       await expect(title).toHaveValue("Before subscription");
       await expect(page.getByTestId("connection-status")).toHaveText("Reconnecting");
       if (dirty) {
-        await page.clock.install();
-        await page.clock.pauseAt(new Date());
+        await pauseBrowserClock(page);
         await title.fill("Draft created before subscription");
       }
       await ws.updatePage(node.id, {

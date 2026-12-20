@@ -124,6 +124,16 @@ export async function gotoWithSession(page: Page, token: string, path?: string) 
   await page.goto(path ?? "/");
 }
 
+export async function pauseBrowserClock(page: Page) {
+  await page.clock.install();
+  const time = Date.now();
+  // Hold wall time steady until pauseAt reaches the browser, even when the call is delayed.
+  await page.clock.setFixedTime(time);
+  await page.clock.pauseAt(time);
+  // Let Date advance again when the test steps or resumes the paused timers.
+  await page.clock.setSystemTime(time);
+}
+
 // Helper to register a user and get token (with retry for rate limiting)
 export async function registerUser(request: APIRequestContext, prefix: string) {
   const email = `${prefix}-${randomUUID()}@example.com`;

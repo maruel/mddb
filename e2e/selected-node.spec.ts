@@ -1,6 +1,14 @@
 // Exercises selected-node cancellation, preparation recovery, resumable ancestry, moves, and collapsed-tree preservation.
 
-import { test, expect, registerUser, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  createClient,
+  gotoWithSession,
+  waitForWorkspace,
+  pauseBrowserClock,
+} from "./helpers";
 import { gate } from "./gomode-fixtures";
 
 test("a deep-linked document survives delayed root preparation failure and retry", async ({ page, request }) => {
@@ -276,8 +284,7 @@ for (const move of ["selected", "ancestor", "remote ancestor"] as const) {
     const title = page.getByRole("textbox", { name: "Title", exact: true });
     await expect(title).toHaveValue("Moving child");
     await requested.promise;
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await pauseBrowserClock(page);
     await title.fill("Private draft survives move");
     const aborted = page.waitForEvent("requestfailed", (outgoing) => outgoing.url().endsWith(`/nodes/${source.id}`));
     const moving = move === "selected" ? child : source;

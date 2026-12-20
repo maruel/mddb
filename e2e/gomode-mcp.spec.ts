@@ -1,6 +1,14 @@
 // Verifies Go Mode discovery, resource reads, and browser MCP writes updating the open page.
 
-import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  waitForWorkspace,
+  createClient,
+  gotoWithSession,
+  pauseBrowserClock,
+} from "./helpers";
 
 const protocolVersion = "2026-07-28";
 
@@ -116,8 +124,7 @@ test("Go Mode discovers mddb, reads its workspace, and updates the page open in 
   await expect(title).toHaveValue("Updated by Go Mode");
   await expect(editor).toContainText("MCP changed the page currently visible");
 
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseBrowserClock(page);
   await title.fill("Local draft");
   await update("Another MCP edit", "Keep the local draft until refreshed");
   await expect(
