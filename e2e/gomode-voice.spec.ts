@@ -77,16 +77,16 @@ for (const external of [true, false]) {
         });
       } else if (gatewayRequest.url().endsWith("/voice/info")) {
         await route.fulfill({ headers, json: {} });
-      } else if (gatewayRequest.url().endsWith("/voice/rtc/offer")) {
+      } else if (gatewayRequest.url().endsWith("/voice/session/ticket")) {
         const body = gatewayRequest.postDataJSON();
         expect(body.service).toEqual(service);
         expect(body.choiceID).toBe("fake");
-        expect(body.sdp).toContain("m=audio");
+        expect(body.transport).toBe("webrtc");
         expect(gatewayRequest.postData()).not.toContain(token);
         await route.fulfill({
           status: 503,
           headers,
-          json: { error: { code: "unavailable", message: "Test gateway received voice offer" } },
+          json: { error: { code: "unavailable", message: "Test gateway received voice ticket request" } },
         });
       } else {
         throw new Error(`Unexpected gateway request: ${gatewayRequest.url()}`);
@@ -130,9 +130,9 @@ for (const external of [true, false]) {
     await expect(recognition.locator('input[value="model:asr"]')).toBeChecked();
     await expect(output.locator('input[value="model:tts"]')).toBeChecked();
     await page.getByRole("button", { name: "Close voice settings", exact: true }).click();
-    const offer = page.waitForRequest(`${gateway}/api/voicegateway/v3/voice/rtc/offer`);
+    const ticket = page.waitForRequest(`${gateway}/api/voicegateway/v3/voice/session/ticket`);
     await page.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
-    await offer;
+    await ticket;
     await expect(page.getByRole("region", { name: "Voice assistant", exact: true }).getByRole("alert")).toHaveText(
       "Voice gateway unavailable (HTTP 503).",
     );
@@ -241,7 +241,7 @@ test.describe("localized microphone permissions", () => {
           } satisfies VoiceChoicesResp,
         }),
       );
-      await page.route("**/api/voicegateway/v3/voice/rtc/offer", async (route) => {
+      await page.route("**/api/voicegateway/v3/voice/session/ticket", async (route) => {
         offers++;
         await route.abort();
       });

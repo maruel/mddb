@@ -47,7 +47,7 @@ type Config struct {
 	GitHubApp      GitHubAppConfig
 	IPGeo          *geoip.Checker
 	TrustedProxies []netip.Prefix // Direct peers whose X-Forwarded-For and X-Real-IP are honored.
-	VoiceBridge    voicegateway.MediaBridge
+	VoiceBridge    voicegateway.Server
 	ExternalVoice  *ExternalVoiceGateway
 }
 
@@ -123,12 +123,12 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	} else if cfg.VoiceBridge != nil {
 		voice := newVoiceGateway(log, svc.Session, cfg.VoiceBridge)
 		serve := WrapAuthReadRaw(voice.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters)
-		// The browser text redemption authenticates its own single-use ticket; mddb
+		// Browser ticket redemptions authenticate their own single-use ticket; mddb
 		// authenticates every other route before voice.ServeHTTP applies its owner
 		// and admission rules.
 		for rt := range voicegateway.EmbeddedRoutes() {
 			if rt.TicketAuth {
-				mux.HandleFunc(rt.Pattern, voice.serveBrowserText)
+				mux.HandleFunc(rt.Pattern, voice.serveBrowserTicket)
 			} else {
 				mux.Handle(rt.Pattern, serve)
 			}

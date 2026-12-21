@@ -104,9 +104,9 @@ func TestLimiters(t *testing.T) {
 			{"POST", "/api/v1/gomode/mcp", "read"},                  // MCP read transport
 			{"POST", "/api/v1/workspaces/123/gomode/focus", "read"}, // Ephemeral conversation selection
 			{"POST", "/api/voicegateway/v2/voice/rtc/offer", "read"},
-			{"POST", "/api/voicegateway/v3/voice/rtc/offer", "read"},
-			{"POST", "/api/voicegateway/v3/voice/rtc/abc/diagnostics", "read"},
-			{"POST", "/api/voicegateway/v3/voice/text/ticket", "write"},
+			{"POST", "/api/voicegateway/v2/voice/rtc/abc/diagnostics", "read"},
+			{"POST", "/api/voicegateway/v2/voice/text/ticket", "write"},
+			{"POST", "/api/voicegateway/v3/voice/session/ticket", "write"},
 		}
 
 		for _, tt := range tests {

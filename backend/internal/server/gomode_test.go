@@ -29,6 +29,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
+	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/ksid"
@@ -45,7 +46,18 @@ type testVoiceBridge struct {
 	closed []string
 }
 
-func (b *testVoiceBridge) HandleOffer(_ context.Context, sdp string) (answer, sessionID string, err error) {
+func (b *testVoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
+	return voicev3.VoiceChoicesResp{
+		Defaults: []voicev3.VoiceChoiceDefault{{Transport: voicev3.VoiceTransportWebRTC, ID: "default"}},
+		Choices:  []voicev3.VoiceChoice{{ID: "default", Label: "Default", Transports: []voicev3.VoiceTransport{voicev3.VoiceTransportWebRTC}}},
+	}
+}
+
+func (b *testVoiceBridge) ServeSession(context.Context, http.ResponseWriter, *http.Request, voicegateway.SessionStart) error {
+	return nil
+}
+
+func (b *testVoiceBridge) HandleChoiceOffer(_ context.Context, sdp, _ string) (answer, sessionID string, err error) {
 	if sdp == "invalid" {
 		return "", "", errors.New("invalid SDP")
 	}
@@ -76,7 +88,7 @@ func (b *testVoiceChoiceBridge) HandleChoiceOffer(ctx context.Context, sdp, choi
 	if choiceID != "live" {
 		return "", "", fmt.Errorf("unexpected voice choice %q", choiceID)
 	}
-	return b.HandleOffer(ctx, sdp)
+	return b.testVoiceBridge.HandleChoiceOffer(ctx, sdp, choiceID)
 }
 
 //nolint:paralleltest,tparallel // Later statements of this test depend on its subtests having finished.
@@ -121,17 +133,16 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}
-	versions := voiceapi.ProtocolVersions()
-	routes := make([]voiceRouteCase, 0, 5*len(versions))
-	for _, v := range versions {
-		prefix := "/api/voicegateway/" + v.String() + "/voice"
-		routes = append(routes,
-			voiceRouteCase{name: v.String() + "/choices", method: http.MethodGet, path: prefix + "/choices", want: http.StatusOK},
-			voiceRouteCase{name: v.String() + "/info", method: http.MethodGet, path: prefix + "/info", want: http.StatusOK},
-			voiceRouteCase{name: v.String() + "/offer", method: http.MethodPost, path: prefix + "/rtc/offer", body: `{}`, want: http.StatusBadRequest},
-			voiceRouteCase{name: v.String() + "/diagnostics", method: http.MethodPost, path: prefix + "/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
-			voiceRouteCase{name: v.String() + "/close", method: http.MethodPost, path: prefix + "/rtc/session", want: http.StatusNotFound},
-		)
+	routes := []voiceRouteCase{
+		{name: "v2/choices", method: http.MethodGet, path: "/api/voicegateway/v2/voice/choices", want: http.StatusOK},
+		{name: "v2/info", method: http.MethodGet, path: "/api/voicegateway/v2/voice/info", want: http.StatusOK},
+		{name: "v2/offer", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/offer", body: `{}`, want: http.StatusBadRequest},
+		{name: "v2/diagnostics", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
+		{name: "v2/close", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session", want: http.StatusNotFound},
+		{name: "v3/choices", method: http.MethodGet, path: "/api/voicegateway/v3/voice/choices", want: http.StatusOK},
+		{name: "v3/info", method: http.MethodGet, path: "/api/voicegateway/v3/voice/info", want: http.StatusOK},
+		{name: "v3/ticket", method: http.MethodPost, path: "/api/voicegateway/v3/voice/session/ticket", body: `{}`, want: http.StatusBadRequest},
+		{name: "v3/session", method: http.MethodGet, path: "/api/voicegateway/v3/voice/session", want: http.StatusBadRequest},
 	}
 	for _, tc := range routes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,7 +205,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		}
 		return resp.StatusCode
 	}
-	offer := "/api/voicegateway/v3/voice/rtc/offer"
+	offer := "/api/voicegateway/v2/voice/rtc/offer"
 	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("valid offer status = %d", status)
 	}
@@ -210,7 +221,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 	if len(closed) != 0 {
 		t.Fatalf("rejected reconnect closed active session: %v", closed)
 	}
-	if status := voiceRequest("/api/voicegateway/v3/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
+	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
 		t.Fatalf("original session after rejected reconnect status = %d", status)
 	}
 	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
@@ -221,11 +232,11 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("replaced session closes = %v", bridge.closed)
 	}
 	bridge.mu.Unlock()
-	if status := voiceRequest("/api/voicegateway/v3/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusNotFound {
+	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusNotFound {
 		t.Fatalf("replaced session diagnostics status = %d", status)
 	}
-	diagnostics := "/api/voicegateway/v3/voice/rtc/session-2/diagnostics"
-	closeSession := "/api/voicegateway/v3/voice/rtc/session-2"
+	diagnostics := "/api/voicegateway/v2/voice/rtc/session-2/diagnostics"
+	closeSession := "/api/voicegateway/v2/voice/rtc/session-2"
 	for _, path := range []string{diagnostics, closeSession} {
 		if status := voiceRequest(path, `{}`, other.Token); status != http.StatusNotFound {
 			t.Fatalf("cross-user request %s status = %d", path, status)
@@ -1005,6 +1016,22 @@ type websocketVoiceBridge struct {
 	testTextVoiceBridge
 }
 
+func (b *websocketVoiceBridge) ServeSession(ctx context.Context, w http.ResponseWriter, r *http.Request, start voicegateway.SessionStart) error {
+	if r.Header.Get("Authorization") != "" {
+		return errors.New("browser upgrade unexpectedly forwarded a login bearer")
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{voiceapi.ProtocolVersionFromContext(ctx).SessionSubprotocol()}})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.CloseNow() }()
+	kind, msg, err := conn.Read(ctx)
+	if err != nil {
+		return err
+	}
+	return conn.Write(ctx, kind, []byte(reqctx.User(ctx).ID.String()+":"+start.ChoiceID+":"+string(msg)))
+}
+
 func (b *websocketVoiceBridge) ServeTextChoice(ctx context.Context, w http.ResponseWriter, r *http.Request, choice string) error {
 	if r.Header.Get("Authorization") != "" {
 		return errors.New("browser upgrade unexpectedly forwarded a login bearer")
@@ -1039,8 +1066,12 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 				t.Fatalf("register: %d", status)
 			}
 			prefix := "/api/voicegateway/" + v.String() + "/voice"
+			ticketPath, browserPath, ticketBody, subprotocol := prefix+"/session/ticket", prefix+"/session/browser", `{"transport":"text","choiceID":"text"}`, v.SessionSubprotocol()
+			if v == voiceapi.ProtocolV2 {
+				ticketPath, browserPath, ticketBody, subprotocol = prefix+"/text/ticket", prefix+"/text/browser", `{"choiceID":"text"}`, v.TextSubprotocol()
+			}
 			ticketRequest := func(token string) *http.Response {
-				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+prefix+"/text/ticket", strings.NewReader(`{"choiceID":"text"}`))
+				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+ticketPath, strings.NewReader(ticketBody))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1073,12 +1104,12 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 			if authorized.StatusCode != http.StatusOK {
 				t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
 			}
-			var out voicev3.VoiceTextTicketResp
+			var out voicev3.VoiceSessionTicketResp
 			if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
 				t.Fatal(err)
 			}
 			dial := func(ticket string) (*websocket.Conn, *http.Response, error) {
-				return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+prefix+"/text/browser", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{v.TextSubprotocol(), "gomode.ticket." + ticket}})
+				return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+browserPath, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{subprotocol, "gomode.ticket." + ticket}})
 			}
 			conn, res, err := dial(out.Ticket)
 			if res != nil && res.Body != nil {
@@ -1092,7 +1123,7 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 				t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)
 			}
 			t.Cleanup(func() { _ = conn.CloseNow() })
-			if conn.Subprotocol() != v.TextSubprotocol() {
+			if conn.Subprotocol() != subprotocol {
 				t.Fatalf("selected protocol: %s", conn.Subprotocol())
 			}
 			if err := conn.Write(t.Context(), websocket.MessageText, []byte("ping")); err != nil {

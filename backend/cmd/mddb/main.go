@@ -355,7 +355,7 @@ Flags:
 
 	// Initialize sync service
 	syncService := syncsvc.New(wsService, fileStore, ghAppClient, rootRepo)
-	var voiceBridge voicegateway.MediaBridge
+	var voiceBridge voicegateway.Server
 	voiceCfg := cfg.VoiceConfig
 	if cfg.ExternalVoice != nil {
 		if key, err := cfg.ExternalVoice.SigningPublicKey(); err != nil {

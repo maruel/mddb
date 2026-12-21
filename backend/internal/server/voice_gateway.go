@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
 	"github.com/gomodedev/gomode/voicegateway"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
+	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
@@ -65,7 +67,7 @@ const (
 
 type voiceSession struct {
 	owner ksid.ID
-	// cancel ends a text session; nil for a media session, which the bridge closes.
+	// cancel ends a WebSocket session; nil for a v2 media session, which the bridge closes.
 	cancel context.CancelFunc
 	// end releases the login binding and the lifetime from reserve.
 	end context.CancelFunc
@@ -83,7 +85,7 @@ type voicePendingSession struct {
 type voiceGateway struct {
 	log     *slog.Logger
 	logins  *identity.SessionService
-	bridge  voicegateway.MediaBridge
+	bridge  voicegateway.Server
 	handler http.Handler
 
 	mu           sync.Mutex
@@ -95,10 +97,10 @@ type voiceGateway struct {
 	offersAll    *ratelimit.Limiter
 	active       int
 	inFlight     int
-	tickets      map[string]voiceTextTicket
+	tickets      map[string]voiceTicket
 }
 
-func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge voicegateway.MediaBridge) *voiceGateway {
+func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge voicegateway.Server) *voiceGateway {
 	g := &voiceGateway{
 		log:          log,
 		logins:       logins,
@@ -109,18 +111,9 @@ func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge v
 		inFlightUser: make(map[ksid.ID]struct{}),
 		offersUser:   ratelimit.New(voiceOffersUser, time.Minute, voiceOffersUser),
 		offersAll:    ratelimit.New(voiceOffersAll, time.Minute, voiceOffersAll),
-		tickets:      make(map[string]voiceTextTicket),
+		tickets:      make(map[string]voiceTicket),
 	}
-	// Both transports pass through mddb admission and ownership checks.
-	var media voicegateway.MediaBridge = g
-	if choices, ok := bridge.(voicegateway.ChoiceMediaBridge); ok {
-		media = &voiceChoiceGateway{voiceGateway: g, choices: choices}
-	}
-	var text voicegateway.TextSessionServer
-	if backend, ok := bridge.(voiceTextBackend); ok {
-		text = &voiceTextGateway{gateway: g, backend: backend}
-	}
-	g.handler = voicegateway.NewEmbeddedHandler(log, func() voicegateway.MediaBridge { return media }, text)
+	g.handler = voicegateway.NewEmbeddedHandler(log, g)
 	if lifecycle, ok := bridge.(voiceSessionLifecycle); ok {
 		lifecycle.SetOnSessionClosed(g.onSessionClosed)
 	}
@@ -139,10 +132,13 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch route {
-	case "/text/ticket":
-		g.serveTextTicket(w, r, u)
+	case "/session/ticket":
+		g.serveTicket(w, r, u, "")
 		return
-	case "/text", "/choices", "/info":
+	case "/text/ticket":
+		g.serveTicket(w, r, u, voicev3.VoiceTransportText)
+		return
+	case "/session", "/text", "/choices", "/info":
 		g.handler.ServeHTTP(w, r)
 		return
 	case "/rtc/offer":
@@ -157,7 +153,7 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.writeError(w, r, http.StatusRequestEntityTooLarge, "voice offer is too large")
 			return
 		}
-		var offer voicev3.VoiceRTCOfferReq
+		var offer voicev2.VoiceRTCOfferReq
 		if err := json.Unmarshal(body, &offer); err != nil || offer.SDP == "" {
 			g.writeError(w, r, http.StatusBadRequest, "invalid voice offer")
 			return
@@ -188,8 +184,26 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.handler.ServeHTTP(w, r)
 }
 
-func (g *voiceGateway) HandleOffer(ctx context.Context, sdp string) (answer, sessionID string, err error) {
-	answer, sessionID, err = g.bridge.HandleOffer(ctx, sdp)
+func (g *voiceGateway) VoiceChoices() voicev3.VoiceChoicesResp {
+	if g.bridge == nil {
+		return voicev3.VoiceChoicesResp{}
+	}
+	return g.bridge.VoiceChoices()
+}
+
+func (g *voiceGateway) STUNServers() []string {
+	if provider, ok := g.bridge.(voicegateway.STUNServerProvider); ok {
+		return provider.STUNServers()
+	}
+	return nil
+}
+
+func (g *voiceGateway) HandleChoiceOffer(ctx context.Context, sdp, choiceID string) (answer, sessionID string, err error) {
+	media, ok := g.bridge.(voicegateway.MediaBridge)
+	if !ok {
+		return "", "", errors.New("voice bridge unavailable")
+	}
+	answer, sessionID, err = media.HandleChoiceOffer(ctx, sdp, choiceID)
 	return g.acceptOffer(ctx, answer, sessionID, err)
 }
 
@@ -199,21 +213,95 @@ func (g *voiceGateway) Close(id string) {
 	}
 }
 
-func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, client *voicev3.VoiceRTCClientDiagnostics) voicev3.VoiceRTCDiagnosticsResp {
+func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, client *voicev2.VoiceRTCClientDiagnostics) voicev2.VoiceRTCDiagnosticsResp {
 	if diagnostic, ok := g.bridge.(voicegateway.DiagnosticMediaBridge); ok {
 		return diagnostic.DiagnoseVoiceRTC(ctx, sessionID, client)
 	}
-	return voicev3.VoiceRTCDiagnosticsResp{
+	return voicev2.VoiceRTCDiagnosticsResp{
 		SessionID: sessionID,
-		Issue:     voicev3.VoiceRTCConnectivityIssueVoiceBridgeUnavailable,
-		Side:      voicev3.VoiceRTCConnectivitySideServer,
+		Issue:     voicev2.VoiceRTCConnectivityIssueVoiceBridgeUnavailable,
+		Side:      voicev2.VoiceRTCConnectivitySideServer,
 		Message:   "voice diagnostics are unavailable on this server",
 		Client:    *client,
 	}
 }
 
-// serveTextTicket binds a single-use browser ticket to the authenticated owner.
-func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User) {
+func (g *voiceGateway) ServeSession(ctx context.Context, w http.ResponseWriter, r *http.Request, start voicegateway.SessionStart) error {
+	subprotocol := voiceapi.ProtocolVersionFromContext(ctx).SessionSubprotocol()
+	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context, owner ksid.ID) error {
+		start.Owner = owner.String()
+		return g.bridge.ServeSession(sessionCtx, w, r, start)
+	})
+}
+
+func (g *voiceGateway) ServeTextChoice(ctx context.Context, w http.ResponseWriter, r *http.Request, choice string) error {
+	text, ok := g.bridge.(voicegateway.TextSessionServer)
+	if !ok {
+		g.writeError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
+		return nil
+	}
+	subprotocol := voiceapi.ProtocolVersionFromContext(ctx).TextSubprotocol()
+	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context, _ ksid.ID) error {
+		return text.ServeTextChoice(sessionCtx, w, r, choice)
+	})
+}
+
+func (g *voiceGateway) serveWebSocket(ctx context.Context, w http.ResponseWriter, r *http.Request, subprotocol string, run func(context.Context, ksid.ID) error) error {
+	// Reject malformed upgrade requests before admission can replace a live call.
+	upgrade := false
+	for _, header := range r.Header.Values("Connection") {
+		for token := range strings.SplitSeq(header, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "upgrade") {
+				upgrade = true
+			}
+		}
+	}
+	protocol := false
+	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for token := range strings.SplitSeq(header, ",") {
+			if strings.TrimSpace(token) == subprotocol {
+				protocol = true
+			}
+		}
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.Header.Get("Sec-WebSocket-Key")))
+	origin, originErr := url.Parse(r.Header.Get("Origin"))
+	originAllowed := r.Header.Get("Origin") == "" || (originErr == nil && strings.EqualFold(origin.Host, r.Host))
+	if !r.ProtoAtLeast(1, 1) || !originAllowed || len(r.Header.Values("Sec-WebSocket-Key")) != 1 || r.Method != http.MethodGet || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || !upgrade || r.Header.Get("Sec-WebSocket-Version") != "13" || err != nil || len(key) != 16 || !protocol {
+		g.writeError(w, r, http.StatusBadRequest, "invalid voice WebSocket upgrade")
+		return nil
+	}
+	owner := reqctx.User(ctx).ID
+	if wait, ok := g.admit(owner); !ok {
+		setVoiceRetryAfter(w, wait)
+		g.writeError(w, r, http.StatusTooManyRequests, "voice session limit reached")
+		return nil
+	}
+	reservation, err := g.reserve(ctx, owner)
+	if err != nil {
+		g.writeError(w, r, http.StatusUnauthorized, "login is no longer active")
+		return nil
+	}
+	defer reservation.release()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ctx = context.WithValue(ctx, voiceReservationKey{}, reservation)
+	ctx = context.WithValue(ctx, voiceTextCancelKey{}, cancel)
+	id := rand.Text()
+	if _, _, err := g.acceptOffer(ctx, "", id, nil); err != nil {
+		// The gateway skips its own log line for a returned 5xx *voiceapi.Error
+		// that WriteError already logged with its cause.
+		e := &voiceapi.Error{Status: http.StatusServiceUnavailable, Code: voiceapi.CodeVoiceBridgeUnavailable, Message: "voice session unavailable", Cause: err}
+		voiceapi.WriteError(g.log, w, r, e)
+		return e
+	}
+	defer g.Close(id)
+	return run(ctx, owner)
+}
+
+// serveTicket binds a single-use browser ticket to the authenticated owner.
+// fixedTransport is set for the v2 text ticket route and empty for v3 session tickets.
+func (g *voiceGateway) serveTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User, fixedTransport voicev3.VoiceTransport) {
 	_, _, status := apidto.Negotiate(w.Header(), r, jsonMediaTypes, jsonMediaTypes)
 	switch status {
 	case http.StatusUnsupportedMediaType:
@@ -224,33 +312,41 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	var in voicev3.VoiceTextTicketReq
+	var in voicev3.VoiceSessionTicketReq
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
-		g.writeError(w, r, http.StatusBadRequest, "invalid text ticket request")
+		g.writeError(w, r, http.StatusBadRequest, "invalid voice ticket request")
 		return
 	}
-	choices, ok := g.bridge.(voicegateway.ChoiceTextSessionServer)
-	if !ok {
-		g.writeError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
+	transport := in.Transport
+	if fixedTransport != "" {
+		if _, ok := g.bridge.(voicegateway.TextSessionServer); !ok {
+			g.writeError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
+			return
+		}
+		transport = fixedTransport
+	}
+	if transport == "" {
+		g.writeError(w, r, http.StatusBadRequest, "transport is required")
 		return
 	}
-	catalog := choices.VoiceChoices()
+	catalog := g.VoiceChoices()
+	if len(catalog.Choices) == 0 {
+		g.writeError(w, r, http.StatusServiceUnavailable, "voice sessions unavailable")
+		return
+	}
 	choice := in.ChoiceID
 	if choice == "" {
-		choice = catalog.DefaultChoiceID(voicev3.VoiceTransportText)
+		choice = catalog.DefaultChoiceID(transport)
 	}
 	valid := false
-	for _, ch := range catalog.Choices {
-		if ch.ID == choice {
-			for _, transport := range ch.Transports {
-				if transport == voicev3.VoiceTransportText {
-					valid = true
-				}
-			}
+	for i := range catalog.Choices {
+		if catalog.Choices[i].ID == choice && slices.Contains(catalog.Choices[i].Transports, transport) {
+			valid = true
+			break
 		}
 	}
 	if !valid {
-		g.writeError(w, r, http.StatusBadRequest, "choice does not support text sessions")
+		g.writeError(w, r, http.StatusBadRequest, "choice does not support the requested transport")
 		return
 	}
 	now := time.Now()
@@ -271,11 +367,18 @@ func (g *voiceGateway) serveTextTicket(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	ticket := rand.Text()
-	g.tickets[ticket] = voiceTextTicket{session: reqctx.Session(r.Context()), owner: u.ID, origin: r.Header.Get("Origin"), choice: choice, expiry: now.Add(30 * time.Second)}
+	g.tickets[ticket] = voiceTicket{
+		session:   reqctx.Session(r.Context()),
+		owner:     u.ID,
+		origin:    r.Header.Get("Origin"),
+		transport: transport,
+		choice:    choice,
+		expiry:    now.Add(30 * time.Second),
+	}
 	g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.MarshalWrite(w, voicev3.VoiceTextTicketResp{Ticket: ticket}); err != nil {
+	if err := json.MarshalWrite(w, voicev3.VoiceSessionTicketResp{Ticket: ticket}); err != nil {
 		g.log.WarnContext(r.Context(), "write voice ticket", "err", err)
 	}
 }
@@ -288,14 +391,27 @@ func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
 	}
 }
 
-// serveBrowserText redeems an owner-bound ticket without a login bearer in the URL.
-func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) {
-	version, _, ok := voiceRoute(r.URL.Path)
+// serveBrowserTicket redeems an owner-bound ticket without a login bearer in the URL.
+func (g *voiceGateway) serveBrowserTicket(w http.ResponseWriter, r *http.Request) {
+	version, route, ok := voiceRoute(r.URL.Path)
 	if !ok {
 		g.writeError(w, r, http.StatusNotFound, "voice route not found")
 		return
 	}
-	subprotocol := version.TextSubprotocol()
+	var subprotocol, targetPath string
+	var requireTransport voicev3.VoiceTransport
+	switch route {
+	case "/session/browser":
+		subprotocol = version.SessionSubprotocol()
+		targetPath = voiceRoutePrefix(version) + "/session"
+	case "/text/browser":
+		subprotocol = version.TextSubprotocol()
+		targetPath = voiceRoutePrefix(version) + "/text"
+		requireTransport = voicev3.VoiceTransportText
+	default:
+		g.writeError(w, r, http.StatusNotFound, "voice route not found")
+		return
+	}
 	ticket := ""
 	valid := false
 	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
@@ -317,7 +433,7 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	entry, ok := g.tickets[ticket]
 	delete(g.tickets, ticket)
 	g.mu.Unlock()
-	if !valid || !ok || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") {
+	if !valid || !ok || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") || (requireTransport != "" && entry.transport != requireTransport) {
 		g.writeError(w, r, http.StatusUnauthorized, "invalid or expired voice ticket")
 		return
 	}
@@ -325,8 +441,11 @@ func (g *voiceGateway) serveBrowserText(w http.ResponseWriter, r *http.Request) 
 	ctx = reqctx.WithSession(ctx, entry.session)
 	ctx = reqctx.WithSessionID(ctx, entry.session.ID)
 	r = r.Clone(ctx)
-	r.URL.Path = voiceRoutePrefix(version) + "/text"
+	r.URL.Path = targetPath
 	q := r.URL.Query()
+	if route == "/session/browser" {
+		q.Set("transport", string(entry.transport))
+	}
 	q.Set("choiceID", entry.choice)
 	r.URL.RawQuery = q.Encode()
 	r.Header.Del("Origin")
@@ -405,7 +524,7 @@ func (g *voiceGateway) acceptOffer(ctx context.Context, answer, sessionID string
 	if !ok {
 		return "", "", errors.New("voice offer has no admission reservation")
 	}
-	// A peer may close while HandleOffer is returning. Track this ID before
+	// A peer may close while HandleChoiceOffer is returning. Track this ID before
 	// probing bridge state so a concurrent callback cannot be missed.
 	g.mu.Lock()
 	g.pending[sessionID] = &voicePendingSession{}
@@ -486,28 +605,12 @@ func (g *voiceGateway) stop(id string, session voiceSession) {
 	session.end()
 	if session.cancel != nil {
 		session.cancel()
-	} else {
-		g.bridge.Close(id)
+	} else if media, ok := g.bridge.(voicegateway.MediaBridge); ok {
+		media.Close(id)
 	}
 }
 
 type voiceReservationKey struct{}
-
-// voiceChoiceGateway preserves optional choice routing through session admission.
-type voiceChoiceGateway struct {
-	*voiceGateway
-
-	choices voicegateway.ChoiceMediaBridge
-}
-
-func (g *voiceChoiceGateway) VoiceChoices() voicev3.VoiceChoicesResp {
-	return g.choices.VoiceChoices()
-}
-
-func (g *voiceChoiceGateway) HandleChoiceOffer(ctx context.Context, sdp, choiceID string) (answer, sessionID string, err error) {
-	answer, sessionID, err = g.choices.HandleChoiceOffer(ctx, sdp, choiceID)
-	return g.acceptOffer(ctx, answer, sessionID, err)
-}
 
 type voiceReservation struct {
 	gateway  *voiceGateway
@@ -526,88 +629,19 @@ func (r *voiceReservation) release() {
 	}
 }
 
+var _ voicegateway.Server = (*voiceGateway)(nil)
 var _ voicegateway.MediaBridge = (*voiceGateway)(nil)
 var _ voicegateway.DiagnosticMediaBridge = (*voiceGateway)(nil)
+var _ voicegateway.STUNServerProvider = (*voiceGateway)(nil)
+var _ voicegateway.TextSessionServer = (*voiceGateway)(nil)
 
-type voiceTextTicket struct {
-	session *identityv1.Session
-	owner   ksid.ID
-	origin  string
-	choice  string
-	expiry  time.Time
+type voiceTicket struct {
+	session   *identityv1.Session
+	owner     ksid.ID
+	origin    string
+	transport voicev3.VoiceTransport
+	choice    string
+	expiry    time.Time
 }
 
 type voiceTextCancelKey struct{}
-
-// voiceTextGateway applies the shared capacity and replacement limits to text sessions.
-type voiceTextGateway struct {
-	gateway *voiceGateway
-	backend voiceTextBackend
-}
-
-func (g *voiceTextGateway) VoiceChoices() voicev3.VoiceChoicesResp {
-	return g.backend.VoiceChoices()
-}
-
-func (g *voiceTextGateway) ServeTextSession(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-	return g.ServeTextChoice(ctx, w, r, "")
-}
-
-func (g *voiceTextGateway) ServeTextChoice(ctx context.Context, w http.ResponseWriter, r *http.Request, choice string) error {
-	// Reject malformed upgrade requests before admission can replace a live call.
-	upgrade := false
-	for _, header := range r.Header.Values("Connection") {
-		for token := range strings.SplitSeq(header, ",") {
-			if strings.EqualFold(strings.TrimSpace(token), "upgrade") {
-				upgrade = true
-			}
-		}
-	}
-	protocol := false
-	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
-		for token := range strings.SplitSeq(header, ",") {
-			if strings.TrimSpace(token) == voiceapi.ProtocolVersionFromContext(ctx).TextSubprotocol() {
-				protocol = true
-			}
-		}
-	}
-	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.Header.Get("Sec-WebSocket-Key")))
-	origin, originErr := url.Parse(r.Header.Get("Origin"))
-	originAllowed := r.Header.Get("Origin") == "" || (originErr == nil && strings.EqualFold(origin.Host, r.Host))
-	if !r.ProtoAtLeast(1, 1) || !originAllowed || len(r.Header.Values("Sec-WebSocket-Key")) != 1 || r.Method != http.MethodGet || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || !upgrade || r.Header.Get("Sec-WebSocket-Version") != "13" || err != nil || len(key) != 16 || !protocol {
-		g.gateway.writeError(w, r, http.StatusBadRequest, "invalid text WebSocket upgrade")
-		return nil
-	}
-	owner := reqctx.User(ctx).ID
-	if wait, ok := g.gateway.admit(owner); !ok {
-		setVoiceRetryAfter(w, wait)
-		g.gateway.writeError(w, r, http.StatusTooManyRequests, "voice session limit reached")
-		return nil
-	}
-	reservation, err := g.gateway.reserve(ctx, owner)
-	if err != nil {
-		g.gateway.writeError(w, r, http.StatusUnauthorized, "login is no longer active")
-		return nil
-	}
-	defer reservation.release()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	ctx = context.WithValue(ctx, voiceReservationKey{}, reservation)
-	ctx = context.WithValue(ctx, voiceTextCancelKey{}, cancel)
-	id := rand.Text()
-	if _, _, err := g.gateway.acceptOffer(ctx, "", id, nil); err != nil {
-		// The gateway skips its own log line for a returned 5xx *voiceapi.Error
-		// that WriteError already logged with its cause.
-		e := &voiceapi.Error{Status: http.StatusServiceUnavailable, Code: voiceapi.CodeVoiceBridgeUnavailable, Message: "text session unavailable", Cause: err}
-		voiceapi.WriteError(g.gateway.log, w, r, e)
-		return e
-	}
-	defer g.gateway.Close(id)
-	return g.backend.ServeTextChoice(ctx, w, r, choice)
-}
-
-// voiceTextBackend supports named text sessions and the default text session.
-type voiceTextBackend interface {
-	voicegateway.TextSessionServer
-	voicegateway.ChoiceTextSessionServer
-}

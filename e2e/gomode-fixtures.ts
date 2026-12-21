@@ -162,30 +162,82 @@ export async function installBrowserTools(page: Page) {
       tracks: [],
     };
     window.browserToolFixture = fixture;
-    class Channel {
-      readyState = "connecting";
-      onopen: (() => void) | null = null;
-      onclose: (() => void) | null = null;
+    const RealWebSocket = window.WebSocket;
+    class FakeVoiceWebSocket extends EventTarget {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+      readonly CONNECTING = 0;
+      readonly OPEN = 1;
+      readonly CLOSING = 2;
+      readonly CLOSED = 3;
+      readyState = 0;
+      protocol = "gomode.session.v3";
+      url: string;
+      onopen: ((event: Event) => void) | null = null;
+      onclose: ((event: CloseEvent) => void) | null = null;
       onmessage: ((event: MessageEvent<string>) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      constructor(url: string | URL) {
+        super();
+        this.url = String(url);
+        fixture.receive = (frame) => this.receive(frame);
+        setTimeout(() => {
+          if (this.readyState !== 0) return;
+          this.readyState = 1;
+          const ev = new Event("open");
+          this.onopen?.(ev);
+          this.dispatchEvent(ev);
+        }, 0);
+      }
       send(raw: string) {
         const frame = JSON.parse(raw) as Record<string, unknown>;
         fixture.sent.push(frame);
-        if (frame.kind === "session.setup") queueMicrotask(() => this.receive({ kind: "session.ready" }));
+        if (frame.kind === "session.setup") {
+          queueMicrotask(() =>
+            this.receive({ kind: "peer.plan", id: "fixture-plan", remote: "gateway", iceServers: [] }),
+          );
+        }
+        if (frame.kind === "peer.offer") {
+          queueMicrotask(() => {
+            this.receive({ kind: "peer.answer", planID: frame.planID, sdp: "fixture-answer" });
+            this.receive({ kind: "session.ready" });
+          });
+        }
+        if (frame.kind === "session.close") {
+          queueMicrotask(() => this.close(1000));
+          return;
+        }
         // Complete greeting and tool turns as a gateway with no generated
         // audio does. Quiet context received during a tool waits for turn idle.
         if (frame.kind === "user.message" || frame.kind === "tool.result")
           queueMicrotask(() => this.receive({ kind: "turn.status", state: "idle" }));
       }
       receive(frame: Record<string, unknown>) {
-        this.onmessage?.(new MessageEvent("message", { data: JSON.stringify(frame) }));
+        const ev = new MessageEvent("message", { data: JSON.stringify(frame) });
+        this.onmessage?.(ev);
+        this.dispatchEvent(ev);
       }
-      close() {
-        this.readyState = "closed";
-        queueMicrotask(() => this.onclose?.());
+      close(code?: number, reason?: string) {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        const ev = new CloseEvent("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
+        queueMicrotask(() => {
+          this.onclose?.(ev);
+          this.dispatchEvent(ev);
+        });
       }
     }
+    const PatchedWebSocket = new Proxy(RealWebSocket, {
+      construct(target, args: [string | URL, (string | string[])?], newTarget) {
+        const url = String(args[0]);
+        if (url.includes("/api/voicegateway/v3/voice/session/browser")) return new FakeVoiceWebSocket(url);
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    Object.defineProperty(window, "WebSocket", { value: PatchedWebSocket, configurable: true });
     class Peer extends EventTarget {
-      channel = new Channel();
       iceGatheringState = "complete";
       connectionState = "connected";
       iceConnectionState = "connected";
@@ -194,16 +246,12 @@ export async function installBrowserTools(page: Page) {
         super();
         fixture.peerCount++;
         fixture.closed = false;
-        fixture.receive = (frame) => this.channel.receive(frame);
       }
       addTrack(track: MediaStreamTrack) {
         fixture.tracks.push(track);
       }
       getSenders() {
         return [];
-      }
-      createDataChannel() {
-        return this.channel;
       }
       async createOffer() {
         return {
@@ -214,12 +262,7 @@ export async function installBrowserTools(page: Page) {
       async setLocalDescription(offer: RTCSessionDescriptionInit) {
         this.localDescription = offer;
       }
-      async setRemoteDescription() {
-        queueMicrotask(() => {
-          this.channel.readyState = "open";
-          this.channel.onopen?.();
-        });
-      }
+      async setRemoteDescription() {}
       close() {
         fixture.closed = true;
         this.connectionState = "closed";
@@ -245,9 +288,7 @@ export async function installBrowserTools(page: Page) {
         },
       });
     else if (url.endsWith("/voice/info")) await route.fulfill({ json: {} });
-    else if (url.endsWith("/voice/rtc/offer"))
-      await route.fulfill({ json: { sdp: "fixture-answer", sessionID: "fixture-session" } });
-    else if (url.endsWith("/voice/rtc/fixture-session")) await route.fulfill({ json: { status: "closed" } });
+    else if (url.endsWith("/voice/session/ticket")) await route.fulfill({ json: { ticket: "fixture-ticket" } });
     else throw new Error(`Unexpected voice transport request ${url}`);
   });
 }

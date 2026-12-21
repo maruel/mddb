@@ -29,6 +29,7 @@ import (
 
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/voicegateway"
+	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
@@ -362,12 +363,12 @@ func (c *smokeVoiceClient) close(t *testing.T) {
 	}
 }
 
-func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev3.VoiceRTCAnswerResp {
-	body, err := json.Marshal(voicev3.VoiceRTCOfferReq{SDP: sdp})
+func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTCAnswerResp {
+	body, err := json.Marshal(voicev2.VoiceRTCOfferReq{SDP: sdp})
 	if err != nil {
 		t.Fatalf("marshal offer: %v", err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+"/api/voicegateway/v3/voice/rtc/offer", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+"/api/voicegateway/v2/voice/rtc/offer", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("new offer request: %v", err)
 	}
@@ -387,7 +388,7 @@ func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev3.VoiceRTC
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("offer status = %d: %s", resp.StatusCode, data)
 	}
-	var answer voicev3.VoiceRTCAnswerResp
+	var answer voicev2.VoiceRTCAnswerResp
 	if err := json.Unmarshal(data, &answer); err != nil {
 		t.Fatalf("decode offer response: %v", err)
 	}
@@ -481,7 +482,7 @@ func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params
 // session, proving hang-up released capacity.
 func waitVoiceSessionGone(t *testing.T, serverURL, token, sessionID string, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
-	path := "/api/voicegateway/v3/voice/rtc/" + sessionID + "/diagnostics"
+	path := "/api/voicegateway/v2/voice/rtc/" + sessionID + "/diagnostics"
 	for time.Now().Before(deadline) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+path, strings.NewReader(`{"client":{}}`))
 		if err != nil {
