@@ -1,3 +1,5 @@
+// Notion API client: rate limiting, page and database extraction, property mapping
+
 // Package notion provides a client and extractor for the Notion API.
 //
 // This package enables importing Notion workspaces into mddb, handling:

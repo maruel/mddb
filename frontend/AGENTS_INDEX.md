@@ -1,0 +1,272 @@
+# Frontend Development Guidelines
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AGENTS.md`: Frontend Development Guidelines
+- `README.md`: mddb Frontend Architecture and Setup
+- `docs/PLAN_FRONTEND.md`: mddb frontend handles compound queries and Markdown tables
+- `docs/REQUIREMENTS.md`: Frontend Requirements
+- `scripts/gen-emoji-groups.mjs`: Script to generate a classified emoji list from unicode-emoji-json.
+- `scripts/gen-material-icons.mjs`: Script to generate a JSON list of all Material Symbols Outlined icon names.
+- `scripts/generate-icons.mjs`: Generate favicon and PWA icon assets from SVG.
+- `src/App.module.css`: Styles for the App route fallbacks.
+- `src/App.test.tsx`: Tests the real App composition tree in jsdom: auth flow, sidebar node loading, workspace
+- `src/App.tsx`: Main application component with router setup.
+- `src/Mermaid.module.css`: Maps Pele's public color hooks for both editor and preview diagrams.
+- `src/components/AcceptInvitation.module.css`: Public invitation details, inline sign-in, and explicit membership acceptance.
+- `src/components/AcceptInvitation.test.tsx`: Tests invitation recovery, partial membership feedback, and reactive error messages.
+- `src/components/AcceptInvitation.tsx`: Displays invitation scope, preserves sign-in context, and joins with the authenticated account.
+- `src/components/Auth.module.css`: Styles for the Auth component.
+- `src/components/Auth.test.tsx`: Tests for the Auth component.
+- `src/components/Auth.tsx`: Standalone and embedded sign-in forms preserving invite and device return paths.
+- `src/components/CreateOrgModal.module.css`: Styles for the CreateOrgModal component.
+- `src/components/CreateOrgModal.tsx`: Modal component for creating a new organization.
+- `src/components/CreateWorkspaceModal.module.css`: Styles for the CreateWorkspaceModal component.
+- `src/components/CreateWorkspaceModal.tsx`: Creates a workspace and retries activation without repeating acknowledged creation.
+- `src/components/ErrorBoundary.module.css`: Styles for the localized error-boundary recovery experience.
+- `src/components/ErrorBoundary.test.tsx`: Tests localized error-boundary recovery actions and diagnostic copying.
+- `src/components/ErrorBoundary.tsx`: Application error boundary with localized retry, reload, and diagnostic recovery actions.
+- `src/components/KeyboardShortcutsDialog.module.css`: Styles for the KeyboardShortcutsDialog component.
+- `src/components/KeyboardShortcutsDialog.tsx`: Modal reference for workspace navigation keyboard shortcuts.
+- `src/components/MarkdownPreview.module.css`: Styles for the MarkdownPreview component.
+- `src/components/MarkdownPreview.test.tsx`: Tests sanitized Markdown, asset URLs, diagram disclosure, and asynchronous preview replacement.
+- `src/components/MarkdownPreview.tsx`: Renders sanitized Markdown previews with lazy Pele diagrams and source disclosure.
+- `src/components/NotificationBell.module.css`: Notification bell icon with badge and dropdown panel.
+- `src/components/NotificationBell.test.tsx`: Tests for notification controls, keyboard dismissal, and trigger focus restoration.
+- `src/components/NotificationBell.tsx`: Bell icon with unread badge and notification dropdown panel.
+- `src/components/NotionImportBanner.module.css`: Styles for the NotionImportBanner component.
+- `src/components/NotionImportBanner.tsx`: Banner showing Notion import progress and completion status.
+- `src/components/NotionImportModal.module.css`: Styles for the NotionImportModal component.
+- `src/components/NotionImportModal.tsx`: Starts a Notion import and retries workspace activation without repeating the import.
+- `src/components/OAuthIcons.tsx`: SVG icons for OAuth providers (Google, Microsoft, GitHub) following official branding.
+- `src/components/PWAInstallBanner.module.css`: Styles for the PWAInstallBanner component.
+- `src/components/PWAInstallBanner.tsx`: Defers optional PWA installation prompts while users sign in or manage account security.
+- `src/components/Privacy.module.css`: Styles for the Privacy component.
+- `src/components/Privacy.tsx`: Privacy policy page component.
+- `src/components/RecordDetail.module.css`: Record detail slide-over panel styles.
+- `src/components/RecordDetail.tsx`: Record detail panel (slide-over) showing all fields of a record for editing.
+- `src/components/Sidebar.module.css`: Styles for the Sidebar component.
+- `src/components/Sidebar.tsx`: Sidebar navigation component containing workspace selection and page tree.
+- `src/components/SidebarNode.module.css`: Styles for the SidebarNode component.
+- `src/components/SidebarNode.test.tsx`: Unit tests for SidebarNode tree navigation, activation, moves, and sidebar data flow.
+- `src/components/SidebarNode.tsx`: Recursive component for rendering navigation tree nodes in the sidebar.
+- `src/components/TableBoard.module.css`: Kanban board view for table records.
+- `src/components/TableBoard.test.tsx`: Tests for the TableBoard (Kanban) view.
+- `src/components/TableBoard.tsx`: Kanban board view for table records, grouped by select/multi-select columns. Multi-select records appear in all matching groups (replace-all drag behavior).
+- `src/components/TableGallery.module.css`: Gallery view for table records, emphasizing images.
+- `src/components/TableGallery.test.tsx`: Tests for the TableGallery view.
+- `src/components/TableGallery.tsx`: Gallery view for table records, emphasizing images.
+- `src/components/TableList.module.css`: Styles for the TableList component.
+- `src/components/TableList.tsx`: List view for table records, displaying each record as a compact horizontal row.
+- `src/components/TableTable.module.css`: Seamless table styling
+- `src/components/TableTable.test.tsx`: Tests for the TableTable view.
+- `src/components/TableTable.tsx`: Table view with inline editing.
+- `src/components/Terms.module.css`: Styles for the Terms component.
+- `src/components/Terms.tsx`: Terms of Service page component.
+- `src/components/TransientFeedback.module.css`: Fixed live-region feedback styles for transient workspace operation failures.
+- `src/components/TransientFeedback.test.tsx`: Tests that transient operation feedback announces errors without entering layout flow.
+- `src/components/TransientFeedback.tsx`: Fixed live-region feedback for transient workspace operation failures.
+- `src/components/UserMenu.module.css`: Styles for the UserMenu component.
+- `src/components/UserMenu.tsx`: Dropdown menu for user profile and logout.
+- `src/components/UserProfile.module.css`: Styles for the UserProfile component.
+- `src/components/UserProfile.tsx`: User profile page for managing personal settings.
+- `src/components/WorkspaceCreation.test.tsx`: Tests acknowledged workspace creation and import retry without repeating successful mutations.
+- `src/components/WorkspaceMenu.module.css`: Styles for the WorkspaceMenu component.
+- `src/components/WorkspaceMenu.tsx`: Dropdown menu for switching workspaces and accessing workspace settings.
+- `src/components/editor/BlockContextMenu.module.css`: Block context menu container styles
+- `src/components/editor/BlockContextMenu.tsx`: Editor-specific block context menu component.
+- `src/components/editor/BlockNodeView.test.ts`: Tests block rendering, live Mermaid edits, and native DOM reconciliation with code whitespace preservation.
+- `src/components/editor/BlockNodeView.ts`: ProseMirror flat block views with drag handles and live Pele previews for Mermaid code.
+- `src/components/editor/ConflictRecovery.module.css`: Responsive changed-region highlights, overlap navigation, and editable recovery comparisons.
+- `src/components/editor/ConflictRecovery.tsx`: Highlights authoritative merge regions, navigates unresolved overlaps, and preserves editable recovery results.
+- `src/components/editor/Editor.module.css`: WYSIWYG editor styling using ProseMirror
+- `src/components/editor/Editor.tsx`: ProseMirror editor with mapped asynchronous insertions and guarded mode changes.
+- `src/components/editor/EditorDropIndicator.module.css`: Styles for EditorDropIndicator - visual feedback during block drag-and-drop
+- `src/components/editor/EditorDropIndicator.tsx`: Editor drop indicator component that renders during block drag-and-drop.
+- `src/components/editor/EditorToolbar.test.tsx`: Exercises toolbar formatting and list transitions with a real ProseMirror state in jsdom.
+- `src/components/editor/EditorToolbar.tsx`: Floating editor toolbar with formatting buttons (appears on text selection).
+- `src/components/editor/IconPicker.module.css`: Styles for the IconPicker component.
+- `src/components/editor/IconPicker.tsx`: Icon picker component for selecting emoji (Noto Color Emoji) or Material Symbols icons.
+- `src/components/editor/PageHeader.module.css`: Styles for the PageHeader component.
+- `src/components/editor/PageHeader.tsx`: Page header component: cover image and icon display with edit UX.
+- `src/components/editor/SlashCommandMenu.tsx`: Slash commands with owned asynchronous subpage insertion and saved navigation follow-up.
+- `src/components/editor/blockCommands.test.ts`: Tests for ProseMirror block commands.
+- `src/components/editor/blockCommands.ts`: ProseMirror commands for block operations: delete, duplicate, convert, indent/outdent, and toggle task.
+- `src/components/editor/blockDragPlugin.ts`: ProseMirror plugin for block-level drag-and-drop functionality.
+- `src/components/editor/blockInputRules.test.ts`: Tests for ProseMirror block input rules.
+- `src/components/editor/blockInputRules.ts`: Input rules for flat block editor.
+- `src/components/editor/blockKeymap.test.ts`: Tests for block editor keyboard shortcuts.
+- `src/components/editor/blockKeymap.ts`: Keyboard bindings for flat block editor.
+- `src/components/editor/blockSelectionPlugin.ts`: ProseMirror plugin that applies visual styling to multi-block selections via decorations.
+- `src/components/editor/dom-parser.test.ts`: Unit tests for DOM parsing utilities.
+- `src/components/editor/dom-parser.ts`: DOM parsing utilities for converting pasted/loaded HTML to flat block format.
+- `src/components/editor/dropUploadPlugin.ts`: ProseMirror plugin for drag-and-drop file upload support.
+- `src/components/editor/invalidLinkPlugin.ts`: ProseMirror plugin for highlighting invalid (broken) internal page links.
+- `src/components/editor/markdown-parser.test.ts`: Unit tests for markdown parser: converting markdown to flat blocks.
+- `src/components/editor/markdown-parser.ts`: Markdown-to-flat-blocks parser: converts markdown to ProseMirror document with flat block structure.
+- `src/components/editor/markdown-serializer.test.ts`: Unit tests for markdown serializer: converting flat blocks back to markdown.
+- `src/components/editor/markdown-serializer.ts`: Flat-blocks-to-markdown serializer: reconstructs nested markdown from flat block structure.
+- `src/components/editor/markdown-utils.test.ts`: Unit tests for markdown utility functions.
+- `src/components/editor/markdown-utils.ts`: Utility functions for asset URL handling in markdown content.
+- `src/components/editor/markdown.bench.ts`: Benchmarks markdown parsing and serialization round-trips on a realistic document.
+- `src/components/editor/nested-schema.ts`: ProseMirror schema extending markdown base with list nodes, underline, and strikethrough marks.
+- `src/components/editor/numberCounterPlugin.ts`: ProseMirror plugin that auto-numbers numbered list blocks based on indentation level.
+- `src/components/editor/prosemirror-config.test.ts`: Unit tests for prosemirror-config: verifies undo/redo keybindings are wired.
+- `src/components/editor/prosemirror-config.ts`: Configures flat block editing with plugins, keymaps, and code whitespace preservation.
+- `src/components/editor/schema.test.ts`: Tests for the block editor schema.
+- `src/components/editor/schema.ts`: Flat block schema for uniform drag-drop block editor.
+- `src/components/editor/slashCommandPlugin.ts`: ProseMirror plugin for detecting "/" slash commands and tracking menu state.
+- `src/components/editor/slashCommands.test.ts`: Unit tests for slash commands.
+- `src/components/editor/slashCommands.ts`: Slash command registry defining available block types for the editor menu.
+- `src/components/editor/useAssetUpload.test.tsx`: Tests that a refused asset upload reports the server's reason.
+- `src/components/editor/useAssetUpload.ts`: Hook for uploading assets to a node via multipart form data.
+- `src/components/settings/AdminDashboard.module.css`: Admin dashboard styles.
+- `src/components/settings/AdminDashboard.test.tsx`: Tests the admin dashboard's pooled and raw storage.
+- `src/components/settings/AdminDashboard.tsx`: Admin dashboard showing server-wide stats, pooled and raw storage, org/workspace breakdown, and request metrics.
+- `src/components/settings/InviteForm.module.css`: Responsive forms and pending links for recipient-bound and bearer invitations.
+- `src/components/settings/InviteForm.test.tsx`: Tests recipient link forms, expiry timestamps, and clipboard recovery.
+- `src/components/settings/InviteForm.tsx`: Creates recipient-bound or bearer invitation links and provides copying and revocation.
+- `src/components/settings/LinkedAccountsSection.module.css`: Linked accounts section styles.
+- `src/components/settings/LinkedAccountsSection.tsx`: Manages explicit OAuth links and preserves validated invitation recovery destinations.
+- `src/components/settings/MembersTable.module.css`: Member tables reflow into labeled rows within narrow settings panes.
+- `src/components/settings/MembersTable.test.tsx`: Tests that member rows offer only the changes the viewer may make.
+- `src/components/settings/MembersTable.tsx`: Responsive member rows with role editing and removal for workspace and organization settings.
+- `src/components/settings/NotificationSettings.module.css`: Notification preferences panel styles.
+- `src/components/settings/NotificationSettings.test.tsx`: Tests browser push controls are unavailable in the Go Mode Android shell.
+- `src/components/settings/NotificationSettings.tsx`: Notification preferences panel for managing per-type channel preferences and push subscription.
+- `src/components/settings/OrgSettingsPanel.module.css`: Organization settings panel styles.
+- `src/components/settings/OrgSettingsPanel.tsx`: Organization settings panel for managing organization members and preferences.
+- `src/components/settings/PasswordSection.module.css`: Password section styles.
+- `src/components/settings/PasswordSection.tsx`: Password management section for adding or changing password.
+- `src/components/settings/ProfileSettings.module.css`: Profile settings panel styles.
+- `src/components/settings/ProfileSettings.tsx`: User profile settings panel for personal preferences, linked accounts, and revocable sessions.
+- `src/components/settings/ResourceQuotaForm.module.css`: Styles for the shared ResourceQuotaForm component.
+- `src/components/settings/ResourceQuotaForm.tsx`: Shared resource quota form rendering the 6 ResourceQuotas fields for server, org, and workspace panels.
+- `src/components/settings/ServerSettingsPanel.module.css`: Server settings panel styles.
+- `src/components/settings/ServerSettingsPanel.tsx`: Server settings panel for global admins: dashboard, SMTP configuration, and quotas/rate limits.
+- `src/components/settings/SessionsSection.module.css`: Session management layout and touchscreen actions.
+- `src/components/settings/SessionsSection.test.tsx`: Tests session-list ownership when revocation completes after an account-session change.
+- `src/components/settings/SessionsSection.tsx`: Shows account sessions, expiry, and individual sign-out actions.
+- `src/components/settings/SettingsNavItem.module.css`: Settings navigation item styles.
+- `src/components/settings/SettingsNavItem.tsx`: Expandable navigation item for settings sidebar.
+- `src/components/settings/SettingsSidebar.module.css`: Settings sidebar navigation styles.
+- `src/components/settings/SettingsSidebar.tsx`: Settings sidebar navigation with expandable workspace and organization items.
+- `src/components/settings/WorkspaceSettingsPanel.module.css`: Workspace settings panel styles.
+- `src/components/settings/WorkspaceSettingsPanel.test.tsx`: Tests that invitations and quotas belong to the selected workspace, and workspace-admin-only management.
+- `src/components/settings/WorkspaceSettingsPanel.tsx`: Workspace settings panel for managing workspace members, settings, and git sync.
+- `src/components/settings/index.ts`: Settings components barrel export.
+- `src/components/settings/settingsTabs.ts`: Tab definitions shared between settings panels and the sidebar navigation.
+- `src/components/shared/Button.module.css`: Styles for the Button component.
+- `src/components/shared/Button.tsx`: Shared text button foundation for primary, secondary, ghost, and unstyled controls.
+- `src/components/shared/ContextMenu.module.css`: Styles for the ContextMenu component.
+- `src/components/shared/ContextMenu.test.tsx`: Tests keyboard and pointer interactions of the shared context menu.
+- `src/components/shared/ContextMenu.tsx`: Shared context menu component with keyboard navigation and viewport boundary detection.
+- `src/components/shared/Dialog.module.css`: Styles for the Dialog component.
+- `src/components/shared/Dialog.tsx`: Accessible modal and drawer dialog foundation with focus management.
+- `src/components/shared/IconButton.module.css`: Styles for the IconButton component.
+- `src/components/shared/IconButton.tsx`: Shared accessible icon-only button foundation.
+- `src/components/shared/InteractionPrimitives.test.tsx`: Tests for shared dialog and menu keyboard and focus behavior.
+- `src/components/shared/Menu.module.css`: Styles for the Menu component.
+- `src/components/shared/Menu.tsx`: Accessible dropdown menu foundation with arrow navigation and trigger focus restoration.
+- `src/components/shared/RowHandle.module.css`: Styles for the RowHandle component.
+- `src/components/shared/RowHandle.tsx`: Shared drag handle component rendering a 6-dot grip icon for draggable rows.
+- `src/components/shared/index.ts`: Shared components index
+- `src/components/table/AddColumnDropdown.module.css`: Add column dropdown styles
+- `src/components/table/AddColumnDropdown.tsx`: Dropdown UI for adding a new column to a table.
+- `src/components/table/FieldEditor.module.css`: Styles for always-editable field inputs in card-style views.
+- `src/components/table/FieldEditor.tsx`: Shared always-editable field input for card-style views (gallery, grid).
+- `src/components/table/FieldValue.module.css`: Shared read-mode field value styles used across table views.
+- `src/components/table/FieldValue.tsx`: Shared read-mode field renderer for all property types.
+- `src/components/table/FilterPanel.module.css`: Positioned filter panel for per-column filtering.
+- `src/components/table/FilterPanel.tsx`: Positioned filter panel for per-column filtering, rendered via Portal.
+- `src/components/table/SelectOptionsEditor.module.css`: Option management panel for select/multi_select columns.
+- `src/components/table/SelectOptionsEditor.test.tsx`: Tests select-option editing, persistence requests, usage counts, and panel dismissal.
+- `src/components/table/SelectOptionsEditor.tsx`: Option management panel for select and multi_select columns.
+- `src/components/table/TableCell.module.css`: Table cell styles with inline editing
+- `src/components/table/TableCell.tsx`: Table cell component with inline editing for different property types.
+- `src/components/table/TableRow.module.css`: Table row with drag handle styles
+- `src/components/table/TableRow.tsx`: Shared table row wrapper with drag handle and context menu.
+- `src/components/table/ViewTabs.module.css`: Styles for ViewTabs component - horizontal tabs for saved table views.
+- `src/components/table/ViewTabs.tsx`: Horizontal tabs for switching between saved table views.
+- `src/components/table/tableUtils.ts`: Shared utilities for table views.
+- `src/composables/useClickOutside.ts`: Composable for detecting clicks outside an element.
+- `src/contexts/AuthContext.test.tsx`: Tests the identity reconciliation policy, in-place cookie identity refresh, and the reload and logout-recovery fallbacks.
+- `src/contexts/AuthContext.tsx`: Owns cookie account state, identity reconciliation policy, page-bound frontend preparation, and in-place or reloading session transitions.
+- `src/contexts/EditorContext.test.tsx`: Tests serialized saves, bounded conflict recovery ownership, preserved drafts, and gated editor departure.
+- `src/contexts/EditorContext.tsx`: Owns document drafts, derived dirtiness, save admission, and asynchronous edits through recovery and departure.
+- `src/contexts/EventSourceContext.test.tsx`: Tests workspace event delivery, SSE connection recovery, and identity refresh after access changes.
+- `src/contexts/EventSourceContext.tsx`: Owns workspace event streams, the page's server revision, resumption, route recovery, heartbeat liveness, access-change identity refresh, and retired callback isolation.
+- `src/contexts/NotificationContext.tsx`: Provides session-owned notifications and browser push registration.
+- `src/contexts/RecordDraftContext.tsx`: Retains rejected record edits across workspace routes and owns revision-bound recovery.
+- `src/contexts/RecordsContext.tsx`: Records context providing table records CRUD and pagination.
+- `src/contexts/WorkspaceContext.test.tsx`: Tests selected-node and metadata ownership, root snapshots, local patches, and retired transports.
+- `src/contexts/WorkspaceContext.tsx`: Owns route-selected documents, subscription snapshots and guarded refreshes; commands distinguish failure from retirement.
+- `src/contexts/WorkspaceDataContext.test.tsx`: Tests shared workspace preparation, canonical readiness, request retirement, and stage-aware retry.
+- `src/contexts/WorkspaceDataContext.tsx`: Owns workspace preparation, resumable startup requests, and canonical root snapshots across routes.
+- `src/contexts/WorkspaceNavigationContext.tsx`: Gates navigation on saved drafts and cancels retired voice lookups at their HTTP transport.
+- `src/contexts/editorMerge.bench.ts`: Measures bounded conflict comparison work for ordinary, maximal, and oversized document edits.
+- `src/contexts/editorMerge.test.ts`: Tests conservative three-way merging, overlapping changes, and bounded manual recovery.
+- `src/contexts/editorMerge.ts`: Partitions bounded three-way comparisons into shared source regions and explicit overlapping alternatives.
+- `src/contexts/editorSync.test.ts`: Tests for classifying workspace SSE events against the editor's own revision.
+- `src/contexts/editorSync.ts`: Classifies canonical page revisions and metadata timestamps without discarding local drafts.
+- `src/contexts/firstLogin.test.ts`: Tests first-login provisioning decisions against a stateful API boundary.
+- `src/contexts/firstLogin.ts`: Provisions the first workspace through server-side idempotent create requests.
+- `src/contexts/index.ts`: Context providers for global application state.
+- `src/contexts/recordEdit.test.ts`: Tests field-level record edit rebasing, including empty and removed values.
+- `src/contexts/recordEdit.ts`: Preserves field-level record edit intent across acknowledged local changes.
+- `src/contexts/workspaceTree.bench.ts`: Benchmarks workspace tree reconciliation against a large lazy tree.
+- `src/contexts/workspaceTree.test.ts`: Tests for workspace move reconciliation, selected-node metadata, and lazy child lists.
+- `src/contexts/workspaceTree.ts`: Tree reconciliation helpers for workspace moves, lazy children, and breadcrumb paths.
+- `src/global.css`: Shared mddb appearance, including the semantic palette used by the editor and hosted controls.
+- `src/gomode/DeviceLogin.module.css`: Maps mddb's semantic theme roles onto device login at touchscreen and narrow widths.
+- `src/gomode/DeviceLogin.test.ts`: Ensures every shared device-login state and action has a host translation.
+- `src/gomode/DeviceLogin.tsx`: Hosts shared device login with mddb's translated labels and in-place cookie-backed browser sessions.
+- `src/gomode/FrontendPreparation.test.tsx`: Tests cookie-session ownership of native preparation across pending auth, session changes, and disposal.
+- `src/gomode/GoMode.module.css`: Maps mddb's semantic theme roles onto the reusable Go Mode voice panel.
+- `src/gomode/GoMode.tsx`: Adapts authenticated workspace selection and focus policy to shared conversation preparation.
+- `src/gomode/voiceFocus.test.ts`: Tests host focus CAS claims and version-bound lease cleanup after shared-owner cancellation.
+- `src/gomode/voiceFocus.ts`: Applies host focus CAS versions and releases only the lease committed by its bound conversation.
+- `src/gomode/workspaceResourceEvents.test.ts`: Tests screen-feed routing for records, bounded listing summaries, own moves, removal, and scoped gap recovery.
+- `src/gomode/workspaceResourceEvents.ts`: Projects authenticated workspace effects onto resource identities for the existing conversation monitor.
+- `src/hooks/useUndo.test.ts`: Unit tests for the useUndo hook.
+- `src/hooks/useUndo.ts`: Generic undo/redo stack hook with a maximum depth of 50 actions.
+- `src/i18n/dictionaries/de.ts`: German translation dictionary.
+- `src/i18n/dictionaries/en.ts`: English translation dictionary (default).
+- `src/i18n/dictionaries/es.ts`: Spanish translation dictionary.
+- `src/i18n/dictionaries/fr.ts`: French translation dictionary.
+- `src/i18n/index.test.tsx`: Tests for the i18n provider and translations.
+- `src/i18n/index.tsx`: Internationalization provider and context hooks.
+- `src/i18n/types.ts`: Type definitions for internationalization (dictionaries and locales).
+- `src/index.tsx`: Application entry point rendering the root component.
+- `src/mermaid.test.ts`: Tests Pele diagram compatibility, security limits, caching, and accessible insertion.
+- `src/mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded caching and safe, accessible SVG insertion.
+- `src/notifications/push-manager.ts`: Manages web push subscription lifecycle.
+- `src/notifications/sw-register.ts`: Returns the active service worker registration (managed by VitePWA).
+- `src/sections/NodeView.tsx`: Owns live editing, conflict recovery, and historical previews under their departure intent.
+- `src/sections/Onboarding.module.css`: Styles for shared workspace preparation, access requirements, and retry.
+- `src/sections/Onboarding.tsx`: Presents shared workspace preparation, retry, access requirements, and the resulting workspace redirect.
+- `src/sections/SettingsLayout.tsx`: Settings layout with sidebar navigation and content outlet.
+- `src/sections/SettingsSection.module.css`: Settings section layout styles.
+- `src/sections/SettingsSection.tsx`: Settings section with nested routes for user, workspace, org, and server settings.
+- `src/sections/WorkspaceLayout.tsx`: Workspace layout with persistent preparation recovery, draft-gated navigation, and route-owned sidebar History.
+- `src/sections/WorkspaceRoot.tsx`: Workspace root component that redirects to the first node.
+- `src/sections/WorkspaceSection.module.css`: Styles for the workspace layout, preparation recovery, and document components.
+- `src/sections/WorkspaceSection.tsx`: Workspace section module wrapping providers and nested routes.
+- `src/sw.ts`: Service worker: Workbox asset precaching, network-first documents, and web push handlers.
+- `src/theme.ts`: Resolves saved account appearance preferences while keeping the browser preference as the default.
+- `src/useApi.test.ts`: Tests transport retry timing, cancellation, and UI write correlation across retries and independent MCP calls.
+- `src/useApi.ts`: Creates authenticated API clients with cancellable transport retries and UI write correlation.
+- `src/utils/bytes.test.ts`: Tests binary byte formatting in each language.
+- `src/utils/bytes.ts`: Formats byte counts with binary multiples, as the server reports sizes and limits.
+- `src/utils/debounce.test.ts`: Tests for the debounce utility.
+- `src/utils/debounce.ts`: Utility function for debouncing function calls.
+- `src/utils/markdown-utils.test.ts`: Unit tests for markdown link conversion utilities.
+- `src/utils/markdown-utils.ts`: Utility functions for extracting information from markdown content.
+- `src/utils/oauthErrors.ts`: Explains the OAuth failure that the server's callback reports in the oauth_error query parameter.
+- `src/utils/urls.test.ts`: Tests the local invitation return destination accepted by account settings.
+- `src/utils/urls.ts`: URL construction utilities for consistent routing.
+- `tests/bench.ts`: Bench case collector for scripts/bench.ts. Bench files import `bench` and register
+- `tests/expect.ts`: Shared test facade: vitest's standalone expect/spy packages plus node:test fake timers,
+- `tests/session.ts`: Test support that answers the startup session probe from an /auth/me response.
+- `tests/setup-dom.ts`: Installs jsdom globals, the Solid TSX transform, and asset stubs before tests run.
+- `tests/wire.ts`: Test support that encodes API responses as the server writes them.

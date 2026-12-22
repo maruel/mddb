@@ -1,3 +1,5 @@
+// Generator CLI: apisdkgen TypeScript SDK, API reference, storage schema.json files, -check mode
+
 // Command gen-contracts generates mddb's TypeScript SDK, API reference, and storage schemas.
 //
 // It runs from backend/internal/server, through go generate there.

@@ -1,3 +1,5 @@
+// Egress bandwidth limiter: bytes per second, wait duration, live limit updates
+
 // Package bandwidth provides bandwidth rate limiting for egress traffic.
 package bandwidth
 

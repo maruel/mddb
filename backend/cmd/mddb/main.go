@@ -1,3 +1,5 @@
+// mddb server entry point: config.toml, onboarding prompts, auto-update, session and notification maintenance
+
 // Package main is the entry point for the mddb server.
 //
 // mddb is a local-first markdown database that stores content as files,

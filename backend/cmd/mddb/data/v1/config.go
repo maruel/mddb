@@ -1,3 +1,5 @@
+// config.toml schema v1: server, OAuth, GitHub App, voice gateway, debug settings
+
 // Package v1 defines version 1 of the mddb config.toml schema.
 //
 // Zero values mean "not set in the file"; package main pre-populates every default so

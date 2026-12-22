@@ -1,3 +1,5 @@
+// notion-import CLI: Notion workspace export to mddb files, view manifest, rate limiting
+
 // Package main is the entry point for the notion-import CLI tool.
 //
 // notion-import extracts data from Notion workspaces and imports it into mddb

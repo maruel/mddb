@@ -1,3 +1,5 @@
+// MCP wire types: workspace list and select, service item summaries
+
 // Package mcpschema defines MCP workspace, node, and voice context wire contracts.
 // Its types never reference the HTTP API's dto/v1 types: tools convert at their boundary, so each contract changes on its own.
 

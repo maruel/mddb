@@ -1,3 +1,5 @@
+// JSONL table store: pessimistic locking, secondary indexes, content-addressed blobs, file format
+
 // Package jsonldb provides a generic, concurrent-safe, JSONL-backed data store.
 //
 // # Overview

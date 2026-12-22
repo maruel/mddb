@@ -1,3 +1,5 @@
+// SMTP email: STARTTLS, verification and invitation messages, localized bodies
+
 // Package email provides SMTP email sending functionality.
 //
 // When configured, it uses STARTTLS and authentication.

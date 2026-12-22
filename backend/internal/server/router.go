@@ -1,3 +1,5 @@
+// HTTP router: /api/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
+
 // Package server implements HTTP routing, middleware, and request handling.
 //
 // It provides handler composition utilities (Wrap, WrapAuth) for type-safe routes

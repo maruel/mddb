@@ -1,0 +1,266 @@
+# Backend Development Guidelines
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AGENTS.md`: Backend Development Guidelines
+- `backend.go`: Backend module root: mddb server package anchor
+- `cmd/mddb/config.go`: Loads mddb's config.toml instance configuration.
+- `cmd/mddb/config_test.go`: Tests for TOML config loading, validation, and path resolution.
+- `cmd/mddb/data/v1/config.go`: config.toml schema v1: server, OAuth, GitHub App, voice gateway, debug settings
+- `cmd/mddb/data/v1/schema.go`: Storage schema specification for config.toml.
+- `cmd/mddb/e2e_disabled.go`: Keeps the e2e behavior out of a production binary.
+- `cmd/mddb/e2e_disabled_test.go`: Verifies a production build keeps production limits, no fakes, and the quota.
+- `cmd/mddb/e2e_enabled.go`: Selects the e2e behavior: the fake providers and the raised limits.
+- `cmd/mddb/e2e_enabled_test.go`: Verifies the e2e build selects the fakes, the raised quota, and the limits.
+- `cmd/mddb/main.go`: mddb server entry point: config.toml, onboarding prompts, auto-update, session and notification maintenance
+- `cmd/mddb/main_test.go`: Tests update shutdown decisions, HTTP draining, and disabled notification cleanup.
+- `cmd/notion-import/main.go`: notion-import CLI: Notion workspace export to mddb files, view manifest, rate limiting
+- `docs/PLAN_BACKEND.md`: mddb backend runs without a git binary
+- `docs/REQUIREMENTS.md`: Backend Requirements
+- `frontend/frontend.go`: Embedded frontend: go:embed SolidJS dist, go:generate pnpm build
+- `internal/cmd/gen-contracts/main.go`: Generator CLI: apisdkgen TypeScript SDK, API reference, storage schema.json files, -check mode
+- `internal/email/email.go`: SMTP email: STARTTLS, verification and invitation messages, localized bodies
+- `internal/email/templates.go`: Provides localized email templates.
+- `internal/githubapp/client.go`: Manages GitHub App JWT generation and installation token caching.
+- `internal/githubapp/client_test.go`: Tests for the GitHub App client.
+- `internal/jsonldb/blob.go`: Defines the Blob type and content-addressed reference format.
+- `internal/jsonldb/blob_test.go`: Tests for the JSONLDB blob type.
+- `internal/jsonldb/blobstore.go`: Manages the on-disk storage layout for content-addressed blobs.
+- `internal/jsonldb/blobstore_test.go`: Tests for the JSONLDB blob store.
+- `internal/jsonldb/columns.go`: Derives table header columns from Go types through JSON Schema reflection.
+- `internal/jsonldb/columns_test.go`: Tests for JSONLDB column serialization.
+- `internal/jsonldb/data/v1/header.go`: Persisted JSONL table header: format version, columns, and application properties.
+- `internal/jsonldb/data/v1/schema.go`: Storage schema specification for the JSONL table header.
+- `internal/jsonldb/data/v1/schema_test.go`: Tests that encoding/json/v2 reads the table headers released binaries wrote and rewrites their bytes.
+- `internal/jsonldb/doc.go`: JSONL table store: pessimistic locking, secondary indexes, content-addressed blobs, file format
+- `internal/jsonldb/index.go`: Provides concurrent-safe, in-memory secondary indexes for tables.
+- `internal/jsonldb/index_test.go`: Tests for JSONLDB index operations.
+- `internal/jsonldb/table.go`: Implements the concurrent-safe Table[T] for JSONL storage.
+- `internal/jsonldb/table_other_test.go`: Skips the partial-write tests on platforms without POSIX resource limits.
+- `internal/jsonldb/table_test.go`: Tests for JSONLDB table CRUD.
+- `internal/jsonldb/table_unix_test.go`: Limits file sizes for the partial-write tests on platforms with POSIX resource limits.
+- `internal/notion/assets.go`: Downloads and stores assets from Notion (images, files, etc).
+- `internal/notion/assets_test.go`: Tests for asset downloading and path generation.
+- `internal/notion/client.go`: Implements the Notion API client with rate limiting.
+- `internal/notion/data/v1/data.go`: Persisted Notion import state: the ID mapping, node manifest, and table views.
+- `internal/notion/data/v1/schema.go`: Storage schema specification for the Notion import state.
+- `internal/notion/data/v1/schema_test.go`: Tests that encoding/json/v2 reads the Notion import state released binaries wrote and rewrites its bytes.
+- `internal/notion/doc.go`: Notion API client: rate limiting, page and database extraction, property mapping
+- `internal/notion/extractor.go`: Orchestrates extraction of Notion workspace data.
+- `internal/notion/extractor_test.go`: Tests hosted Notion import admission, discoverable retained progress, and parity with standalone exports.
+- `internal/notion/manifest.go`: Parses view manifest YAML files for import.
+- `internal/notion/manifest_test.go`: Tests for view manifest parsing.
+- `internal/notion/mapper.go`: Maps Notion types to mddb types.
+- `internal/notion/mapper_test.go`: Tests for the Notion to mddb type mapper.
+- `internal/notion/markdown.go`: Converts Notion blocks to Markdown.
+- `internal/notion/markdown_test.go`: Tests for the Notion block to Markdown converter.
+- `internal/notion/progress.go`: Defines progress reporting interfaces and implementations.
+- `internal/notion/types.go`: Defines Notion API response types.
+- `internal/notion/writer.go`: Writes extracted Notion nodes and their assets through hosted workspace admission or standalone exports.
+- `internal/notion/writer_test.go`: Tests Notion ID mapping persistence and its version check.
+- `internal/server/bandwidth/limiter.go`: Egress bandwidth limiter: bytes per second, wait duration, live limit updates
+- `internal/server/bandwidth/limiter_test.go`: Tests for egress bandwidth rate limiting.
+- `internal/server/browser_auth.go`: Establishes browser-only sessions without exposing credentials to JavaScript or redirect URLs.
+- `internal/server/browser_auth_test.go`: Tests HttpOnly browser transport, native-shaped cookie requests, CSRF protection, and authoritative credential selection.
+- `internal/server/compress.go`: Response compression middleware for API endpoints.
+- `internal/server/compress_test.go`: Tests the compression middleware: bodyless responses, flush and finalization errors.
+- `internal/server/count_quota_test.go`: Tests count-limit refusals over HTTP: server and organization limits, released slots, invitation claims and imports.
+- `internal/server/data/v2/audit.go`: Persisted device-login audit records in device-login-audit.jsonl.
+- `internal/server/data/v2/schema.go`: Storage schema specification for the device-login audit log.
+- `internal/server/decompress.go`: Request body decompression based on Content-Encoding.
+- `internal/server/decompress_test.go`: Tests request body decompression and its errors for undecodable or unsupported encodings.
+- `internal/server/device_login.go`: Mounts reusable device-login handlers behind mddb request limits.
+- `internal/server/device_login_host.go`: Adapts device pairing to mddb accounts, session delivery and revocation, and durable audits.
+- `internal/server/device_login_test.go`: Tests device pairing session parity, individual revocation, eligibility, limits, and durable audit failure.
+- `internal/server/dto/v1/errors.go`: Defines structured error types and codes for the API.
+- `internal/server/dto/v1/errors_test.go`: Tests for DTO error constructors.
+- `internal/server/dto/v1/request.go`: Defines API request payloads and validation logic.
+- `internal/server/dto/v1/request_test.go`: Tests for API request validation logic.
+- `internal/server/dto/v1/response.go`: Defines API response payloads.
+- `internal/server/dto/v1/sdk.go`: SDK generation specification for mddb HTTP routes.
+- `internal/server/dto/v1/types.go`: Defines shared data types and enums for the API.
+- `internal/server/dto/v1/validate.go`: Defines the validation interface for requests.
+- `internal/server/gomode.go`: Owns mddb public MCP context, authorized workspace resources, and conversation-scoped streams.
+- `internal/server/gomode_children.go`: Defines bounded child-list resource identities independently of canonical page bodies.
+- `internal/server/gomode_children_test.go`: Tests bounded offscreen child-list windows, represented summary dependencies, and pre-read handoff.
+- `internal/server/gomode_context.go`: Owns bounded conversation dependencies and reconciles typed invalidations with authorized read snapshots.
+- `internal/server/gomode_context_test.go`: Tests pre-read dependency handoff, snapshot reconciliation, scope isolation, and lease-owned feed teardown.
+- `internal/server/gomode_focus.go`: Retains bounded conversation workspace/node focus and rejects stale frontend selection publications.
+- `internal/server/gomode_focus_test.go`: Tests bounded conversation focus leases, isolation, eviction, and cancellation.
+- `internal/server/gomode_glasses.go`: Projects page Markdown into plain text and section positions for Go Mode glasses.
+- `internal/server/gomode_glasses_test.go`: Tests private glasses text, section navigation, and authorization over MCP.
+- `internal/server/gomode_projection.go`: Projects canonical bounded MCP node snapshots, continuation cursors, and resource addresses.
+- `internal/server/gomode_projection_test.go`: Tests bounded MCP inventory, complete document continuation, wire compatibility, and subscription retirement.
+- `internal/server/gomode_records.go`: Serves authorized bounded record/query resources and registers their actual table-data dependencies.
+- `internal/server/gomode_records_test.go`: Tests actual record/query dependencies, saved-view windows, and canonical MCP tool/resource projections.
+- `internal/server/gomode_schema_test.go`: Tests that MCP tool types stay apart from the API DTOs and results conform to their output schemas.
+- `internal/server/gomode_sessions_test.go`: Tests authenticated MCP session persistence, owner isolation, and stream revocation over HTTP.
+- `internal/server/gomode_test.go`: Tests authenticated Go Mode MCP reads and writes and embedded voice gateway access.
+- `internal/server/gomode_updates.go`: Coalesces repeated workspace resource invalidations without delaying a target's first update.
+- `internal/server/gomode_updates_linux_test.go`: Measures committed mutation fan-out through workspace registries and native/released MCP handlers.
+- `internal/server/gomode_updates_test.go`: Tests immediate workspace invalidations, bounded repeated-target convergence, and gap ordering.
+- `internal/server/handler_wrapper.go`: Provides middleware for standardizing HTTP handlers.
+- `internal/server/handler_wrapper_test.go`: Tests request body decoding errors and benchmarks the body limit for read-only multipart transports.
+- `internal/server/handlers/admin.go`: Handles global system administration endpoints.
+- `internal/server/handlers/assets.go`: Handles node asset uploads and parent-session-bound retrieval with current membership checks.
+- `internal/server/handlers/assets_test.go`: Tests for asset serving handlers.
+- `internal/server/handlers/auth.go`: Handles user authentication, registration, and session management.
+- `internal/server/handlers/auth_test.go`: Tests for authentication handlers.
+- `internal/server/handlers/convert.go`: Provides helper functions to convert between domain entities and DTOs.
+- `internal/server/handlers/errors.go`: Provides helper functions for writing error responses.
+- `internal/server/handlers/errors_test.go`: Tests error responses, including storage refusals wrapped by callers.
+- `internal/server/handlers/git_remotes.go`: Handles git remote configuration and synchronization.
+- `internal/server/handlers/github_webhook.go`: Handles GitHub webhook events for sync-on-push.
+- `internal/server/handlers/github_webhook_test.go`: Tests for GitHub webhook handler: signature verification and push event processing.
+- `internal/server/handlers/health.go`: Handles health check endpoints.
+- `internal/server/handlers/health_test.go`: Tests for the health check handler.
+- `internal/server/handlers/invitations.go`: Creates, previews, revokes, emails, and durably accepts bearer or verified-recipient invitation links.
+- `internal/server/handlers/keyed_mutex.go`: Provides short-lived per-resource locks for idempotent creation handlers.
+- `internal/server/handlers/keyed_mutex_test.go`: Tests that resource creation locks isolate keys and release queued callers.
+- `internal/server/handlers/memberships.go`: Handles workspace switching and membership settings.
+- `internal/server/handlers/nodes.go`: Handles hierarchical nodes and revision-conditional page, table, and record mutations.
+- `internal/server/handlers/nodes_test.go`: Tests for node/page API handlers.
+- `internal/server/handlers/notifications.go`: Handles notification API endpoints.
+- `internal/server/handlers/notify.go`: Central notification dispatcher called from existing handlers.
+- `internal/server/handlers/notion_import.go`: Handles Notion import endpoints for creating workspaces from Notion data.
+- `internal/server/handlers/notion_import_test.go`: Tests Notion import retirement and generation-safe replacement of cached document snapshots.
+- `internal/server/handlers/oauth.go`: Handles OAuth authentication, independent primary-address proof, and invitation-bound identity linking.
+- `internal/server/handlers/oauth_test.go`: Tests for OAuth login, account-linking state binding, and email trust.
+- `internal/server/handlers/oauth_testmode.go`: Provides the fake OAuth login handler an e2e build selects.
+- `internal/server/handlers/organizations.go`: Handles organization management endpoints.
+- `internal/server/handlers/search.go`: Handles full-text search endpoints.
+- `internal/server/handlers/server.go`: Validates and publishes persisted server settings for global administrators.
+- `internal/server/handlers/server_test.go`: Tests complete settings updates, rejection isolation, and live runtime controls.
+- `internal/server/handlers/services.go`: Owns handler services and publishes scoped workspace projection effects with bounded summary ancestry.
+- `internal/server/handlers/services_test.go`: Tests workspace creation that releases its slot on failure, and the lifecycle of background work owned by handler services.
+- `internal/server/handlers/sse.go`: Streams workspace events to a client while its login, membership and role stay as admitted.
+- `internal/server/handlers/sse_test.go`: Tests workspace event frames, heartbeats, write bounds, the connection cap, and the end of streams whose access changed.
+- `internal/server/handlers/users.go`: Handles user management endpoints.
+- `internal/server/handlers/views.go`: Handles view operations.
+- `internal/server/handlers/views_test.go`: Tests for table views API handlers.
+- `internal/server/integration_test.go`: Integration tests for the HTTP server.
+- `internal/server/invitation_security_test.go`: Tests recipient proof, bearer claim recovery, invitation previews, and scoped revocation.
+- `internal/server/mcpschema/context.go`: Defines mddb conversation selection and watched-resource freshness independently of client transport.
+- `internal/server/mcpschema/cursor.go`: Defines versioned, scope-bound MCP list, content, and glasses continuation payloads.
+- `internal/server/mcpschema/focus.go`: MCP wire types: workspace list and select, service item summaries
+- `internal/server/mcpschema/nodes.go`: Defines MCP node discovery, content, and mutation wire contracts.
+- `internal/server/mcpschema/records.go`: Defines bounded record/query snapshots shared by MCP tools and data resources.
+- `internal/server/mcpschema/resource.go`: Defines nested canonical MCP node schema and view contracts separately from storage runtime state.
+- `internal/server/membership_roles_test.go`: Tests that role changes apply only to existing members, keep an organization owner, and bound guests.
+- `internal/server/page_cas_test.go`: Tests conditional HTTP/MCP page and table mutations and rejected-write isolation.
+- `internal/server/ratetier/config.go`: Defines rate limit tiers and routing rules.
+- `internal/server/ratetier/config_benchmark_test.go`: Benchmarks authenticated route classification for read-only MCP POST requests.
+- `internal/server/ratetier/config_test.go`: Tests rate limit tier configuration, request routing, and bucket keys.
+- `internal/server/reqctx/context.go`: Carries validated identity, user-agent and parent-session metadata through request contexts.
+- `internal/server/reqctx/context_test.go`: Tests for request context utilities.
+- `internal/server/router.go`: HTTP router: /api/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
+- `internal/server/router_test.go`: Tests router request policies, live settings, metadata, bandwidth and worker ownership.
+- `internal/server/sdk_test.go`: SDK route coverage tests compare the generated client specification with registered wrapped endpoints.
+- `internal/server/session_assets_test.go`: Tests parent-session asset links across credential transports, revocation, expiry, and membership loss.
+- `internal/server/session_auth_test.go`: Tests mandatory JWT claims, persistent session binding, revocation, and authentication entrypoints.
+- `internal/server/sse/broker.go`: Routes immutable workspace changes through one context-owned feed with shared screen framing and scoped gap recovery.
+- `internal/server/sse/broker_test.go`: Tests for the SSE broker.
+- `internal/server/static.go`: Precompressed static file handler for embedded frontend assets.
+- `internal/server/static_test.go`: Tests cache headers and SPA fallback for precompressed embedded frontend assets.
+- `internal/server/voice_external.go`: External voice gateway discovery and narrowly scoped, authenticated authorization.
+- `internal/server/voice_external_test.go`: Tests external gateway discovery, authentication and independently verified narrow tokens.
+- `internal/server/voice_gateway.go`: Bounds embedded voice sessions and binds their signaling routes to the mddb user and login lifetime.
+- `internal/server/voice_gateway_test.go`: Tests mddb embedded voice gateway binding to mddb users, tickets, and revocable login lifetimes.
+- `internal/server/voice_smoke_test.go`: Live Gemini voice turn through the mddb embedded gateway and workspace MCP tools.
+- `internal/server/workspace_events_test.go`: Tests that membership, role and login changes end only the workspace SSE and MCP streams whose access they remove.
+- `internal/server/workspace_history_test.go`: Tests saved workspace HTTP mutations, events, cache updates, and history health.
+- `internal/server/workspace_quota_test.go`: Tests workspace quota transport errors and measures staged HTTP upload memory.
+- `internal/storage/atomic.go`: Atomically publishes complete workspace files from private staging without exposing partial writes to readers.
+- `internal/storage/atomic_test.go`: Tests complete atomic workspace file replacement and permission/error preservation.
+- `internal/storage/config.go`: Validates and atomically persists server settings in the instance config directory.
+- `internal/storage/config_test.go`: Tests server settings persistence and quota/rate value contracts.
+- `internal/storage/content/coercion.go`: Implements type coercion rules for SQLite compatibility.
+- `internal/storage/content/coercion_test.go`: Tests for content type coercion.
+- `internal/storage/content/data/v1/errors.go`: Validation errors returned by persisted table rows and views.
+- `internal/storage/content/data/v1/property.go`: Persisted table properties stored in metadata.json.
+- `internal/storage/content/data/v1/record.go`: Persisted table rows stored in data.jsonl.
+- `internal/storage/content/data/v1/schema.go`: Storage schema specification for table metadata.json files and data.jsonl rows.
+- `internal/storage/content/data/v1/schema_test.go`: Tests that encoding/json/v2 reads the table metadata and rows released binaries wrote and rewrites their bytes.
+- `internal/storage/content/data/v1/table.go`: Persisted table definitions stored in metadata.json.
+- `internal/storage/content/data/v1/view.go`: Persisted saved table views stored in metadata.json.
+- `internal/storage/content/errors.go`: Defines content errors and the verified revision available after a rejected mutation.
+- `internal/storage/content/filestore_service.go`: Manages workspace storage, pooled usage, and effective quota caches from published settings.
+- `internal/storage/content/link_cache.go`: In-memory bidirectional link index for backlink queries.
+- `internal/storage/content/pooled_usage.go`: Sums the last measured usage of workspaces for their organization and server storage ceilings.
+- `internal/storage/content/pooled_usage_test.go`: Tests pooled organization and server storage ceilings, release, restart, limit changes, and shutdown on unreadable storage.
+- `internal/storage/content/query.go`: Provides filtering and sorting logic for records.
+- `internal/storage/content/query_test.go`: Tests for filtering and sorting logic.
+- `internal/storage/content/search_service.go`: Implements full-text search across content nodes.
+- `internal/storage/content/types.go`: Defines runtime content models (Node, Asset, search results) and record canonicalization.
+- `internal/storage/content/types_test.go`: Tests for content type helpers.
+- `internal/storage/content/values.go`: Provides typed access to record data values based on property schema.
+- `internal/storage/content/views_test.go`: Tests for view types.
+- `internal/storage/content/workspace_projection.go`: Builds bounded discovery indexes, streaming revisions, and verified canonical document layouts.
+- `internal/storage/content/workspace_projection_test.go`: Tests and benchmarks workspace discovery, canonical snapshots, complete reads, and competing writes.
+- `internal/storage/content/workspace_quota.go`: Defines workspace quota refusals, hosted-import node units, and the content that usage scans count.
+- `internal/storage/content/workspace_store.go`: Owns quota-checked page, record, hosted-import, and sync-pull mutations, conditional writes, discovery, and canonical snapshots.
+- `internal/storage/content/workspace_store_test.go`: Tests and benchmarks workspace storage, sync pulls, canonical snapshots, and concurrent conditional writes.
+- `internal/storage/data/v1/quotas.go`: Defines resource quotas persisted at server, organization, and workspace levels.
+- `internal/storage/data/v1/schema.go`: Storage schema specification for settings.json and the ksid.ID schema shared by persisted formats.
+- `internal/storage/data/v1/settings.go`: Defines settings.json: server secrets, SMTP, Web Push keys, quotas, and rate limits.
+- `internal/storage/git/exec_repo.go`: Implements Repository using os/exec git commands.
+- `internal/storage/git/exec_repo_test.go`: Tests exec-backed pull merges and conflicts, Git failures, and completion of automatic maintenance.
+- `internal/storage/git/fifo_other_test.go`: Skips tests that need named pipes on platforms without them.
+- `internal/storage/git/fifo_unix_test.go`: Creates named pipes for tests that block Git through a FIFO.
+- `internal/storage/git/git.go`: Defines git repositories, their manager, pull conflicts, and bounded saved-file version identities.
+- `internal/storage/git/git_test.go`: Tests for Git operations.
+- `internal/storage/git/gogit_repo.go`: Implements Repository using go-git (pure Go, no git binary dependency).
+- `internal/storage/git/gogit_repo_test.go`: Tests error preservation and cancellation through go-git's filesystem boundaries.
+- `internal/storage/git/root_repo.go`: Manages the root data directory as a git repo with workspace submodules.
+- `internal/storage/git/root_repo_test.go`: Tests for root repository management.
+- `internal/storage/git/workspace_index_test.go`: Tests recovery preserves conflicts and literal, scoped staged changes.
+- `internal/storage/git/workspace_repo.go`: Owns saved workspace history outcomes, scoped reconciliation, and recovery lifecycle.
+- `internal/storage/git/workspace_repo_test.go`: Tests saved workspace mutations and scoped, owner-canceled history recovery.
+- `internal/storage/git/workspace_submodule_test.go`: Tests workspace history ownership after root submodule registration.
+- `internal/storage/identity/data/v1/email_verification.go`: Persisted email verification rows.
+- `internal/storage/identity/data/v1/errors.go`: Validation errors returned by persisted identity rows.
+- `internal/storage/identity/data/v1/notification.go`: Persisted notification rows, notification types, and channel overrides.
+- `internal/storage/identity/data/v1/org_invitation.go`: Persisted organization invitation rows.
+- `internal/storage/identity/data/v1/org_membership.go`: Persisted organization membership rows and organization roles.
+- `internal/storage/identity/data/v1/organization.go`: Persisted organization rows, quotas, and the workspace git remote.
+- `internal/storage/identity/data/v1/push_subscription.go`: Persisted Web Push subscription rows.
+- `internal/storage/identity/data/v1/schema.go`: Storage schema specification for the identity JSONL tables.
+- `internal/storage/identity/data/v1/schema_test.go`: Tests that encoding/json/v2 reads the identity rows released binaries wrote and rewrites their bytes.
+- `internal/storage/identity/data/v1/session.go`: Persisted host session rows.
+- `internal/storage/identity/data/v1/user.go`: Persisted user rows, linked OAuth identities, and user preferences.
+- `internal/storage/identity/data/v1/workspace.go`: Persisted workspace rows and settings.
+- `internal/storage/identity/data/v1/workspace_invitation.go`: Persisted workspace invitation rows.
+- `internal/storage/identity/data/v1/workspace_membership.go`: Persisted workspace membership rows and workspace roles.
+- `internal/storage/identity/email_verification.go`: Manages email verification tokens for magic link authentication.
+- `internal/storage/identity/email_verification_test.go`: Tests for email verification.
+- `internal/storage/identity/errors.go`: Defines sentinel errors and count-limit rejections for identity operations.
+- `internal/storage/identity/errors_test.go`: Shares count-limit fixtures: reopenable identity tables and quota error matching.
+- `internal/storage/identity/invitation_test.go`: Tests recipient and bearer invitation claims, persistence failures, restart, and revocation.
+- `internal/storage/identity/membership_test.go`: Tests for workspace membership.
+- `internal/storage/identity/notification.go`: Manages notification entities and delivery preferences.
+- `internal/storage/identity/notification_test.go`: Tests for user notifications.
+- `internal/storage/identity/org_invitation.go`: Manages recipient-bound and bearer organization invitations with durable single-account claims.
+- `internal/storage/identity/org_membership.go`: Manages user memberships within organizations, checking organization member and per-user organization limits.
+- `internal/storage/identity/organization.go`: Manages organization entities and their settings, checking the server organization limit.
+- `internal/storage/identity/organization_test.go`: Tests for organization management.
+- `internal/storage/identity/push_subscription.go`: Manages push subscription entities for web push notifications.
+- `internal/storage/identity/push_subscription_test.go`: Tests for push notification subscriptions.
+- `internal/storage/identity/session.go`: Persists host sessions and cancels bound request lifetimes on expiry or revocation.
+- `internal/storage/identity/session_test.go`: Tests session quotas, partial creation, and race-free request lifetime cancellation.
+- `internal/storage/identity/user.go`: Manages user accounts, authentication, and profiles, checking the server user limit.
+- `internal/storage/identity/user_test.go`: Tests for user account management.
+- `internal/storage/identity/workspace.go`: Manages workspace entities, quotas, and settings, checking server and organization workspace limits.
+- `internal/storage/identity/workspace_invitation.go`: Manages recipient-bound and bearer workspace invitations with durable single-account claims.
+- `internal/storage/identity/workspace_membership.go`: Manages user memberships within workspaces, checking the per-workspace member limit.
+- `internal/storage/identity/workspace_test.go`: Tests workspace count limits at server and organization scope across deletion, restart, and limit changes.
+- `internal/storage/quotas.go`: Resource quota defaults and the effective quota across server, organization, and workspace levels.
+- `internal/storage/quotas_test.go`: Tests for quota enforcement.
+- `internal/storage/settings.go`: Publishes immutable server settings after validated, serialized persistence.
+- `internal/storage/settings_test.go`: Tests serialized settings publication, failed updates, and complete restart snapshots.
+- `internal/storage/static.go`: Embeds static files for the root data directory and workspace directories.
+- `internal/storage/static/workspace/AGENTS.md`: Workspace Data Format
+- `internal/syncsvc/sync.go`: Provides background sync operations (push/pull) between workspace git repos and remotes.
+- `internal/syncsvc/sync_test.go`: Tests for sync service: acquire/release locking, getAuthURL, push/pull error paths, and pulls refused before they start.
+- `internal/testlog/testlog.go`: test helpers: per-test slog logger
+- `internal/utils/security.go`: Provides cryptographic utilities for token generation and hashing.
+- `internal/utils/security_test.go`: Tests for security utilities.
