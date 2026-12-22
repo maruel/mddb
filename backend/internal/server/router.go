@@ -123,12 +123,13 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	} else if cfg.VoiceBridge != nil {
 		voice := newVoiceGateway(log, svc.Session, cfg.VoiceBridge)
 		serve := WrapAuthReadRaw(voice.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters)
-		// Browser ticket redemptions authenticate their own single-use ticket; mddb
+		// Browser ticket redemptions authenticate their own single-use ticket and
+		// restore the issuing mddb identity through mddbVoiceAuth; mddb
 		// authenticates every other route before voice.ServeHTTP applies its owner
 		// and admission rules.
 		for rt := range voicegateway.EmbeddedRoutes() {
 			if rt.TicketAuth {
-				mux.HandleFunc(rt.Pattern, voice.serveBrowserTicket)
+				mux.Handle(rt.Pattern, voice.handler)
 			} else {
 				mux.Handle(rt.Pattern, serve)
 			}

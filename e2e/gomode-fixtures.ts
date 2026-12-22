@@ -1,6 +1,7 @@
 // Drives the production asynchronous native frontend-tool envelope in built-browser host journeys.
 
 import type { APIRequestContext, Page } from "@playwright/test";
+import { installFakeVoiceTransport, type FakeVoiceTransportFixture } from "@gomodedev/gomode/web/VoicePlaywright";
 import { expect, installAuthBridge } from "./helpers";
 
 export interface NativeInvocation {
@@ -136,140 +137,16 @@ export function gate() {
   return { promise, resolve };
 }
 
-interface BrowserToolFixture {
-  sent: Array<Record<string, unknown>>;
-  receive(frame: Record<string, unknown>): void;
-  peerCount: number;
-  closed: boolean;
-  tracks: MediaStreamTrack[];
-}
 declare global {
   interface Window {
-    browserToolFixture: BrowserToolFixture;
+    browserToolFixture: FakeVoiceTransportFixture;
   }
 }
 
-/** Replace only the WebRTC peer boundary; speech capture and the Go Mode runtime remain real. */
+/** Replace only the WebRTC peer and control-WebSocket boundary; speech capture and the Go Mode runtime remain real. */
 export async function installBrowserTools(page: Page) {
+  await installFakeVoiceTransport(page, "browserToolFixture");
   await page.addInitScript(() => {
-    const fixture: BrowserToolFixture = {
-      sent: [],
-      receive() {
-        throw new Error("Voice transport is not connected");
-      },
-      peerCount: 0,
-      closed: false,
-      tracks: [],
-    };
-    window.browserToolFixture = fixture;
-    const RealWebSocket = window.WebSocket;
-    class FakeVoiceWebSocket extends EventTarget {
-      static readonly CONNECTING = 0;
-      static readonly OPEN = 1;
-      static readonly CLOSING = 2;
-      static readonly CLOSED = 3;
-      readonly CONNECTING = 0;
-      readonly OPEN = 1;
-      readonly CLOSING = 2;
-      readonly CLOSED = 3;
-      readyState = 0;
-      protocol = "gomode.session.v3";
-      url: string;
-      onopen: ((event: Event) => void) | null = null;
-      onclose: ((event: CloseEvent) => void) | null = null;
-      onmessage: ((event: MessageEvent<string>) => void) | null = null;
-      onerror: ((event: Event) => void) | null = null;
-      constructor(url: string | URL) {
-        super();
-        this.url = String(url);
-        fixture.receive = (frame) => this.receive(frame);
-        setTimeout(() => {
-          if (this.readyState !== 0) return;
-          this.readyState = 1;
-          const ev = new Event("open");
-          this.onopen?.(ev);
-          this.dispatchEvent(ev);
-        }, 0);
-      }
-      send(raw: string) {
-        const frame = JSON.parse(raw) as Record<string, unknown>;
-        fixture.sent.push(frame);
-        if (frame.kind === "session.setup") {
-          queueMicrotask(() =>
-            this.receive({ kind: "peer.plan", id: "fixture-plan", remote: "gateway", iceServers: [] }),
-          );
-        }
-        if (frame.kind === "peer.offer") {
-          queueMicrotask(() => {
-            this.receive({ kind: "peer.answer", planID: frame.planID, sdp: "fixture-answer" });
-            this.receive({ kind: "session.ready" });
-          });
-        }
-        if (frame.kind === "session.close") {
-          queueMicrotask(() => this.close(1000));
-          return;
-        }
-        // Complete greeting and tool turns as a gateway with no generated
-        // audio does. Quiet context received during a tool waits for turn idle.
-        if (frame.kind === "user.message" || frame.kind === "tool.result")
-          queueMicrotask(() => this.receive({ kind: "turn.status", state: "idle" }));
-      }
-      receive(frame: Record<string, unknown>) {
-        const ev = new MessageEvent("message", { data: JSON.stringify(frame) });
-        this.onmessage?.(ev);
-        this.dispatchEvent(ev);
-      }
-      close(code?: number, reason?: string) {
-        if (this.readyState === 3) return;
-        this.readyState = 3;
-        const ev = new CloseEvent("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
-        queueMicrotask(() => {
-          this.onclose?.(ev);
-          this.dispatchEvent(ev);
-        });
-      }
-    }
-    const PatchedWebSocket = new Proxy(RealWebSocket, {
-      construct(target, args: [string | URL, (string | string[])?], newTarget) {
-        const url = String(args[0]);
-        if (url.includes("/api/voicegateway/v3/voice/session/browser")) return new FakeVoiceWebSocket(url);
-        return Reflect.construct(target, args, newTarget);
-      },
-    });
-    Object.defineProperty(window, "WebSocket", { value: PatchedWebSocket, configurable: true });
-    class Peer extends EventTarget {
-      iceGatheringState = "complete";
-      connectionState = "connected";
-      iceConnectionState = "connected";
-      localDescription: RTCSessionDescriptionInit | null = null;
-      constructor() {
-        super();
-        fixture.peerCount++;
-        fixture.closed = false;
-      }
-      addTrack(track: MediaStreamTrack) {
-        fixture.tracks.push(track);
-      }
-      getSenders() {
-        return [];
-      }
-      async createOffer() {
-        return {
-          type: "offer",
-          sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=candidate:1 1 udp 2130706431 192.0.2.2 50000 typ host\r\n",
-        };
-      }
-      async setLocalDescription(offer: RTCSessionDescriptionInit) {
-        this.localDescription = offer;
-      }
-      async setRemoteDescription() {}
-      close() {
-        fixture.closed = true;
-        this.connectionState = "closed";
-        this.iceConnectionState = "closed";
-      }
-    }
-    Object.defineProperty(window, "RTCPeerConnection", { value: Peer, configurable: true });
     localStorage.setItem("mddb_pwa_dismissed", new Date().toISOString());
   });
   await page.route("**/.well-known/gomode.json", async (route) => {
@@ -277,19 +154,6 @@ export async function installBrowserTools(page: Page) {
     const manifest = await response.json();
     manifest.webShell.voiceGateway = { url: "/" };
     await route.fulfill({ response, json: manifest });
-  });
-  await page.route("**/api/voicegateway/v3/**", async (route) => {
-    const url = route.request().url();
-    if (url.endsWith("/voice/choices"))
-      await route.fulfill({
-        json: {
-          choices: [{ id: "fixture", label: "Fixture voice", transports: ["webrtc"] }],
-          defaults: [{ transport: "webrtc", id: "fixture" }],
-        },
-      });
-    else if (url.endsWith("/voice/info")) await route.fulfill({ json: {} });
-    else if (url.endsWith("/voice/session/ticket")) await route.fulfill({ json: { ticket: "fixture-ticket" } });
-    else throw new Error(`Unexpected voice transport request ${url}`);
   });
 }
 

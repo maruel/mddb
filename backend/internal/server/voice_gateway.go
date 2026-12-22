@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +25,6 @@ import (
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
-	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 )
@@ -65,6 +63,34 @@ const (
 	voiceSessionTTL = 2 * time.Hour
 )
 
+type mddbVoiceTicketState struct {
+	owner   ksid.ID
+	session *identityv1.Session
+}
+
+type mddbVoiceAuth struct{}
+
+func (mddbVoiceAuth) Identify(ctx context.Context) (owner string, state any) {
+	u := reqctx.User(ctx)
+	if u == nil {
+		return "", nil
+	}
+	return u.ID.String(), mddbVoiceTicketState{owner: u.ID, session: reqctx.Session(ctx)}
+}
+
+func (mddbVoiceAuth) Restore(ctx context.Context, state any) context.Context {
+	s, ok := state.(mddbVoiceTicketState)
+	if !ok {
+		return ctx
+	}
+	ctx = reqctx.WithUser(ctx, &identityv1.User{ID: s.owner})
+	if s.session != nil {
+		ctx = reqctx.WithSession(ctx, s.session)
+		ctx = reqctx.WithSessionID(ctx, s.session.ID)
+	}
+	return ctx
+}
+
 type voiceSession struct {
 	owner ksid.ID
 	// cancel ends a WebSocket session; nil for a v2 media session, which the bridge closes.
@@ -97,7 +123,6 @@ type voiceGateway struct {
 	offersAll    *ratelimit.Limiter
 	active       int
 	inFlight     int
-	tickets      map[string]voiceTicket
 }
 
 func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge voicegateway.Server) *voiceGateway {
@@ -111,9 +136,8 @@ func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge v
 		inFlightUser: make(map[ksid.ID]struct{}),
 		offersUser:   ratelimit.New(voiceOffersUser, time.Minute, voiceOffersUser),
 		offersAll:    ratelimit.New(voiceOffersAll, time.Minute, voiceOffersAll),
-		tickets:      make(map[string]voiceTicket),
 	}
-	g.handler = voicegateway.NewEmbeddedHandler(log, g)
+	g.handler = voicegateway.NewEmbeddedHandler(log, g, mddbVoiceAuth{})
 	if lifecycle, ok := bridge.(voiceSessionLifecycle); ok {
 		lifecycle.SetOnSessionClosed(g.onSessionClosed)
 	}
@@ -132,13 +156,7 @@ func (g *voiceGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch route {
-	case "/session/ticket":
-		g.serveTicket(w, r, u, "")
-		return
-	case "/text/ticket":
-		g.serveTicket(w, r, u, voicev3.VoiceTransportText)
-		return
-	case "/session", "/text", "/choices", "/info":
+	case "/session/ticket", "/text/ticket", "/session", "/text", "/choices", "/info":
 		g.handler.ServeHTTP(w, r)
 		return
 	case "/rtc/offer":
@@ -228,8 +246,7 @@ func (g *voiceGateway) DiagnoseVoiceRTC(ctx context.Context, sessionID string, c
 
 func (g *voiceGateway) ServeSession(ctx context.Context, w http.ResponseWriter, r *http.Request, start voicegateway.SessionStart) error {
 	subprotocol := voiceapi.ProtocolVersionFromContext(ctx).SessionSubprotocol()
-	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context, owner ksid.ID) error {
-		start.Owner = owner.String()
+	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context) error {
 		return g.bridge.ServeSession(sessionCtx, w, r, start)
 	})
 }
@@ -241,12 +258,12 @@ func (g *voiceGateway) ServeTextChoice(ctx context.Context, w http.ResponseWrite
 		return nil
 	}
 	subprotocol := voiceapi.ProtocolVersionFromContext(ctx).TextSubprotocol()
-	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context, _ ksid.ID) error {
+	return g.serveWebSocket(ctx, w, r, subprotocol, func(sessionCtx context.Context) error {
 		return text.ServeTextChoice(sessionCtx, w, r, choice)
 	})
 }
 
-func (g *voiceGateway) serveWebSocket(ctx context.Context, w http.ResponseWriter, r *http.Request, subprotocol string, run func(context.Context, ksid.ID) error) error {
+func (g *voiceGateway) serveWebSocket(ctx context.Context, w http.ResponseWriter, r *http.Request, subprotocol string, run func(context.Context) error) error {
 	// Reject malformed upgrade requests before admission can replace a live call.
 	upgrade := false
 	for _, header := range r.Header.Values("Connection") {
@@ -296,91 +313,7 @@ func (g *voiceGateway) serveWebSocket(ctx context.Context, w http.ResponseWriter
 		return e
 	}
 	defer g.Close(id)
-	return run(ctx, owner)
-}
-
-// serveTicket binds a single-use browser ticket to the authenticated owner.
-// fixedTransport is set for the v2 text ticket route and empty for v3 session tickets.
-func (g *voiceGateway) serveTicket(w http.ResponseWriter, r *http.Request, u *identityv1.User, fixedTransport voicev3.VoiceTransport) {
-	_, _, status := apidto.Negotiate(w.Header(), r, jsonMediaTypes, jsonMediaTypes)
-	switch status {
-	case http.StatusUnsupportedMediaType:
-		g.writeError(w, r, status, "request body must use application/json")
-		return
-	case http.StatusNotAcceptable:
-		g.writeError(w, r, status, "no acceptable response media type; this route serves application/json")
-		return
-	}
-
-	var in voicev3.VoiceSessionTicketReq
-	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
-		g.writeError(w, r, http.StatusBadRequest, "invalid voice ticket request")
-		return
-	}
-	transport := in.Transport
-	if fixedTransport != "" {
-		if _, ok := g.bridge.(voicegateway.TextSessionServer); !ok {
-			g.writeError(w, r, http.StatusServiceUnavailable, "text voice sessions unavailable")
-			return
-		}
-		transport = fixedTransport
-	}
-	if transport == "" {
-		g.writeError(w, r, http.StatusBadRequest, "transport is required")
-		return
-	}
-	catalog := g.VoiceChoices()
-	if len(catalog.Choices) == 0 {
-		g.writeError(w, r, http.StatusServiceUnavailable, "voice sessions unavailable")
-		return
-	}
-	choice := in.ChoiceID
-	if choice == "" {
-		choice = catalog.DefaultChoiceID(transport)
-	}
-	valid := false
-	for i := range catalog.Choices {
-		if catalog.Choices[i].ID == choice && slices.Contains(catalog.Choices[i].Transports, transport) {
-			valid = true
-			break
-		}
-	}
-	if !valid {
-		g.writeError(w, r, http.StatusBadRequest, "choice does not support the requested transport")
-		return
-	}
-	now := time.Now()
-	g.mu.Lock()
-	// The earliest remaining expiry frees the next slot when the table is full.
-	var wait time.Duration
-	for id, entry := range g.tickets {
-		if d := entry.expiry.Sub(now); d <= 0 {
-			delete(g.tickets, id)
-		} else if wait == 0 || d < wait {
-			wait = d
-		}
-	}
-	if len(g.tickets) >= 1024 {
-		g.mu.Unlock()
-		ratelimit.SetRetryAfter(w.Header(), wait)
-		g.writeError(w, r, http.StatusTooManyRequests, "too many pending voice tickets")
-		return
-	}
-	ticket := rand.Text()
-	g.tickets[ticket] = voiceTicket{
-		session:   reqctx.Session(r.Context()),
-		owner:     u.ID,
-		origin:    r.Header.Get("Origin"),
-		transport: transport,
-		choice:    choice,
-		expiry:    now.Add(30 * time.Second),
-	}
-	g.mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	if err := json.MarshalWrite(w, voicev3.VoiceSessionTicketResp{Ticket: ticket}); err != nil {
-		g.log.WarnContext(r.Context(), "write voice ticket", "err", err)
-	}
+	return run(ctx)
 }
 
 // setVoiceRetryAfter sends wait when admission knows it; a concurrency rejection leaves the client's
@@ -389,68 +322,6 @@ func setVoiceRetryAfter(w http.ResponseWriter, wait time.Duration) {
 	if wait > 0 {
 		ratelimit.SetRetryAfter(w.Header(), wait)
 	}
-}
-
-// serveBrowserTicket redeems an owner-bound ticket without a login bearer in the URL.
-func (g *voiceGateway) serveBrowserTicket(w http.ResponseWriter, r *http.Request) {
-	version, route, ok := voiceRoute(r.URL.Path)
-	if !ok {
-		g.writeError(w, r, http.StatusNotFound, "voice route not found")
-		return
-	}
-	var subprotocol, targetPath string
-	var requireTransport voicev3.VoiceTransport
-	switch route {
-	case "/session/browser":
-		subprotocol = version.SessionSubprotocol()
-		targetPath = voiceRoutePrefix(version) + "/session"
-	case "/text/browser":
-		subprotocol = version.TextSubprotocol()
-		targetPath = voiceRoutePrefix(version) + "/text"
-		requireTransport = voicev3.VoiceTransportText
-	default:
-		g.writeError(w, r, http.StatusNotFound, "voice route not found")
-		return
-	}
-	ticket := ""
-	valid := false
-	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
-		for protocol := range strings.SplitSeq(header, ",") {
-			protocol = strings.TrimSpace(protocol)
-			if protocol == subprotocol {
-				valid = true
-			}
-			if value, ok := strings.CutPrefix(protocol, "gomode.ticket."); ok {
-				if ticket != "" {
-					g.writeError(w, r, http.StatusUnauthorized, "invalid voice ticket")
-					return
-				}
-				ticket = value
-			}
-		}
-	}
-	g.mu.Lock()
-	entry, ok := g.tickets[ticket]
-	delete(g.tickets, ticket)
-	g.mu.Unlock()
-	if !valid || !ok || !time.Now().Before(entry.expiry) || entry.origin != r.Header.Get("Origin") || (requireTransport != "" && entry.transport != requireTransport) {
-		g.writeError(w, r, http.StatusUnauthorized, "invalid or expired voice ticket")
-		return
-	}
-	ctx := reqctx.WithUser(r.Context(), &identityv1.User{ID: entry.owner})
-	ctx = reqctx.WithSession(ctx, entry.session)
-	ctx = reqctx.WithSessionID(ctx, entry.session.ID)
-	r = r.Clone(ctx)
-	r.URL.Path = targetPath
-	q := r.URL.Query()
-	if route == "/session/browser" {
-		q.Set("transport", string(entry.transport))
-	}
-	q.Set("choiceID", entry.choice)
-	r.URL.RawQuery = q.Encode()
-	r.Header.Del("Origin")
-	r.Header.Set("Sec-WebSocket-Protocol", subprotocol)
-	g.handler.ServeHTTP(w, r)
 }
 
 // writeError writes a gateway error, with the request ID of r, whose code
@@ -634,14 +505,5 @@ var _ voicegateway.MediaBridge = (*voiceGateway)(nil)
 var _ voicegateway.DiagnosticMediaBridge = (*voiceGateway)(nil)
 var _ voicegateway.STUNServerProvider = (*voiceGateway)(nil)
 var _ voicegateway.TextSessionServer = (*voiceGateway)(nil)
-
-type voiceTicket struct {
-	session   *identityv1.Session
-	owner     ksid.ID
-	origin    string
-	transport voicev3.VoiceTransport
-	choice    string
-	expiry    time.Time
-}
 
 type voiceTextCancelKey struct{}

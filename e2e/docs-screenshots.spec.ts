@@ -6,7 +6,7 @@ import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/typ
 import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
 import type { APIClient } from "../sdk/mddb/ts/v1/api.gen";
 import { nodeUrl } from "../frontend/src/utils/urls";
-import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "./docs-voice";
+import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "@gomodedev/gomode/web/VoicePlaywright";
 
 // Fixed viewport, scheme, locale, timezone, and clock keep every pixel repeatable. Partial raster repaints
 // only invalidated tile regions, which makes antialiased rounded edges depend on paint history.

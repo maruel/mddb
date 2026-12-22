@@ -28,7 +28,7 @@ help:
 	@echo 'Available targets:'
 	@printf '  %-24s - %s\n' 'make fix' 'Apply every autofix and regenerate the SDK, storage schemas, and file index'
 	@printf '  %-24s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
-	@printf '  %-24s - %s\n' 'make lint-variants' 'Lint the e2e and Windows Go variants that verify skips (CI runs it)'
+	@printf '  %-24s - %s\n' 'make lint-variants' 'Lint the e2e, smoke, and Windows Go variants that verify skips (CI runs it)'
 	@printf '  %-24s - %s\n' 'make test' 'Run unit tests'
 	@printf '  %-24s - %s\n' 'make test-e2e' 'Run Playwright e2e tests (slow, parallel); FILES=e2e/x.spec.ts[:LINE] runs only those'
 	@printf '  %-24s - %s\n' 'make test-smoke' 'Run the live Gemini voice gateway smoke test (slow, needs GEMINI_API_KEY)'
@@ -123,10 +123,11 @@ verify: custom-gcl $(FRONTEND_STAMP)
 		'uv run --locked python scripts/lint_binaries.py && uv run --locked python scripts/update_agents_file_index.py --check'
 
 # verify and fix lint the default build, which selects the !e2e files. These
-# passes lint the other variants: the e2e build and the Windows (!unix) files.
+# passes lint the other variants: the e2e, smoke, and Windows (!unix) files.
 # They stay out of verify to keep it fast; CI runs them after verify.
 lint-variants: custom-gcl
 	@./custom-gcl run --show-stats=false --build-tags e2e ./...
+	@./custom-gcl run --show-stats=false --build-tags smoke ./...
 	@GOOS=windows ./custom-gcl run --show-stats=false ./...
 
 # Regenerate the SDK and storage schemas, apply every autofix, then refresh the

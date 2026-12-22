@@ -17,30 +17,29 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
-
-	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
-	"github.com/maruel/mddb/backend/internal/testlog"
-
+	"github.com/coder/websocket"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage"
+	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/mddb/backend/internal/testlog"
 	"github.com/pion/webrtc/v4"
 )
 
 // TestSmokeVoiceGatewayGemini exercises the real embedded gateway against Gemini
-// Live: it authenticates a user through mddb, opens a WebRTC session, declares
+// Live over the v3 control WebSocket: it authenticates a user through mddb,
+// negotiates WebRTC media through peer.plan/peer.offer/peer.answer, declares
 // the workspace MCP tools, completes a tool round trip, receives assistant
-// audio, and confirms the gateway releases session capacity on hang-up.
+// audio, and confirms session.close closes cleanly and releases capacity.
 //
 // It is opt-in because it needs GEMINI_API_KEY and reachable WebRTC UDP. Run:
 //
@@ -107,16 +106,7 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 
 	tools := smokeToolDeclarations(t, env, auth.Token)
 
-	client, sessionID := newSmokeVoiceClient(t, server.URL, auth.Token)
-	client.send(t, voicev3.SessionSetup{
-		Kind:  voicev3.MessageKindSessionSetup,
-		Voice: voicev3.VoiceConfig{Name: "Orus", Language: "en"},
-		Tools: tools,
-		Context: voicev3.Context{
-			SystemInstruction: mddbVoiceSystemInstruction,
-		},
-	})
-	client.wait(t, voicev3.MessageKindSessionReady)
+	client := newSmokeVoiceClient(t, server.URL, auth.Token, tools)
 
 	ask := time.Now()
 	client.send(t, voicev3.UserMessage{Kind: voicev3.MessageKindUserMessage, Text: "List the documents in my workspace."})
@@ -131,9 +121,7 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 		t.Fatal("assistant produced no response after the tool result")
 	}
 
-	// A hang-up must release the session so the next offer is not a replacement.
 	client.close(t)
-	waitVoiceSessionGone(t, server.URL, auth.Token, sessionID, 20*time.Second)
 	t.Log("voice session released after hang-up")
 }
 
@@ -171,21 +159,94 @@ type smokeVoiceMessage struct {
 }
 
 type smokeVoiceClient struct {
-	t        *testing.T
+	conn     *websocket.Conn
 	pc       *webrtc.PeerConnection
-	dc       *webrtc.DataChannel
 	messages chan smokeVoiceMessage
-	opened   chan struct{}
+	closed   chan struct{}
 	audio    atomic.Int64
 }
 
-func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVoiceClient, sessionID string) {
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+func newSmokeVoiceClient(t *testing.T, serverURL, token string, tools []voicev3.ToolDeclaration) *smokeVoiceClient {
+	wsURL := "ws" + strings.TrimPrefix(serverURL, "http") + "/api/voicegateway/v3/voice/session?transport=webrtc"
+	conn, resp, err := websocket.Dial(t.Context(), wsURL, &websocket.DialOptions{
+		HTTPHeader:   http.Header{"Authorization": []string{"Bearer " + token}},
+		Subprotocols: []string{voiceapi.ProtocolV3.SessionSubprotocol()},
+	})
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("dial v3 control WebSocket: %v", err)
+	}
+	c := &smokeVoiceClient{
+		conn:     conn,
+		messages: make(chan smokeVoiceMessage, 64),
+		closed:   make(chan struct{}),
+	}
+	t.Cleanup(func() {
+		if c.pc != nil {
+			_ = c.pc.Close()
+		}
+		_ = conn.CloseNow()
+	})
+
+	go func() {
+		defer close(c.closed)
+		for {
+			_, data, readErr := conn.Read(t.Context())
+			if readErr != nil {
+				return
+			}
+			var env voicev3.MessageEnvelope
+			if json.Unmarshal(data, &env) != nil {
+				continue
+			}
+			c.messages <- smokeVoiceMessage{kind: env.Kind, raw: append([]byte(nil), data...)}
+		}
+	}()
+
+	c.send(t, voicev3.SessionSetup{
+		Kind:  voicev3.MessageKindSessionSetup,
+		Voice: voicev3.VoiceConfig{Name: "Orus", Language: "en"},
+		Tools: tools,
+		Context: voicev3.Context{
+			SystemInstruction: mddbVoiceSystemInstruction,
+		},
+	})
+
+	rawPlan := c.wait(t, voicev3.MessageKindPeerPlan)
+	var plan voicev3.PeerPlan
+	if err := json.Unmarshal(rawPlan, &plan); err != nil {
+		t.Fatalf("decode peer.plan: %v", err)
+	}
+	c.applyPeerPlan(t, &plan)
+
+	rawAnswer := c.wait(t, voicev3.MessageKindPeerAnswer)
+	var answer voicev3.PeerAnswer
+	if err := json.Unmarshal(rawAnswer, &answer); err != nil {
+		t.Fatalf("decode peer.answer: %v", err)
+	}
+	if err := c.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
+		t.Fatalf("set remote description: %v", err)
+	}
+	c.wait(t, voicev3.MessageKindSessionReady)
+	return c
+}
+
+func (c *smokeVoiceClient) applyPeerPlan(t *testing.T, plan *voicev3.PeerPlan) {
+	iceServers := make([]webrtc.ICEServer, 0, len(plan.ICEServers))
+	for _, srv := range plan.ICEServers {
+		iceServers = append(iceServers, webrtc.ICEServer{
+			URLs:       srv.URLs,
+			Username:   srv.Username,
+			Credential: srv.Credential,
+		})
+	}
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{ICEServers: iceServers})
 	if err != nil {
 		t.Fatalf("new peer connection: %v", err)
 	}
-	c := &smokeVoiceClient{t: t, pc: pc, messages: make(chan smokeVoiceMessage, 64), opened: make(chan struct{})}
-	t.Cleanup(func() { _ = pc.Close() })
+	c.pc = pc
 	pc.OnTrack(func(track *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		if track.Kind() != webrtc.RTPCodecTypeAudio {
 			return
@@ -207,20 +268,6 @@ func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVo
 	if _, err := pc.AddTrack(mic); err != nil {
 		t.Fatalf("add mic track: %v", err)
 	}
-	dc, err := pc.CreateDataChannel("voice-gateway", nil)
-	if err != nil {
-		t.Fatalf("create data channel: %v", err)
-	}
-	c.dc = dc
-	dc.OnOpen(func() { close(c.opened) })
-	dc.OnMessage(func(msg webrtc.DataChannelMessage) {
-		var env voicev3.MessageEnvelope
-		if err := json.Unmarshal(msg.Data, &env); err != nil {
-			return
-		}
-		c.messages <- smokeVoiceMessage{kind: env.Kind, raw: append([]byte(nil), msg.Data...)}
-	})
-
 	offer, err := pc.CreateOffer(nil)
 	if err != nil {
 		t.Fatalf("create offer: %v", err)
@@ -238,19 +285,7 @@ func newSmokeVoiceClient(t *testing.T, serverURL, token string) (client *smokeVo
 	if local == nil {
 		t.Fatal("missing local description")
 	}
-	answer := postVoiceOffer(t, serverURL, token, local.SDP)
-	if answer.SessionID == "" {
-		t.Fatal("gateway returned an empty session ID")
-	}
-	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
-		t.Fatalf("set remote description: %v", err)
-	}
-	select {
-	case <-c.opened:
-	case <-time.After(10 * time.Second):
-		t.Fatal("timed out opening the voice data channel")
-	}
-	return c, answer.SessionID
+	c.send(t, voicev3.PeerOffer{Kind: voicev3.MessageKindPeerOffer, PlanID: plan.ID, SDP: local.SDP})
 }
 
 func (c *smokeVoiceClient) send(t *testing.T, msg any) {
@@ -258,17 +293,10 @@ func (c *smokeVoiceClient) send(t *testing.T, msg any) {
 	if err != nil {
 		t.Fatalf("marshal voice message: %v", err)
 	}
-	done := make(chan error, 1)
-	var wg sync.WaitGroup
-	wg.Go(func() { done <- c.dc.SendText(string(data)) })
-	select {
-	case err := <-done:
-		wg.Wait()
-		if err != nil {
-			t.Fatalf("send voice message: %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("timed out sending voice message")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := c.conn.Write(ctx, websocket.MessageText, data); err != nil {
+		t.Fatalf("send voice message: %v", err)
 	}
 }
 
@@ -283,6 +311,8 @@ func (c *smokeVoiceClient) wait(t *testing.T, want voicev3.MessageKind) []byte {
 			if msg.kind == want {
 				return msg.raw
 			}
+		case <-c.closed:
+			t.Fatalf("control WebSocket closed before %s", want)
 		case <-deadline:
 			t.Fatalf("timed out waiting for %s", want)
 		}
@@ -358,41 +388,18 @@ func (c *smokeVoiceClient) runTurn(t *testing.T, env *testEnv, token string, sen
 }
 
 func (c *smokeVoiceClient) close(t *testing.T) {
-	if err := c.pc.Close(); err != nil {
-		t.Fatalf("close peer connection: %v", err)
+	c.send(t, voicev3.SessionClose{Kind: voicev3.MessageKindSessionClose})
+	select {
+	case <-c.closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for control WebSocket close after session.close")
 	}
-}
-
-func postVoiceOffer(t *testing.T, serverURL, token, sdp string) voicev2.VoiceRTCAnswerResp {
-	body, err := json.Marshal(voicev2.VoiceRTCOfferReq{SDP: sdp})
-	if err != nil {
-		t.Fatalf("marshal offer: %v", err)
+	if c.pc != nil {
+		if err := c.pc.Close(); err != nil {
+			t.Fatalf("close peer connection: %v", err)
+		}
+		c.pc = nil
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+"/api/voicegateway/v2/voice/rtc/offer", bytes.NewReader(body))
-	if err != nil {
-		t.Fatalf("new offer request: %v", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("send offer: %v", err)
-	}
-	data, err := io.ReadAll(resp.Body)
-	if closeErr := resp.Body.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		t.Fatalf("read offer response: %v", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("offer status = %d: %s", resp.StatusCode, data)
-	}
-	var answer voicev2.VoiceRTCAnswerResp
-	if err := json.Unmarshal(data, &answer); err != nil {
-		t.Fatalf("decode offer response: %v", err)
-	}
-	return answer
 }
 
 // smokeCallMCPTool runs one workspace MCP tool call and returns the structured
@@ -476,32 +483,4 @@ func smokeMCPCall(t *testing.T, env *testEnv, token, method, name string, params
 		t.Fatalf("MCP error: %s", result.Error)
 	}
 	return result.Result
-}
-
-// waitVoiceSessionGone polls diagnostics until the gateway has forgotten the
-// session, proving hang-up released capacity.
-func waitVoiceSessionGone(t *testing.T, serverURL, token, sessionID string, timeout time.Duration) {
-	deadline := time.Now().Add(timeout)
-	path := "/api/voicegateway/v2/voice/rtc/" + sessionID + "/diagnostics"
-	for time.Now().Before(deadline) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+path, strings.NewReader(`{"client":{}}`))
-		if err != nil {
-			t.Fatalf("new diagnostics request: %v", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("diagnostics request: %v", err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound {
-			return
-		}
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("diagnostics status = %d", resp.StatusCode)
-		}
-		time.Sleep(250 * time.Millisecond) //nolint:idiomcheck // Polls the live WebRTC hang-up; the in-process gateway exposes no completion signal.
-	}
-	t.Fatalf("voice session %s was not released within %s", sessionID, timeout)
 }

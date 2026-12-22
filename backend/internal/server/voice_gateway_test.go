@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -417,57 +416,6 @@ func TestVoiceGateway(t *testing.T) {
 		g.release(ksid.ID(voiceMaxGlobal + 1))
 	})
 
-	t.Run("media refusals leave tickets untouched", func(t *testing.T) {
-		t.Parallel()
-
-		g := newTestVoiceGateway(t, &testTextVoiceBridge{})
-		ctx := reqctx.WithUser(t.Context(), &identityv1.User{ID: ksid.NewID()})
-		for _, tc := range []struct {
-			contentType, accept string
-			status              int
-		}{
-			{"text/plain", "application/json", http.StatusUnsupportedMediaType},
-			{"application/json", "text/plain", http.StatusNotAcceptable},
-		} {
-			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v3/voice/session/ticket", strings.NewReader(`{"transport":"text","choiceID":"text"}`))
-			r.Header.Set("Content-Type", tc.contentType)
-			r.Header.Set("Accept", tc.accept)
-			r.Header.Set("X-Request-ID", "ticket-media")
-			w := httptest.NewRecorder()
-			g.ServeHTTP(w, r)
-			var body voiceapi.ErrorResponse
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if w.Code != tc.status || body.Error.Code != voiceapi.CodeBadRequest || body.Error.RequestID != "ticket-media" || w.Header().Get("Vary") != "Accept" {
-				t.Fatalf("expected %d with JSON error and Vary Accept, got %d %s %+v", tc.status, w.Code, w.Body.String(), w.Header())
-			}
-		}
-		if len(g.tickets) != 0 {
-			t.Fatalf("rejected request created %d tickets", len(g.tickets))
-		}
-	})
-
-	t.Run("a full ticket table reports when the earliest ticket expires", func(t *testing.T) {
-		t.Parallel()
-		g := newTestVoiceGateway(t, &testTextVoiceBridge{})
-		now := time.Now()
-		for i := range 1024 {
-			g.tickets[strconv.Itoa(i)] = voiceTicket{expiry: now.Add(30 * time.Second)}
-		}
-		g.tickets["0"] = voiceTicket{expiry: now.Add(5 * time.Second)}
-		r := httptest.NewRequestWithContext(reqctx.WithUser(t.Context(), &identityv1.User{ID: ksid.NewID()}), http.MethodPost, "/api/voicegateway/v3/voice/session/ticket", strings.NewReader(`{"transport":"text","choiceID":"text"}`))
-		w := httptest.NewRecorder()
-		g.ServeHTTP(w, r)
-		var body voiceapi.ErrorResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		if w.Code != http.StatusTooManyRequests || body.Error.Code != voiceapi.CodeRateLimited || w.Header().Get("Retry-After") != "5" {
-			t.Fatalf("got %d %s Retry-After %q, want 429 RATE_LIMITED after 5 s", w.Code, body.Error.Code, w.Header().Get("Retry-After"))
-		}
-	})
-
 	//nolint:paralleltest // Later statements of this test depend on its subtests having finished.
 	t.Run("text sessions", func(t *testing.T) {
 		t.Parallel()
@@ -501,7 +449,7 @@ func TestVoiceGateway(t *testing.T) {
 		}
 		wrong := ticket()
 		w := httptest.NewRecorder()
-		g.serveBrowserTicket(w, browser(wrong, "https://evil.example.com"))
+		g.handler.ServeHTTP(w, browser(wrong, "https://evil.example.com"))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("wrong origin accepted: %d", w.Code)
 		}
@@ -510,7 +458,7 @@ func TestVoiceGateway(t *testing.T) {
 			r := browser(token, "https://mddb.example.com")
 			r.Header.Set("Sec-WebSocket-Protocol", "gomode.session.v1, gomode.ticket."+token)
 			w := httptest.NewRecorder()
-			g.serveBrowserTicket(w, r)
+			g.handler.ServeHTTP(w, r)
 			if w.Code != http.StatusUnauthorized {
 				t.Fatalf("mismatched subprotocol accepted: %d", w.Code)
 			}
@@ -519,7 +467,7 @@ func TestVoiceGateway(t *testing.T) {
 		done := make(chan struct{})
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			g.serveBrowserTicket(httptest.NewRecorder(), browser(first, "https://mddb.example.com"))
+			g.handler.ServeHTTP(httptest.NewRecorder(), browser(first, "https://mddb.example.com"))
 			close(done)
 		})
 		select {
@@ -541,7 +489,7 @@ func TestVoiceGateway(t *testing.T) {
 			t.Fatalf("active sessions: %d", active)
 		}
 		w = httptest.NewRecorder()
-		g.serveBrowserTicket(w, browser(first, "https://mddb.example.com"))
+		g.handler.ServeHTTP(w, browser(first, "https://mddb.example.com"))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatal("ticket replay accepted")
 		}
