@@ -125,11 +125,10 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 		serve := WrapAuthReadRaw(voice.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters)
 		// Browser ticket redemptions authenticate their own single-use ticket and
 		// restore the issuing mddb identity through mddbVoiceAuth; mddb
-		// authenticates every other route before voice.ServeHTTP applies its owner
-		// and admission rules.
+		// authenticates every other route before voice applies admission rules.
 		for rt := range voicegateway.EmbeddedRoutes() {
 			if rt.TicketAuth {
-				mux.Handle(rt.Pattern, voice.handler)
+				mux.Handle(rt.Pattern, voice)
 			} else {
 				mux.Handle(rt.Pattern, serve)
 			}

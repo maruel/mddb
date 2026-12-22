@@ -60,7 +60,7 @@ func defaultConfig() mddbv1.File {
 			AllowOrigins:   []string{},
 			TrustedProxies: []string{},
 		},
-		VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayDisabled, TokenMode: string(server.VoiceTokenModeScoped), WebRTC: voicegateway.NewWebRTCConfig()},
+		VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayDisabled, TokenMode: string(voicegateway.TokenModeScoped), WebRTC: voicegateway.NewWebRTCConfig()},
 		Debug:        mddbv1.Debug{LogLevel: "info"},
 	}
 }
@@ -375,12 +375,12 @@ func resolveVoiceGateway(c *mddbv1.VoiceGateway, issuer, dir string) (*server.Ex
 	default:
 		return nil, fmt.Errorf("voice-gateway.mode must be disabled, embedded, or external, got %q", c.Mode)
 	}
-	tokenMode := server.VoiceTokenMode(c.TokenMode)
+	tokenMode := voicegateway.TokenMode(c.TokenMode)
 	if err := tokenMode.Validate(); err != nil {
 		return nil, err
 	}
 	var key []byte
-	if tokenMode == server.VoiceTokenModeScoped {
+	if tokenMode == voicegateway.TokenModeScoped {
 		if c.SigningPrivateKeyPEM == "" {
 			return nil, errors.New("voice-gateway.signing_private_key_pem is required for scoped tokens")
 		}

@@ -22,7 +22,6 @@ import (
 
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/voicegateway"
-	"github.com/maruel/mddb/backend/internal/server"
 	"github.com/maruel/mddb/backend/internal/testlog"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -190,7 +189,7 @@ log_level = "debug"
 				PrivateKeyFile: "github-app.pem",
 				WebhookSecret:  "webhook-secret",
 			}},
-			VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayEmbedded, TokenMode: string(server.VoiceTokenModeScoped), WebRTC: voicegatewayv2.WebRTC{STUNServers: []string{}}},
+			VoiceGateway: mddbv1.VoiceGateway{Mode: mddbv1.VoiceGatewayEmbedded, TokenMode: string(voicegateway.TokenModeScoped), WebRTC: voicegatewayv2.WebRTC{STUNServers: []string{}}},
 			Debug:        mddbv1.Debug{LogLevel: "debug"},
 		}
 		if !reflect.DeepEqual(got, want) {

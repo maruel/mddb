@@ -20,8 +20,8 @@ import { useWorkspaceData } from "../contexts/WorkspaceDataContext";
 import { useWorkspaceNavigation } from "../contexts/WorkspaceNavigationContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useI18n } from "../i18n";
+import { fetchVoiceAuthorization } from "@gomodedev/gomode/web/BrowserVoiceManifest";
 import { workspaceResourceEvents } from "./workspaceResourceEvents";
-import { voiceAuthorization } from "./voiceAuthorization";
 import type { McpResourceNotification } from "@gomodedev/gomode/web/McpClient";
 import { createVoiceFocusPublisher } from "./voiceFocus";
 import styles from "./GoMode.module.css";
@@ -152,7 +152,14 @@ export const GoModeProvider: ParentComponent = (props) => {
                   toolGroup="workspace"
                   clientName="mddb-frontend"
                   preparation={scope}
-                  authorize={(endpoint) => voiceAuthorization(endpoint, t("voice.authorizationFailed"), session)}
+                  authorize={(endpoint) =>
+                    fetchVoiceAuthorization(endpoint, {
+                      service: "mddb",
+                      method: "POST",
+                      failureMessage: t("voice.authorizationFailed"),
+                      headers: session ? { "X-MDDB-Session": session } : undefined,
+                    })
+                  }
                   mcpEndpoint={(endpoint) => {
                     const url = new URL(endpoint);
                     if (session) url.searchParams.set("session_id", session);

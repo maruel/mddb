@@ -20,6 +20,7 @@ import (
 
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth/oauthverify"
+	"github.com/gomodedev/gomode/voicegateway"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -60,7 +61,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				gateway, err := NewExternalVoiceGateway("https://voice.example.com", ts.URL, "mddb-test", VoiceTokenMode(mode), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+				gateway, err := NewExternalVoiceGateway("https://voice.example.com", ts.URL, "mddb-test", voicegateway.TokenMode(mode), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 				if err != nil {
 					t.Fatal(err)
 				}
