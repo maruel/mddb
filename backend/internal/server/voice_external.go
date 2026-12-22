@@ -133,7 +133,7 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 	} else {
 		token, err = gomode.IssueServiceScopedToken(&gomode.ScopedTokenClaims{
 			ServiceKind: "mddb", ServiceInstanceID: c.InstanceID, BackendOrigin: c.Issuer,
-			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: apidto.FromTime(time.Now().Add(5 * time.Minute)),
+			Subject: u.ID.String(), Capabilities: []string{voicegateway.DefaultVoiceScope}, Audience: gomode.ScopedTokenAudience, Expiry: apidto.FromTime(time.Now().Add(5 * time.Minute).Truncate(time.Millisecond)), // Truncate so rounding never extends the TTL.
 		}, c.key)
 	}
 	if err != nil {
