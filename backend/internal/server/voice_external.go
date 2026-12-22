@@ -112,15 +112,9 @@ func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request
 }
 
 func (c *ExternalVoiceGateway) serveMetadata(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, oauth.AuthorizationServerMetadata{Issuer: c.Issuer, JWKSURI: c.Issuer + "/oauth/jwks", ScopesSupported: []string{voicegateway.DefaultVoiceScope}}); err != nil {
-		slog.WarnContext(r.Context(), "write voice issuer metadata", "err", err)
-	}
+	oauthserver.ServeDiscoveryMetadata(slog.Default(), w, r, c.Issuer, []string{voicegateway.DefaultVoiceScope})
 }
 
 func (c *ExternalVoiceGateway) serveJWKS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, oauth.JWKSet{Keys: c.tokens.JWK()}); err != nil {
-		slog.WarnContext(r.Context(), "write voice signing keys", "err", err)
-	}
+	c.tokens.ServeJWKS(slog.Default(), w, r)
 }
