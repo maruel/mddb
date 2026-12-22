@@ -95,20 +95,7 @@ for (const timer of [
   }
 }
 
-// jsdom does not implement window.matchMedia; stub it so components that call
-// it (e.g. for touch-device detection) don't throw in tests.
-const matchMediaStub = (query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => false,
-});
-Object.defineProperty(dom.window, "matchMedia", { configurable: true, value: matchMediaStub });
-globalTarget["matchMedia"] = matchMediaStub;
+globalTarget["matchMedia"] = dom.window.matchMedia.bind(dom.window);
 
 Object.defineProperty(globalTarget, "navigator", { value: dom.window.navigator, configurable: true });
 

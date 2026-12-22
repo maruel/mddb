@@ -5,7 +5,6 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -92,23 +91,13 @@ func (c *ExternalVoiceGateway) SigningPublicKey() (string, error) {
 }
 
 func (c *ExternalVoiceGateway) serveToken(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	u := reqctx.User(r.Context())
 	if u == nil {
+		w.Header().Set("Cache-Control", "no-store")
 		handlers.WriteError(w, r, dto.Unauthorized())
 		return
 	}
-	auth, err := c.issuer.Issue(oauth.User{ID: u.ID.String()})
-	if err != nil {
-		e := dto.InternalWithError("voice token unavailable", err)
-		slog.ErrorContext(r.Context(), "Failed to issue voice token", "err", e, "rid", r.Header.Get("X-Request-ID"))
-		handlers.WriteError(w, r, e)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, auth); err != nil {
-		slog.WarnContext(r.Context(), "write voice token", "err", err)
-	}
+	c.issuer.ServeToken(slog.Default(), w, r, oauth.User{ID: u.ID.String()})
 }
 
 func (c *ExternalVoiceGateway) serveMetadata(w http.ResponseWriter, r *http.Request) {
