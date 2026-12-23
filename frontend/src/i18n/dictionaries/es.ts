@@ -94,7 +94,9 @@ export const dict: Dictionary = {
 
     start: "Iniciar sesión con otro dispositivo",
     starting: "Creando un código…",
-    instructions: "En un dispositivo donde ya haya iniciado sesión, abra esta dirección e introduzca el código.",
+    instructions:
+      "En un dispositivo donde ya haya iniciado sesión, escanee el código QR, o abra esta dirección e introduzca el código del dispositivo.",
+    qrCode: "Código QR de la dirección con el código del dispositivo",
     pending: "Esperando aprobación…",
     approved: "Sesión iniciada.",
     denied: "Inicio de sesión denegado.",
@@ -108,7 +110,7 @@ export const dict: Dictionary = {
     approvalTitle: "Aprobar el inicio de sesión del dispositivo",
     approve: "Aprobar inicio de sesión",
     warning:
-      "Apruebe solo un código que aparezca en un dispositivo que tenga delante y en el que quiera iniciar sesión. Nunca apruebe un código enviado por otra persona. Este dispositivo recibirá los permisos de su cuenta.",
+      "Apruebe solo un código que aparezca en un dispositivo que tenga delante y en el que quiera iniciar sesión. Nunca apruebe un código o enlace enviado por otra persona. Este dispositivo recibirá los permisos de su cuenta.",
     approvalApproved: "Inicio de sesión aprobado. Puede cerrar esta página.",
     approvalError: "No se pudo comprobar o aprobar este código. Compruébelo de nuevo.",
     approvalExpired: "Este código ha caducado. Cree un código nuevo en el dispositivo donde quiera iniciar sesión.",

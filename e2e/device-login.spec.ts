@@ -55,7 +55,7 @@ test("another-device login preserves user permissions and supports individual re
     await input.pressSequentially(raw.slice(-1));
     await expect(approver.getByText("Network", { exact: true })).toBeVisible();
     expect(lookups).toBe(1);
-    await expect(approver.getByText(/Never approve a code sent by someone else/)).toBeVisible();
+    await expect(approver.getByText(/Never approve a code or link sent by someone else/)).toBeVisible();
     await approver.setViewportSize({ width: 320, height: 800 });
     expect(await approver.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await approver.getByRole("button", { name: "Approve sign-in", exact: true }).focus();
@@ -104,7 +104,7 @@ test("another-device login preserves user permissions and supports individual re
   }
 });
 
-test("signed-out provider approval returns to the verification page and identifies the account", async ({
+test("signed-out approval from the QR address returns with the code filled in and identifies the account", async ({
   browser,
 }) => {
   const displayContext = await browser.newContext();
@@ -112,20 +112,28 @@ test("signed-out provider approval returns to the verification page and identifi
   try {
     const display = await displayContext.newPage();
     const approver = await approverContext.newPage();
+    const started = display.waitForResponse((r) => r.url().endsWith("/auth/device/start"));
     await display.goto("/device-login");
-    const code = await display.getByLabel("Device code", { exact: true }).innerText();
-    await approver.goto("/device");
+    const response = await started;
+    expect(response.status()).toBe(200);
+    const { user_code, verification_uri_complete } = (await response.json()) as {
+      user_code: string;
+      verification_uri_complete: string;
+    };
+    expect(verification_uri_complete).toBe(`http://localhost:8080/device?user_code=${user_code}`);
+    await expect(display.getByRole("img", { name: "QR code of the address with the device code" })).toBeVisible();
+    await approver.goto(verification_uri_complete);
     await approver.getByRole("link", { name: /Google/ }).click();
-    await expect(approver).toHaveURL("http://localhost:8080/device");
+    await expect(approver).toHaveURL(verification_uri_complete);
     await expect(approver.getByText("Signed in as Google Test User (test-google@example.com).")).toBeVisible();
-    await approver.getByRole("textbox", { name: "Device code" }).fill(code);
+    await expect(approver.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
     await expect(display).toHaveURL(/\/w\/@/, { timeout: 15000 });
     await approver.getByRole("button", { name: "Use another account" }).click();
     await expect(approver.getByRole("textbox", { name: "Email" })).toBeVisible();
     await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
       "href",
-      "/api/v1/auth/oauth/google?next=%2Fdevice",
+      `/api/v1/auth/oauth/google?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`,
     );
   } finally {
     await displayContext.close();
@@ -266,6 +274,7 @@ test("display failures offer explicit localized recovery without replaying decis
           device_code: "private-test-secret",
           user_code: "BCDF-GHJK-MNPQ",
           verification_uri: "http://localhost:8080/device",
+          verification_uri_complete: "http://localhost:8080/device?user_code=BCDF-GHJK-MNPQ",
           expires_in: 600,
           interval: 1,
         },

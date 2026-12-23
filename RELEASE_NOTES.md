@@ -2,6 +2,7 @@
 
 ## Features
 
+- **Sign in with another device** shows a QR code. Scan it with a phone camera to open the approval page with the device code filled in and checked, then tap **Approve sign-in**. A signed-out phone keeps the code through sign-in. The approval warning now reads "Never approve a code or link sent by someone else."
 - Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v3/voice/info`.
 - The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` beside v2, and
   browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and

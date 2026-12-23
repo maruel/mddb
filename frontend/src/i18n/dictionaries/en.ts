@@ -93,7 +93,9 @@ export const dict: Dictionary = {
 
     start: "Sign in with another device",
     starting: "Creating a code…",
-    instructions: "On a device where you are signed in, open this address and enter the code.",
+    instructions:
+      "On a device where you are signed in, scan the QR code, or open this address and enter the device code.",
+    qrCode: "QR code of the address with the device code",
     pending: "Waiting for approval…",
     approved: "Signed in.",
     denied: "Sign-in denied.",
@@ -107,7 +109,7 @@ export const dict: Dictionary = {
     approvalTitle: "Approve device sign-in",
     approve: "Approve sign-in",
     warning:
-      "Only approve a code shown on a device in front of you that you want to sign in. Never approve a code sent by someone else. This device will receive your account’s permissions.",
+      "Only approve a code shown on a device in front of you that you want to sign in. Never approve a code or link sent by someone else. This device will receive your account’s permissions.",
     approvalApproved: "Sign-in approved. You can close this page.",
     approvalError: "Could not check or approve this code. Check it again.",
     approvalExpired: "This code expired. Create a new code on the device you want to sign in.",

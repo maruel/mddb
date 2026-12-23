@@ -1,7 +1,7 @@
-// Hosts shared device login with mddb's translated labels and in-place cookie-backed browser sessions.
+// Hosts shared device login with mddb's translated labels, a code prefilled from the scanned QR address, and in-place cookie-backed browser sessions.
 
 import { createEffect, createSignal, Show } from "solid-js";
-import { Navigate } from "@solidjs/router";
+import { Navigate, useLocation, useSearchParams } from "@solidjs/router";
 import {
   DeviceLoginDisplay,
   DeviceLoginApproval,
@@ -26,6 +26,7 @@ function useMessages(): () => DeviceLoginMessages {
   return () => ({
     starting: t("deviceLogin.starting") || "",
     instructions: t("deviceLogin.instructions") || "",
+    qrCode: t("deviceLogin.qrCode") || "",
     pending: t("deviceLogin.pending") || "",
     approved: t("deviceLogin.approved") || "",
     denied: t("deviceLogin.denied") || "",
@@ -116,6 +117,10 @@ export function DeviceApprovalRoute() {
   const { t } = useI18n();
   const messages = useMessages();
   const recoveryMessages = useRecoveryMessages();
+  const location = useLocation();
+  // verification_uri_complete, encoded in the display's QR code, carries the code.
+  const [search] = useSearchParams();
+  const userCode = () => (typeof search.user_code === "string" ? search.user_code : undefined);
   const verifyApprover = async (signal: AbortSignal) => {
     const shown = user();
     if (!(await refreshIdentity(signal)) || signal.aborted) return false;
@@ -124,7 +129,10 @@ export function DeviceApprovalRoute() {
   };
   return (
     <Show when={ready()}>
-      <Show when={user()?.session_id} fallback={<Auth onLogin={login} hideDeviceLogin returnPath="/device" />}>
+      <Show
+        when={user()?.session_id}
+        fallback={<Auth onLogin={login} hideDeviceLogin returnPath={location.pathname + location.search} />}
+      >
         <main class={styles.shell}>
           <h1>{t("deviceLogin.approvalTitle")}</h1>
           <p>{t("deviceLogin.account", { name: user()?.name || user()?.email || "", email: user()?.email || "" })}</p>
@@ -139,6 +147,7 @@ export function DeviceApprovalRoute() {
           </button>
           <DeviceLoginApproval
             endpoints={endpoints}
+            userCode={userCode()}
             messages={messages}
             recoveryMessages={recoveryMessages}
             headers={() => ({ "X-MDDB-Session": user()?.session_id ?? "" })}

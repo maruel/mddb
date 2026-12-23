@@ -97,6 +97,7 @@ export interface Dictionary {
     start: string;
     starting: string;
     instructions: string;
+    qrCode: string;
     pending: string;
     approved: string;
     denied: string;

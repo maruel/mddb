@@ -220,7 +220,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `src/global.css`: Shared mddb appearance, including the semantic palette used by the editor and hosted controls.
 - `src/gomode/DeviceLogin.module.css`: Maps mddb's semantic theme roles onto device login at touchscreen and narrow widths.
 - `src/gomode/DeviceLogin.test.ts`: Ensures every shared device-login state and action has a host translation.
-- `src/gomode/DeviceLogin.tsx`: Hosts shared device login with mddb's translated labels and in-place cookie-backed browser sessions.
+- `src/gomode/DeviceLogin.tsx`: Hosts shared device login with mddb's translated labels, a code prefilled from the scanned QR address, and in-place cookie-backed browser sessions.
 - `src/gomode/FrontendPreparation.test.tsx`: Tests cookie-session ownership of native preparation across pending auth, session changes, and disposal.
 - `src/gomode/GoMode.module.css`: Maps mddb's semantic theme roles onto the reusable Go Mode voice panel.
 - `src/gomode/GoMode.tsx`: Adapts authenticated workspace selection and focus policy to shared conversation preparation.

@@ -94,7 +94,9 @@ export const dict: Dictionary = {
 
     start: "Mit einem anderen Gerät anmelden",
     starting: "Code wird erstellt…",
-    instructions: "Öffnen Sie diese Adresse auf einem Gerät, auf dem Sie angemeldet sind, und geben Sie den Code ein.",
+    instructions:
+      "Scannen Sie auf einem Gerät, auf dem Sie angemeldet sind, den QR-Code, oder öffnen Sie diese Adresse und geben Sie den Gerätecode ein.",
+    qrCode: "QR-Code der Adresse mit dem Gerätecode",
     pending: "Warten auf Genehmigung…",
     approved: "Angemeldet.",
     denied: "Anmeldung abgelehnt.",
@@ -108,7 +110,7 @@ export const dict: Dictionary = {
     approvalTitle: "Geräteanmeldung bestätigen",
     approve: "Anmeldung genehmigen",
     warning:
-      "Genehmigen Sie nur einen Code, der auf einem Gerät vor Ihnen angezeigt wird, das Sie anmelden möchten. Genehmigen Sie niemals einen von jemand anderem gesendeten Code. Dieses Gerät erhält die Berechtigungen Ihres Kontos.",
+      "Genehmigen Sie nur einen Code, der auf einem Gerät vor Ihnen angezeigt wird, das Sie anmelden möchten. Genehmigen Sie niemals einen Code oder Link, den jemand anderes gesendet hat. Dieses Gerät erhält die Berechtigungen Ihres Kontos.",
     approvalApproved: "Anmeldung genehmigt. Sie können diese Seite schließen.",
     approvalError: "Dieser Code konnte nicht geprüft oder genehmigt werden. Prüfen Sie ihn erneut.",
     approvalExpired: "Dieser Code ist abgelaufen. Erstellen Sie auf dem anzumeldenden Gerät einen neuen Code.",

@@ -94,7 +94,9 @@ export const dict: Dictionary = {
 
     start: "Se connecter avec un autre appareil",
     starting: "Création du code…",
-    instructions: "Sur un appareil où vous êtes connecté, ouvrez cette adresse et saisissez le code.",
+    instructions:
+      "Sur un appareil où vous êtes connecté, scannez le code QR, ou ouvrez cette adresse et saisissez le code de l’appareil.",
+    qrCode: "Code QR de l’adresse avec le code de l’appareil",
     pending: "En attente d’approbation…",
     approved: "Connecté.",
     denied: "Connexion refusée.",
@@ -108,7 +110,7 @@ export const dict: Dictionary = {
     approvalTitle: "Autoriser la connexion de l’appareil",
     approve: "Approuver la connexion",
     warning:
-      "Approuvez uniquement un code affiché sur un appareil devant vous que vous souhaitez connecter. N’approuvez jamais un code envoyé par quelqu’un d’autre. Cet appareil recevra les autorisations de votre compte.",
+      "Approuvez uniquement un code affiché sur un appareil devant vous que vous souhaitez connecter. N’approuvez jamais un code ou un lien envoyé par quelqu’un d’autre. Cet appareil recevra les autorisations de votre compte.",
     approvalApproved: "Connexion approuvée. Vous pouvez fermer cette page.",
     approvalError: "Impossible de vérifier ou d’approuver ce code. Vérifiez-le à nouveau.",
     approvalExpired: "Ce code a expiré. Créez un nouveau code sur l’appareil à connecter.",
