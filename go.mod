@@ -168,7 +168,7 @@ require (
 	github.com/maruel/genai v0.13.0 // indirect
 	github.com/maruel/genaipy v0.3.0 // indirect
 	github.com/maruel/httpjson v0.6.0 // indirect
-	github.com/maruel/release v0.1.9 // indirect
+	github.com/maruel/release v0.1.10 // indirect
 	github.com/maruel/roundtrippers v0.7.0 // indirect
 	github.com/matoous/godox v1.1.0 // indirect
 	github.com/mattn/go-runewidth v0.0.33 // indirect
