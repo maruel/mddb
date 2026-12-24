@@ -5,7 +5,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `.custom-gcl.yml`: Build the golangci-lint binary with the shared project linters.
 - `.github/AGENTS.md`: GitHub Configuration Guidelines
 - `.github/workflows/ci.yml`: CI workflow: build, lint, and test on branch pushes and pull requests.
-- `.github/workflows/release-start.yml`: Build checksummed mddb downloads and publish the release commit after push CI.
+- `.github/workflows/release-start.yml`: Publish checksummed mddb downloads through the shared maruel/release workflow after push CI.
 - `.golangci.yml`: Static analysis and formatting rules for the Go code.
 - `AGENTS.md`: mddb
 - `Makefile`: Build, verify, test, and development commands.

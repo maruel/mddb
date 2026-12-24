@@ -28,6 +28,7 @@ git checkout --quiet --detach "$commit"
 git tag -- "$version"
 timestamp=$(git show -s --format=%ct HEAD)
 mkdir "$work/files" "$work/archives"
+archives=()
 for file in LICENSE contrib/config.toml contrib/mddb.service contrib/mddb.plist; do
   if [[ ! -f $file || -L $file ]]; then
     echo "Expected a regular archive member: $file" >&2
@@ -39,13 +40,16 @@ done
 for os in darwin linux windows; do
   members=(LICENSE config.toml)
   binary=mddb
+  extension=tar.gz
   case "$os" in
   darwin) members+=(mddb.plist) ;;
   linux) members+=(mddb.service) ;;
-  windows) binary=mddb.exe ;;
+  windows) binary=mddb.exe extension=zip ;;
   esac
   members+=("$binary")
   for arch in amd64 arm64; do
+    archive="mddb_${os}_${arch}.$extension"
+    archives+=("$archive")
     GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "$work/files/$binary" ./backend/cmd/mddb
     go version -m -json "$work/files/$binary" | jq -e --arg version "$version" --arg commit "$commit" '
       (.Settings | map({key: .Key, value: .Value}) | from_entries) as $settings |
@@ -57,15 +61,14 @@ for os in darwin linux windows; do
     (
       cd -- "$work/files"
       chmod 755 "$binary"
-      archive="$work/archives/mddb_${os}_${arch}"
       if [[ $os == windows ]]; then
         touch -d "@$timestamp" "${members[@]}"
-        zip -Xq "$archive.zip" "${members[@]}"
+        zip -Xq "$work/archives/$archive" "${members[@]}"
       else
-        tar --owner=0 --group=0 --numeric-owner --mtime="@$timestamp" -cf - "${members[@]}" | gzip -n >"$archive.tar.gz"
+        tar --owner=0 --group=0 --numeric-owner --mtime="@$timestamp" -cf - "${members[@]}" | gzip -n >"$work/archives/$archive"
       fi
     )
   done
 done
-(cd -- "$work/archives" && sha256sum -- mddb_* >checksums.txt)
+(cd -- "$work/archives" && sha256sum -- "${archives[@]}" >checksums.txt)
 mv -T -- "$work/archives" "$output"
