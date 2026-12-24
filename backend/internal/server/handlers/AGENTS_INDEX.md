@@ -1,0 +1,41 @@
+# HTTP handlers: auth, OAuth, nodes, assets, invitations, organizations, notifications, Notion import, webhooks
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `admin.go`: Handles global system administration endpoints.
+- `assets.go`: Handles node asset uploads and parent-session-bound retrieval with current membership checks.
+- `assets_test.go`: Tests for asset serving handlers.
+- `auth.go`: Handles user authentication, registration, and session management.
+- `auth_test.go`: Tests for authentication handlers.
+- `convert.go`: Provides helper functions to convert between domain entities and DTOs.
+- `errors.go`: Provides helper functions for writing error responses.
+- `errors_test.go`: Tests error responses, including storage refusals wrapped by callers.
+- `git_remotes.go`: Handles git remote configuration and synchronization.
+- `github_webhook.go`: Handles GitHub webhook events for sync-on-push.
+- `github_webhook_test.go`: Tests for GitHub webhook handler: signature verification and push event processing.
+- `health.go`: Handles health check endpoints.
+- `health_test.go`: Tests for the health check handler.
+- `invitations.go`: Creates, previews, revokes, emails, and durably accepts bearer or verified-recipient invitation links.
+- `keyed_mutex.go`: Provides short-lived per-resource locks for idempotent creation handlers.
+- `keyed_mutex_test.go`: Tests that resource creation locks isolate keys and release queued callers.
+- `memberships.go`: Handles workspace switching and membership settings.
+- `nodes.go`: Handles hierarchical nodes and revision-conditional page, table, and record mutations.
+- `nodes_test.go`: Tests for node/page API handlers.
+- `notifications.go`: Handles notification API endpoints.
+- `notify.go`: Central notification dispatcher called from existing handlers.
+- `notion_import.go`: Handles Notion import endpoints for creating workspaces from Notion data.
+- `notion_import_test.go`: Tests Notion import retirement and generation-safe replacement of cached document snapshots.
+- `oauth.go`: Handles OAuth authentication, independent primary-address proof, and invitation-bound identity linking.
+- `oauth_test.go`: Tests for OAuth login, account-linking state binding, and email trust.
+- `oauth_testmode.go`: Provides the fake OAuth login handler an e2e build selects.
+- `organizations.go`: Handles organization management endpoints.
+- `search.go`: Handles full-text search endpoints.
+- `server.go`: Validates and publishes persisted server settings for global administrators.
+- `server_test.go`: Tests complete settings updates, rejection isolation, and live runtime controls.
+- `services.go`: Owns handler services and publishes scoped workspace projection effects with bounded summary ancestry.
+- `services_test.go`: Tests workspace creation that releases its slot on failure, and the lifecycle of background work owned by handler services.
+- `sse.go`: Streams workspace events to a client while its login, membership and role stay as admitted.
+- `sse_test.go`: Tests workspace event frames, heartbeats, write bounds, the connection cap, and the end of streams whose access changed.
+- `users.go`: Handles user management endpoints.
+- `views.go`: Handles view operations.
+- `views_test.go`: Tests for table views API handlers.

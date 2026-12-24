@@ -1,0 +1,51 @@
+# ProseMirror editor: block views, commands, keymaps, drag and drop, Markdown parsing, slash commands, toolbar
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `BlockContextMenu.module.css`: Block context menu container styles
+- `BlockContextMenu.tsx`: Editor-specific block context menu component.
+- `BlockNodeView.test.ts`: Tests block rendering, live Mermaid edits, and native DOM reconciliation with code whitespace preservation.
+- `BlockNodeView.ts`: ProseMirror flat block views with drag handles and live Pele previews for Mermaid code.
+- `ConflictRecovery.module.css`: Responsive changed-region highlights, overlap navigation, and editable recovery comparisons.
+- `ConflictRecovery.tsx`: Highlights authoritative merge regions, navigates unresolved overlaps, and preserves editable recovery results.
+- `Editor.module.css`: WYSIWYG editor styling using ProseMirror
+- `Editor.tsx`: ProseMirror editor with mapped asynchronous insertions and guarded mode changes.
+- `EditorDropIndicator.module.css`: Styles for EditorDropIndicator - visual feedback during block drag-and-drop
+- `EditorDropIndicator.tsx`: Editor drop indicator component that renders during block drag-and-drop.
+- `EditorToolbar.test.tsx`: Exercises toolbar formatting and list transitions with a real ProseMirror state in jsdom.
+- `EditorToolbar.tsx`: Floating editor toolbar with formatting buttons (appears on text selection).
+- `IconPicker.module.css`: Styles for the IconPicker component.
+- `IconPicker.tsx`: Icon picker component for selecting emoji (Noto Color Emoji) or Material Symbols icons.
+- `PageHeader.module.css`: Styles for the PageHeader component.
+- `PageHeader.tsx`: Page header component: cover image and icon display with edit UX.
+- `SlashCommandMenu.tsx`: Slash commands with owned asynchronous subpage insertion and saved navigation follow-up.
+- `blockCommands.test.ts`: Tests for ProseMirror block commands.
+- `blockCommands.ts`: ProseMirror commands for block operations: delete, duplicate, convert, indent/outdent, and toggle task.
+- `blockDragPlugin.ts`: ProseMirror plugin for block-level drag-and-drop functionality.
+- `blockInputRules.test.ts`: Tests for ProseMirror block input rules.
+- `blockInputRules.ts`: Input rules for flat block editor.
+- `blockKeymap.test.ts`: Tests for block editor keyboard shortcuts.
+- `blockKeymap.ts`: Keyboard bindings for flat block editor.
+- `blockSelectionPlugin.ts`: ProseMirror plugin that applies visual styling to multi-block selections via decorations.
+- `dom-parser.test.ts`: Unit tests for DOM parsing utilities.
+- `dom-parser.ts`: DOM parsing utilities for converting pasted/loaded HTML to flat block format.
+- `dropUploadPlugin.ts`: ProseMirror plugin for drag-and-drop file upload support.
+- `invalidLinkPlugin.ts`: ProseMirror plugin for highlighting invalid (broken) internal page links.
+- `markdown-parser.test.ts`: Unit tests for markdown parser: converting markdown to flat blocks.
+- `markdown-parser.ts`: Markdown-to-flat-blocks parser: converts markdown to ProseMirror document with flat block structure.
+- `markdown-serializer.test.ts`: Unit tests for markdown serializer: converting flat blocks back to markdown.
+- `markdown-serializer.ts`: Flat-blocks-to-markdown serializer: reconstructs nested markdown from flat block structure.
+- `markdown-utils.test.ts`: Unit tests for markdown utility functions.
+- `markdown-utils.ts`: Utility functions for asset URL handling in markdown content.
+- `markdown.bench.ts`: Benchmarks markdown parsing and serialization round-trips on a realistic document.
+- `nested-schema.ts`: ProseMirror schema extending markdown base with list nodes, underline, and strikethrough marks.
+- `numberCounterPlugin.ts`: ProseMirror plugin that auto-numbers numbered list blocks based on indentation level.
+- `prosemirror-config.test.ts`: Unit tests for prosemirror-config: verifies undo/redo keybindings are wired.
+- `prosemirror-config.ts`: Configures flat block editing with plugins, keymaps, and code whitespace preservation.
+- `schema.test.ts`: Tests for the block editor schema.
+- `schema.ts`: Flat block schema for uniform drag-drop block editor.
+- `slashCommandPlugin.ts`: ProseMirror plugin for detecting "/" slash commands and tracking menu state.
+- `slashCommands.test.ts`: Unit tests for slash commands.
+- `slashCommands.ts`: Slash command registry defining available block types for the editor menu.
+- `useAssetUpload.test.tsx`: Tests that a refused asset upload reports the server's reason.
+- `useAssetUpload.ts`: Hook for uploading assets to a node via multipart form data.

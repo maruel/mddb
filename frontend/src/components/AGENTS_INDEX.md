@@ -1,0 +1,68 @@
+# UI components: auth, invitations, sidebar, table views, Markdown preview, notifications, modals, Notion import
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AcceptInvitation.module.css`: Public invitation details, inline sign-in, and explicit membership acceptance.
+- `AcceptInvitation.test.tsx`: Tests invitation recovery, partial membership feedback, and reactive error messages.
+- `AcceptInvitation.tsx`: Displays invitation scope, preserves sign-in context, and joins with the authenticated account.
+- `Auth.module.css`: Styles for the Auth component.
+- `Auth.test.tsx`: Tests for the Auth component.
+- `Auth.tsx`: Standalone and embedded sign-in forms preserving invite and device return paths.
+- `CreateOrgModal.module.css`: Styles for the CreateOrgModal component.
+- `CreateOrgModal.tsx`: Modal component for creating a new organization.
+- `CreateWorkspaceModal.module.css`: Styles for the CreateWorkspaceModal component.
+- `CreateWorkspaceModal.tsx`: Creates a workspace and retries activation without repeating acknowledged creation.
+- `ErrorBoundary.module.css`: Styles for the localized error-boundary recovery experience.
+- `ErrorBoundary.test.tsx`: Tests localized error-boundary recovery actions and diagnostic copying.
+- `ErrorBoundary.tsx`: Application error boundary with localized retry, reload, and diagnostic recovery actions.
+- `KeyboardShortcutsDialog.module.css`: Styles for the KeyboardShortcutsDialog component.
+- `KeyboardShortcutsDialog.tsx`: Modal reference for workspace navigation keyboard shortcuts.
+- `MarkdownPreview.module.css`: Styles for the MarkdownPreview component.
+- `MarkdownPreview.test.tsx`: Tests sanitized Markdown, asset URLs, diagram disclosure, and asynchronous preview replacement.
+- `MarkdownPreview.tsx`: Renders sanitized Markdown previews with lazy Pele diagrams and source disclosure.
+- `NotificationBell.module.css`: Notification bell icon with badge and dropdown panel.
+- `NotificationBell.test.tsx`: Tests for notification controls, keyboard dismissal, and trigger focus restoration.
+- `NotificationBell.tsx`: Bell icon with unread badge and notification dropdown panel.
+- `NotionImportBanner.module.css`: Styles for the NotionImportBanner component.
+- `NotionImportBanner.tsx`: Banner showing Notion import progress and completion status.
+- `NotionImportModal.module.css`: Styles for the NotionImportModal component.
+- `NotionImportModal.tsx`: Starts a Notion import and retries workspace activation without repeating the import.
+- `OAuthIcons.tsx`: SVG icons for OAuth providers (Google, Microsoft, GitHub) following official branding.
+- `PWAInstallBanner.module.css`: Styles for the PWAInstallBanner component.
+- `PWAInstallBanner.tsx`: Defers optional PWA installation prompts while users sign in or manage account security.
+- `Privacy.module.css`: Styles for the Privacy component.
+- `Privacy.tsx`: Privacy policy page component.
+- `RecordDetail.module.css`: Record detail slide-over panel styles.
+- `RecordDetail.tsx`: Record detail panel (slide-over) showing all fields of a record for editing.
+- `Sidebar.module.css`: Styles for the Sidebar component.
+- `Sidebar.tsx`: Sidebar navigation component containing workspace selection and page tree.
+- `SidebarNode.module.css`: Styles for the SidebarNode component.
+- `SidebarNode.test.tsx`: Unit tests for SidebarNode tree navigation, activation, moves, and sidebar data flow.
+- `SidebarNode.tsx`: Recursive component for rendering navigation tree nodes in the sidebar.
+- `TableBoard.module.css`: Kanban board view for table records.
+- `TableBoard.test.tsx`: Tests for the TableBoard (Kanban) view.
+- `TableBoard.tsx`: Kanban board view for table records, grouped by select/multi-select columns. Multi-select records appear in all matching groups (replace-all drag behavior).
+- `TableGallery.module.css`: Gallery view for table records, emphasizing images.
+- `TableGallery.test.tsx`: Tests for the TableGallery view.
+- `TableGallery.tsx`: Gallery view for table records, emphasizing images.
+- `TableList.module.css`: Styles for the TableList component.
+- `TableList.tsx`: List view for table records, displaying each record as a compact horizontal row.
+- `TableTable.module.css`: Seamless table styling
+- `TableTable.test.tsx`: Tests for the TableTable view.
+- `TableTable.tsx`: Table view with inline editing.
+- `Terms.module.css`: Styles for the Terms component.
+- `Terms.tsx`: Terms of Service page component.
+- `TransientFeedback.module.css`: Fixed live-region feedback styles for transient workspace operation failures.
+- `TransientFeedback.test.tsx`: Tests that transient operation feedback announces errors without entering layout flow.
+- `TransientFeedback.tsx`: Fixed live-region feedback for transient workspace operation failures.
+- `UserMenu.module.css`: Styles for the UserMenu component.
+- `UserMenu.tsx`: Dropdown menu for user profile and logout.
+- `UserProfile.module.css`: Styles for the UserProfile component.
+- `UserProfile.tsx`: User profile page for managing personal settings.
+- `WorkspaceCreation.test.tsx`: Tests acknowledged workspace creation and import retry without repeating successful mutations.
+- `WorkspaceMenu.module.css`: Styles for the WorkspaceMenu component.
+- `WorkspaceMenu.tsx`: Dropdown menu for switching workspaces and accessing workspace settings.
+- `editor/AGENTS_INDEX.md`: ProseMirror editor: block views, commands, keymaps, drag and drop, Markdown parsing, slash commands, toolbar
+- `settings/AGENTS_INDEX.md`: Settings panels: profile, sessions, password, linked accounts, members, invitations, notifications, quotas, admin
+- `shared/AGENTS_INDEX.md`: Shared UI primitives: buttons, icon buttons, dialogs, menus, context menus, row handles
+- `table/AGENTS_INDEX.md`: Table view parts: cells, rows, field editors and values, filters, select options, column add, view tabs

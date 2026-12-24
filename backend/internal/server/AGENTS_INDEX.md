@@ -1,0 +1,68 @@
+# HTTP server: router, middleware, browser auth, device login, Go Mode MCP, SSE, voice gateway, bandwidth
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `bandwidth/limiter.go`: Egress bandwidth limiter: bytes per second, wait duration, live limit updates
+- `bandwidth/limiter_test.go`: Tests for egress bandwidth rate limiting.
+- `browser_auth.go`: Establishes browser-only sessions without exposing credentials to JavaScript or redirect URLs.
+- `browser_auth_test.go`: Tests HttpOnly browser transport, native-shaped cookie requests, CSRF protection, and authoritative credential selection.
+- `compress.go`: Response compression middleware for API endpoints.
+- `compress_test.go`: Tests the compression middleware: bodyless responses, flush and finalization errors.
+- `count_quota_test.go`: Tests count-limit refusals over HTTP: server and organization limits, released slots, invitation claims and imports.
+- `data/v2/audit.go`: Persisted device-login audit records in device-login-audit.jsonl.
+- `data/v2/schema.go`: Storage schema specification for the device-login audit log.
+- `decompress.go`: Request body decompression based on Content-Encoding.
+- `decompress_test.go`: Tests request body decompression and its errors for undecodable or unsupported encodings.
+- `device_login.go`: Mounts reusable device-login handlers behind mddb request limits.
+- `device_login_host.go`: Adapts device pairing to mddb accounts, session delivery and revocation, and durable audits.
+- `device_login_test.go`: Tests device pairing session parity, individual revocation, eligibility, limits, and durable audit failure.
+- `dto/v1/AGENTS_INDEX.md`: API v1 DTOs: requests, responses, validation, error codes, shared types, SDK spec
+- `gomode.go`: Owns mddb public MCP context, authorized workspace resources, and conversation-scoped streams.
+- `gomode_children.go`: Defines bounded child-list resource identities independently of canonical page bodies.
+- `gomode_children_test.go`: Tests bounded offscreen child-list windows, represented summary dependencies, and pre-read handoff.
+- `gomode_context.go`: Owns bounded conversation dependencies and reconciles typed invalidations with authorized read snapshots.
+- `gomode_context_test.go`: Tests pre-read dependency handoff, snapshot reconciliation, scope isolation, and lease-owned feed teardown.
+- `gomode_focus.go`: Retains bounded conversation workspace/node focus and rejects stale frontend selection publications.
+- `gomode_focus_test.go`: Tests bounded conversation focus leases, isolation, eviction, and cancellation.
+- `gomode_glasses.go`: Projects page Markdown into plain text and section positions for Go Mode glasses.
+- `gomode_glasses_test.go`: Tests private glasses text, section navigation, and authorization over MCP.
+- `gomode_projection.go`: Projects canonical bounded MCP node snapshots, continuation cursors, and resource addresses.
+- `gomode_projection_test.go`: Tests bounded MCP inventory, complete document continuation, wire compatibility, and subscription retirement.
+- `gomode_records.go`: Serves authorized bounded record/query resources and registers their actual table-data dependencies.
+- `gomode_records_test.go`: Tests actual record/query dependencies, saved-view windows, and canonical MCP tool/resource projections.
+- `gomode_schema_test.go`: Tests that MCP tool types stay apart from the API DTOs and results conform to their output schemas.
+- `gomode_sessions_test.go`: Tests authenticated MCP session persistence, owner isolation, and stream revocation over HTTP.
+- `gomode_test.go`: Tests authenticated Go Mode MCP reads and writes and embedded voice gateway access.
+- `gomode_updates.go`: Coalesces repeated workspace resource invalidations without delaying a target's first update.
+- `gomode_updates_linux_test.go`: Measures committed mutation fan-out through workspace registries and native/released MCP handlers.
+- `gomode_updates_test.go`: Tests immediate workspace invalidations, bounded repeated-target convergence, and gap ordering.
+- `handler_wrapper.go`: Provides middleware for standardizing HTTP handlers.
+- `handler_wrapper_test.go`: Tests request body decoding errors and benchmarks the body limit for read-only multipart transports.
+- `handlers/AGENTS_INDEX.md`: HTTP handlers: auth, OAuth, nodes, assets, invitations, organizations, notifications, Notion import, webhooks
+- `integration_test.go`: Integration tests for the HTTP server.
+- `invitation_security_test.go`: Tests recipient proof, bearer claim recovery, invitation previews, and scoped revocation.
+- `mcpschema/AGENTS_INDEX.md`: MCP wire types: nodes, records, resources, cursors, conversation context, workspace focus
+- `membership_roles_test.go`: Tests that role changes apply only to existing members, keep an organization owner, and bound guests.
+- `page_cas_test.go`: Tests conditional HTTP/MCP page and table mutations and rejected-write isolation.
+- `ratetier/config.go`: Defines rate limit tiers and routing rules.
+- `ratetier/config_benchmark_test.go`: Benchmarks authenticated route classification for read-only MCP POST requests.
+- `ratetier/config_test.go`: Tests rate limit tier configuration, request routing, and bucket keys.
+- `reqctx/context.go`: Carries validated identity, user-agent and parent-session metadata through request contexts.
+- `reqctx/context_test.go`: Tests for request context utilities.
+- `router.go`: HTTP router: /api/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
+- `router_test.go`: Tests router request policies, live settings, metadata, bandwidth and worker ownership.
+- `sdk_test.go`: SDK route coverage tests compare the generated client specification with registered wrapped endpoints.
+- `session_assets_test.go`: Tests parent-session asset links across credential transports, revocation, expiry, and membership loss.
+- `session_auth_test.go`: Tests mandatory JWT claims, persistent session binding, revocation, and authentication entrypoints.
+- `sse/broker.go`: Routes immutable workspace changes through one context-owned feed with shared screen framing and scoped gap recovery.
+- `sse/broker_test.go`: Tests for the SSE broker.
+- `static.go`: Precompressed static file handler for embedded frontend assets.
+- `static_test.go`: Tests cache headers and SPA fallback for precompressed embedded frontend assets.
+- `voice_external.go`: External voice gateway discovery and narrowly scoped, authenticated authorization.
+- `voice_external_test.go`: Tests external gateway discovery, authentication and independently verified narrow tokens.
+- `voice_gateway.go`: Bounds embedded voice sessions and binds their signaling routes to the mddb user and login lifetime.
+- `voice_gateway_test.go`: Tests mddb embedded voice gateway binding to mddb users, tickets, and revocable login lifetimes.
+- `voice_smoke_test.go`: Live Gemini voice turn through the mddb embedded gateway and workspace MCP tools.
+- `workspace_events_test.go`: Tests that membership, role and login changes end only the workspace SSE and MCP streams whose access they remove.
+- `workspace_history_test.go`: Tests saved workspace HTTP mutations, events, cache updates, and history health.
+- `workspace_quota_test.go`: Tests workspace quota transport errors and measures staged HTTP upload memory.
