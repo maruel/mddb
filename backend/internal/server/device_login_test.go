@@ -87,7 +87,7 @@ func TestDeviceLogin(t *testing.T) {
 		}
 	})
 	post := func(h http.Handler, name, body, token, csrf string) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, deviceLoginPrefix+name, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/devicelogin/v1/"+name, strings.NewReader(body))
 		r.RemoteAddr = "192.0.2.123:1234"
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("User-Agent", "Display browser")
@@ -135,10 +135,10 @@ func TestDeviceLogin(t *testing.T) {
 				host := &deviceCompletionHost{Host: &deviceLoginHost{services: env.services, config: hostcfg, auth: handlers.NewAuthHandler(env.services, hcfg)}, failure: failure, cancel: cancel, ip: netip.MustParseAddr("192.0.2.123")}
 				core := devicelogin.New(testlog.New(t), host)
 				mux := http.NewServeMux()
-				mux.HandleFunc("POST "+deviceLoginPrefix+"start", core.Start)
-				mux.HandleFunc("POST "+deviceLoginPrefix+"lookup", core.Lookup)
-				mux.HandleFunc("POST "+deviceLoginPrefix+"approve", core.Approve)
-				mux.HandleFunc("POST "+deviceLoginPrefix+"poll", core.Poll)
+				mux.HandleFunc("POST "+devicelogin.StartPath, core.Start)
+				mux.HandleFunc("POST "+devicelogin.LookupPath, core.Lookup)
+				mux.HandleFunc("POST "+devicelogin.ApprovePath, core.Approve)
+				mux.HandleFunc("POST "+devicelogin.PollPath, core.Poll)
 				code := start(t, mux)
 				detail := lookup(t, mux, code.UserCode, auth.Token)
 				if w := post(mux, "approve", `{"user_code":"`+code.UserCode+`","approve":true}`, auth.Token, detail.CSRFToken); w.Code != 200 {
@@ -146,7 +146,7 @@ func TestDeviceLogin(t *testing.T) {
 				}
 				afterPollInterval(t, func(t *testing.T) {
 					poll := func() {
-						r := httptest.NewRequestWithContext(ctx, http.MethodPost, deviceLoginPrefix+"poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
+						r := httptest.NewRequestWithContext(ctx, http.MethodPost, devicelogin.PollPath, strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
 						r.Header.Set("Content-Type", "application/json")
 						r.Header.Set("Accept-Encoding", "gzip")
 						w := http.ResponseWriter(httptest.NewRecorder())
@@ -208,7 +208,7 @@ func TestDeviceLogin(t *testing.T) {
 			t.Fatal(w.Body.String())
 		}
 		afterPollInterval(t, func(t *testing.T) {
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, deviceLoginPrefix+"poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, devicelogin.PollPath, strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
 			r.RemoteAddr = "192.0.2.123:1234"
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Accept-Encoding", "gzip")
@@ -251,9 +251,18 @@ func TestDeviceLogin(t *testing.T) {
 			if w.Code != 200 {
 				t.Fatalf("poll %d: %s", w.Code, w.Body)
 			}
-			var display dto.AuthResponse
-			if err := json.Unmarshal(w.Body.Bytes(), &display); err != nil {
+			var user dto.UserResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &user); err != nil {
 				t.Fatal(err)
+			}
+			display := dto.AuthResponse{User: &user}
+			for _, c := range w.Result().Cookies() {
+				if c.Name == handlers.SessionCookieName && c.HttpOnly {
+					display.Token = c.Value
+				}
+			}
+			if strings.Contains(w.Body.String(), display.Token) {
+				t.Fatal("poll body exposes the session credential")
 			}
 			if display.User.ID != auth.User.ID || display.Token == auth.Token {
 				t.Fatal("session identity/independence mismatch")

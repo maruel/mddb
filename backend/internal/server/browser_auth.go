@@ -14,8 +14,6 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/ratetier"
 )
 
-const browserDevicePoll = "/api/v1/auth/browser/device/poll"
-
 func wrapBrowserLogin[In any, PtrIn interface {
 	*In
 	dto.Validatable

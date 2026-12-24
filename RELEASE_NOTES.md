@@ -17,6 +17,7 @@
 
 ## Upgrading
 
+- Device sign-in moved to Go Mode's `/api/devicelogin/v1/` routes: `start`, `poll`, `lookup`, and `approve`. `/api/v1/auth/device/*` and `/api/v1/auth/browser/device/poll` are gone, and `poll` returns the user and sets the HttpOnly session cookie; no route returns the session token in the body. A browser still showing a device sign-in or approval page from before the upgrade fails until it reloads.
 - Building mddb now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
   `gpt-live`, `gemini-live-1`, `gemini-live-duplex`, and `qwen-audio-live` (and `media = "provider"` for direct provider media).

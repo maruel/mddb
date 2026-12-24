@@ -12,8 +12,6 @@ import (
 	"github.com/maruel/mddb/backend/internal/server/ratetier"
 )
 
-const deviceLoginPrefix = "/api/v1/auth/device/"
-
 func mountDeviceLogin(log *slog.Logger, mux *http.ServeMux, svc *handlers.Services, cfg *Config, hcfg *handlers.Config, authh *handlers.AuthHandler, limiters *ratetier.Limiters) {
 	core := devicelogin.New(log, &deviceLoginHost{services: svc, config: cfg, auth: authh})
 	for _, route := range []struct {
@@ -21,12 +19,11 @@ func mountDeviceLogin(log *slog.Logger, mux *http.ServeMux, svc *handlers.Servic
 		handler http.HandlerFunc
 		tier    *ratetier.Tier
 	}{
-		{deviceLoginPrefix + "start", core.Start, &limiters.Auth},
+		{devicelogin.StartPath, core.Start, &limiters.Auth},
 		// Polling is a read despite its private JSON body. The auth tier permits only five requests/minute.
-		{deviceLoginPrefix + "poll", core.Poll, &limiters.ReadUnauth},
-		{browserDevicePoll, core.Poll, &limiters.ReadUnauth},
-		{deviceLoginPrefix + "lookup", core.Lookup, &limiters.Auth},
-		{deviceLoginPrefix + "approve", core.Approve, &limiters.Auth},
+		{devicelogin.PollPath, core.Poll, &limiters.ReadUnauth},
+		{devicelogin.LookupPath, core.Lookup, &limiters.Auth},
+		{devicelogin.ApprovePath, core.Approve, &limiters.Auth},
 	} {
 		mux.HandleFunc("POST "+route.path, func(w http.ResponseWriter, r *http.Request) {
 			ctx := addRequestMetadataToContext(r.Context(), r)

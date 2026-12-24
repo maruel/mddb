@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@gomodedev/gomode": "github:gomodedev/gomode#b2c879593afe44fefdd7e8ebf564855a1e2d60ae",
+    "@gomodedev/gomode": "github:gomodedev/gomode#9b53affa38535b0058f5803b78cc9797ceea4d92",
     "@solid-primitives/i18n": "2.2.1",
     "@solidjs/router": "1.0.3",
     "dompurify": "3.5.0",
@@ -37,8 +37,7 @@
     "prosemirror-schema-list": "1.6.1",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.44.0",
-    "solid-js": "1.9.20",
-    "uqr": "0.1.3"
+    "solid-js": "1.9.20"
   },
   "devDependencies": {
     "@babel/core": "7.29.16",

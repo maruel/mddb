@@ -13,6 +13,8 @@ import (
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
+
+	"github.com/gomodedev/gomode/devicelogin"
 )
 
 func TestBrowserSessions(t *testing.T) {
@@ -149,7 +151,7 @@ func TestBrowserSessions(t *testing.T) {
 			}
 		}
 	}
-	if got, _, _ := request("POST", "/api/v1/auth/device/start", map[string]any{}, nil, "", "https://attacker.example", "cross-site"); got != 403 {
+	if got, _, _ := request("POST", devicelogin.StartPath, map[string]any{}, nil, "", "https://attacker.example", "cross-site"); got != 403 {
 		t.Fatalf("new unauth endpoint bypasses CSRF classifier: %d", got)
 	}
 	if got, _, _ := request("POST", "/api/v1/auth/browser/logout", nil, cookie, "", e.server.URL, "same-origin"); got != 200 {

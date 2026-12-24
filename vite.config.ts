@@ -14,8 +14,9 @@ import manifest from "./frontend/manifest.json" with { type: "json" };
 // BrowserVoiceRuntime, to the hash of the chunk importing it
 // (getChunkImportMapKeySignatures in vite/src/node/plugins/importAnalysisBuild.ts),
 // so every Go Mode roll renamed the entry chunk even when no code changed.
-// Resolve Go Mode modules through the stable node_modules symlink instead. Its imports then resolve from the root node_modules, which
-// must hold Go Mode's dependencies; a missing one fails the build.
+// Resolve Go Mode modules through the stable node_modules symlink instead, and resolve their own imports from the
+// package's real directory, where pnpm links Go Mode's dependencies. resolve.dedupe keeps the shared Solid packages
+// single.
 function stableGomodeIds(): Plugin {
   const link = resolve(import.meta.dirname, "node_modules/@gomodedev/gomode");
   const real = realpathSync(link);
@@ -23,10 +24,9 @@ function stableGomodeIds(): Plugin {
     name: "mddb:stable-gomode-ids",
     enforce: "pre",
     async resolveId(source, importer, options) {
-      if (!source.startsWith("@gomodedev/gomode") && !importer?.includes("/node_modules/@gomodedev/gomode/")) {
-        return null;
-      }
-      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+      const realImporter = importer?.startsWith(`${link}/`) ? real + importer.slice(link.length) : undefined;
+      if (!source.startsWith("@gomodedev/gomode") && realImporter === undefined) return null;
+      const r = await this.resolve(source, realImporter ?? importer, { ...options, skipSelf: true });
       if (r === null || r.external || !r.id.startsWith(`${real}/`)) return r;
       return { ...r, id: link + r.id.slice(real.length) };
     },
@@ -102,8 +102,8 @@ export default defineConfig({
   root: "frontend",
   cacheDir: "../node_modules/.vite",
   resolve: {
-    // A duplicated solid-js copy breaks reactivity signal identity at runtime.
-    dedupe: ["solid-js"],
+    // A duplicated solid-js or router copy breaks signal identity or router context at runtime.
+    dedupe: ["@solidjs/router", "solid-js"],
     alias: {
       "@sdk": resolve(import.meta.dirname, "sdk/mddb/ts/v1"),
     },

@@ -26,26 +26,6 @@
   line-height: 1.2;
 }
 
-.shell > p {
-  margin-bottom: var(--s-2);
-}
-
-.shell > a {
-  color: var(--c-text-accent);
-  text-underline-offset: 0.2em;
-}
-
-.accountButton {
-  min-height: 3rem;
-  padding: var(--s-2) var(--s-3);
-  font: inherit;
-  color: var(--c-text);
-  cursor: pointer;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-}
-
 .shell :focus-visible {
   outline: 3px solid var(--c-border-focus);
   outline-offset: 3px;

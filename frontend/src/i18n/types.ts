@@ -71,52 +71,12 @@ export interface Dictionary {
   };
 
   deviceLogin: {
-    newCode: string;
-    checkSignIn: string;
-    throttled: string;
-    approvalThrottled: string;
-    audit: string;
-    approvalAudit: string;
-    session: string;
-    delivery: string;
-    approvalDelivery: string;
-    approvalNetwork: string;
-    changed: string;
-    decided: string;
-    login: string;
-    ineligible: string;
-    disabled: string;
-    network: string;
-    account: string;
-    changeAccount: string;
     expires: string;
     sessions: string;
     signOutSession: string;
     sessionsError: string;
-
     start: string;
-    starting: string;
-    instructions: string;
-    qrCode: string;
-    pending: string;
-    approved: string;
-    denied: string;
-    expired: string;
-    error: string;
-    remaining: string;
-    code: string;
-    retry: string;
-    checking: string;
-    tooLong: string;
     approvalTitle: string;
-    approve: string;
-    warning: string;
-    approvalApproved: string;
-    approvalError: string;
-    approvalExpired: string;
-    device: string;
-    address: string;
-    requested: string;
   };
 
   auth: {

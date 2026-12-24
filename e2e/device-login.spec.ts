@@ -43,7 +43,7 @@ test("another-device login preserves user permissions and supports individual re
     await expect(input).toHaveAttribute("inputmode", "text");
     let lookups = 0;
     approver.on("request", (req) => {
-      if (req.url().endsWith("/auth/device/lookup")) lookups++;
+      if (req.url().endsWith("/api/devicelogin/v1/lookup")) lookups++;
     });
     const value = await code.innerText();
     const raw = value.replace(/-/g, "").toLowerCase();
@@ -61,7 +61,7 @@ test("another-device login preserves user permissions and supports individual re
     await approver.getByRole("button", { name: "Approve sign-in", exact: true }).focus();
     await approver.screenshot({ path: test.info().outputPath("device-approve-320.png"), fullPage: true });
     await expect(display.getByText("Waiting for approval…")).toBeVisible();
-    const pollResponse = display.waitForResponse((r) => r.url().endsWith("/auth/browser/device/poll") && r.ok());
+    const pollResponse = display.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/poll") && r.ok());
     await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
     await expect(approver.getByText("Sign-in approved. You can close this page.")).toBeVisible();
     const response = await pollResponse;
@@ -112,7 +112,7 @@ test("signed-out approval from the QR address returns with the code filled in an
   try {
     const display = await displayContext.newPage();
     const approver = await approverContext.newPage();
-    const started = display.waitForResponse((r) => r.url().endsWith("/auth/device/start"));
+    const started = display.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/start"));
     await display.goto("/device-login");
     const response = await started;
     expect(response.status()).toBe(200);
@@ -219,8 +219,8 @@ test("approval cannot use a replacement session for the same account", async ({ 
   try {
     const approver = await context.newPage();
     await gotoWithSession(approver, token, "/device");
-    const started = await readDeviceLoginCode(await request.post("/api/v1/auth/device/start", { data: {} }));
-    const checked = approver.waitForResponse((response) => response.url().endsWith("/auth/device/lookup"));
+    const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
+    const checked = approver.waitForResponse((response) => response.url().endsWith("/api/devicelogin/v1/lookup"));
     await approver.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
     const proof = await readDeviceLoginProof(await checked);
     await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
@@ -243,13 +243,13 @@ test("approval cannot use a replacement session for the same account", async ({ 
     expect((await createClient(context.request).getMe()).session_id).toBe(replacement.user?.session_id);
     // Independently exercise the server pin boundary: bypassing the browser's
     // fresh identity check must still reject a stale session.
-    const stale = await context.request.post("/api/v1/auth/device/approve", {
+    const stale = await context.request.post("/api/devicelogin/v1/approve", {
       headers: { "X-MDDB-Session": original.session_id ?? "", Origin: "http://localhost:8080" },
       data: { user_code: started.user_code, approve: true },
     });
     expect(stale.status()).toBe(401);
     for (const pin of ["", replacement.user?.session_id ?? ""]) {
-      const replay = await context.request.post("/api/v1/auth/device/approve", {
+      const replay = await context.request.post("/api/devicelogin/v1/approve", {
         headers: { "X-MDDB-Session": pin, "X-Device-Login-CSRF": proof.csrf_token, Origin: "http://localhost:8080" },
         data: { user_code: started.user_code, approve: true },
       });
@@ -268,7 +268,7 @@ test("display failures offer explicit localized recovery without replaying decis
   const displayContext = await browser.newContext({ viewport: { width: 320, height: 960 } });
   try {
     const display = await displayContext.newPage();
-    await display.route("**/auth/device/start", (route) =>
+    await display.route("**/api/devicelogin/v1/start", (route) =>
       route.fulfill({
         json: {
           device_code: "private-test-secret",
@@ -283,12 +283,12 @@ test("display failures offer explicit localized recovery without replaying decis
     for (const [error, message] of [
       ["expired_token", "This code expired. Create a new code."],
       ["access_denied", "Sign-in denied."],
-      ["rate_limited", "Too many attempts. Wait 600 seconds before creating a new code."],
+      ["rate_limited", "Too many attempts. Wait ten minutes before creating a new code."],
       ["audit_failed", "Sign-in could not be recorded. Create a new code."],
       ["session_failed", "A session could not be completed. Create a new code."],
       ["network", "Sign-in could not be confirmed. Check whether this browser is signed in, or create a new code."],
     ]) {
-      await display.route("**/auth/browser/device/poll", (route) =>
+      await display.route("**/api/devicelogin/v1/poll", (route) =>
         error === "network"
           ? route.abort()
           : route.fulfill({ status: error === "rate_limited" ? 429 : 400, json: { error } }),
@@ -299,7 +299,7 @@ test("display failures offer explicit localized recovery without replaying decis
       if (error === "network")
         await expect(display.getByRole("button", { name: "Check sign-in", exact: true })).toBeVisible();
       expect(await display.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await display.unroute("**/auth/browser/device/poll");
+      await display.unroute("**/api/devicelogin/v1/poll");
     }
     await display.getByRole("button", { name: "Check sign-in", exact: true }).click();
     await expect(display.getByRole("status")).toHaveText(
@@ -350,14 +350,14 @@ test("approval failures offer explicit localized recovery without replaying deci
       ["network", "Your decision could not be confirmed. Check the code again, and check the other device."],
     ]) {
       const lookupFailure = error === "expired_token" || error === "rate_limited";
-      await approver.route("**/auth/device/lookup", (route) =>
+      await approver.route("**/api/devicelogin/v1/lookup", (route) =>
         route.fulfill(
           lookupFailure
             ? { status: error === "rate_limited" ? 429 : 400, headers: { "Retry-After": "60" }, json: { error } }
             : { json: details },
         ),
       );
-      await approver.route("**/auth/device/approve", (route) =>
+      await approver.route("**/api/devicelogin/v1/approve", (route) =>
         error === "network" ? route.abort() : route.fulfill({ status: 500, json: { error } }),
       );
       await approver.goto("/device");
@@ -366,8 +366,8 @@ test("approval failures offer explicit localized recovery without replaying deci
       await expect(approver.getByRole("status")).toHaveText(message ?? "");
       await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
       expect(await approver.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await approver.unroute("**/auth/device/lookup");
-      await approver.unroute("**/auth/device/approve");
+      await approver.unroute("**/api/devicelogin/v1/lookup");
+      await approver.unroute("**/api/devicelogin/v1/approve");
     }
   } finally {
     await approverContext.close();
@@ -472,14 +472,14 @@ test("fresh approval probe losing its session returns to sign-in without a decis
   try {
     const page = await context.newPage();
     await gotoWithSession(page, token, "/device");
-    const started = await readDeviceLoginCode(await request.post("/api/v1/auth/device/start", { data: {} }));
+    const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
     await page.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
     await context.clearCookies();
     await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
-    const pending = await request.post("/api/v1/auth/device/lookup", {
+    const pending = await request.post("/api/devicelogin/v1/lookup", {
       headers: { Authorization: `Bearer ${token}` },
       data: { user_code: started.user_code },
     });
@@ -503,7 +503,7 @@ test("a delayed signed-out probe rediscovers a replacement cookie before settlin
   try {
     const page = await context.newPage();
     await gotoWithSession(page, token, "/device");
-    const started = await readDeviceLoginCode(await request.post("/api/v1/auth/device/start", { data: {} }));
+    const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
     await page.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
     await context.clearCookies();

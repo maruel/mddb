@@ -133,15 +133,14 @@ type deviceSession struct {
 }
 
 func (s *deviceSession) SessionID() string { return s.id.String() }
+
+// WriteResponse delivers the credential only as the HttpOnly session cookie, as browser login does.
 func (s *deviceSession) WriteResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
-	if s.request.URL.Path == browserDevicePoll {
-		if err := s.config.WriteSessionCookie(w, s.response.Token); err != nil {
-			return err
-		}
-		return json.MarshalWrite(w, s.response.User)
+	if err := s.config.WriteSessionCookie(w, s.response.Token); err != nil {
+		return err
 	}
-	return json.MarshalWrite(w, s.response)
+	return json.MarshalWrite(w, s.response.User)
 }
 func (s *deviceSession) Revoke(ctx context.Context) error {
 	defer commitDBIfMutating(ctx, s.request, s.services.RootRepo, handlers.GitAuthor(s.user))
