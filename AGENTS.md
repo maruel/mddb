@@ -28,30 +28,41 @@ When changing user-visible behavior or a host contract, record the outcome and a
 in [RELEASE_NOTES.md](RELEASE_NOTES.md) in the same change. Edits to `docs.mddb.app` go live
 immediately, so queue guide edits for unreleased behavior by page under `## Documentation updates`.
 
-## Versioned Contracts
+## Contract Changes
 
-Every wire API and serialized format has a version. Wire APIs are HTTP routes, SSE events, MCP tools, resources
-and cursors, and SDK types. Serialized formats are the workspace files, JSONL tables, configuration, caches,
-cookies, and browser storage that mddb writes. A route path, file path, or `version` field holds the version; a
-format without one is version 1.
+Wire APIs change in place. Wire APIs are HTTP routes, SSE events, MCP tools, resources and cursors, and SDK types.
+A change keeps the version that a route path or `version` field holds, except a version that a client checks for an
+exact match, such as a WebSocket subprotocol: bump it on a break and serve only the new one, so an older client
+refuses cleanly.
 
-A breaking change ships as version N+1 beside version N:
+- Change the contract, its server, its clients, and the generated SDKs in the same change. Do not add vN+1 beside
+  vN, an adapter for an older client, or a `TODO(YYYY-MM-DD): delete vN` marker. A client on an older build fails
+  until it reloads or updates.
+- `make fix` and `make verify` reject an SDK change that breaks the API version released in the most recent tag
+  reachable from `HEAD`. To accept the break, set `AcceptBreaks` in the `SDKAPI` of the owning `sdk.go`, such as
+  `backend/internal/server/dto/v1/sdk.go`. `go doc github.com/maruel/apisdkgen/apispec.AcceptedBreaks` describes
+  its fields.
 
-- Breaking: remove or rename a field, route, or enum value; change a type, unit, or meaning; make an optional
-  field required; reject input that version N accepts. Adding an optional field or a route, or changing a
-  default, is not breaking.
-- Copy the vN package to vN+1 and change the copy. API DTOs live in `backend/internal/server/dto/vN`; persisted
-  schemas live in `data/vN` beneath their owner, such as `backend/internal/storage/identity/data/v1`.
+Persisted data stays readable. Persisted data is the workspace files, JSONL tables, configuration, caches, cookies,
+and browser storage that a released mddb wrote. A file path or `version` field holds its version; a format without
+one is version 1. A breaking change ships as version N+1 beside version N:
+
+- Breaking: remove or rename a field or enum value; change a type, unit, or meaning; make an optional field
+  required; reject data that version N accepts. Adding an optional field or changing a default is not breaking.
+- Copy the `data/vN` package to `data/vN+1` and change the copy. Persisted schemas live in `data/vN` beneath their
+  owner, such as `backend/internal/storage/identity/data/v1`.
 - Each `data/vN` package declares its persisted root types as `Storage` in `schema.go`. `make fix` regenerates
   `schema.json` beside it; it and `make verify` reject a change that stops the reader from accepting data written by
   the previous release tag. JSON readers and writers use `encoding/json/v2`.
 - Use the vN types directly. Do not declare type, constant, or variable aliases or forwarding wrappers for them;
   saving churn does not justify an alias.
-- Move clients and writers to vN+1. Serve and read vN through an adapter over the current implementation.
-- Mark each vN declaration and adapter with
+- Move writers to vN+1. Read vN, or migrate it to vN+1, through an adapter over the current implementation.
+- Delete vN, with its adapter and tests, only once no vN data can remain: a migration rewrote it, or its retention
+  expired. Mark that vN declaration and adapter with
   `TODO(YYYY-MM-DD): delete vN once this date has passed and two release tags contain vN+1.` The date is the commit
-  date plus 7 days. Count tags with `git fetch --tags origin && git tag --contains <commit that added vN+1>`.
-- When both conditions hold, delete vN with its adapter, tests, and generated SDK.
+  date plus 7 days, or the end of the retention if later. Count tags with
+  `git fetch --tags origin && git tag --contains <commit that added vN+1>`.
+- Keep the reader of vN data that nothing rewrites or expires, without a date marker.
 
 ## Roll Go Mode
 
