@@ -21,13 +21,30 @@ regenerates declarations. Do not edit generated declarations by hand.
 
 ## Go Mode
 
-`@gomodedev/gomode` is pinned to a git commit in `package.json`. To exercise a local gomode checkout, pack it
-rather than linking it: `pnpm link ../gomode` resolves gomode's own `@solidjs/router` and `solid-js` copies,
-so the app runs against a second router instance and the tests fail. In the gomode checkout run
-`pnpm pack --pack-destination /tmp`, then in mddb run
-`pnpm add @gomodedev/gomode@file:/tmp/gomodedev-gomode-0.1.0.tgz`. Restore the pinned dependency and lockfile
-before committing with `git checkout -- package.json pnpm-lock.yaml && pnpm install --frozen-lockfile`. Do not
-commit a local override.
+`@gomodedev/gomode` is pinned to a git commit in `package.json`. Link a local checkout to test unreleased Go
+Mode frontend changes:
+
+```bash
+cd ~/src/gomode
+pnpm install
+cd ~/src/mddb
+pnpm link ../gomode
+make test
+```
+
+The link uses local TypeScript source, including uncommitted edits; Go Mode needs no separate frontend build.
+The linked checkout carries its own `solid-js` and `@solidjs/router` copies. Vite's `resolve.dedupe` and the
+`tests/setup-dom.ts` resolve hook load mddb's copies instead, so keep both.
+
+pnpm 12 edits `pnpm-workspace.yaml` and `pnpm-lock.yaml` when linking. Restore the pinned dependency before
+committing or running release validation:
+
+```bash
+pnpm unlink @gomodedev/gomode
+```
+
+Check `git diff` after unlinking and preserve unrelated dependency edits. Do not commit the local override. Use
+`go.work` separately to test Go changes.
 
 ## Routing
 

@@ -267,5 +267,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/bench.ts`: Bench case collector for scripts/bench.ts. Bench files import `bench` and register
 - `tests/expect.ts`: Shared test facade: vitest's standalone expect/spy packages plus node:test fake timers,
 - `tests/session.ts`: Test support that answers the startup session probe from an /auth/me response.
-- `tests/setup-dom.ts`: Installs jsdom globals, the Solid TSX transform, and asset stubs before tests run.
+- `tests/setup-dom.ts`: Installs shared Solid/router runtimes, jsdom globals, the Solid TSX transform, and asset stubs before tests run.
 - `tests/wire.ts`: Test support that encodes API responses as the server writes them.

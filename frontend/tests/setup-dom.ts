@@ -1,4 +1,4 @@
-// Installs jsdom globals, the Solid TSX transform, and asset stubs before tests run.
+// Installs shared Solid/router runtimes, jsdom globals, the Solid TSX transform, and asset stubs before tests run.
 // Loaded via `node --test --import ./frontend/tests/setup-dom.ts` so every test-file child
 // process gets a DOM before module evaluation, like vitest's environment: "jsdom".
 import { readFileSync } from "node:fs";
@@ -125,6 +125,11 @@ const isStubbedSpecifier = (specifier: string): boolean => {
 // esbuild cannot compile Solid's JSX, and solid-js ships no jsx-runtime functions.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Match Vite's resolve.dedupe when gomode is linked from a sibling checkout: resolve
+    // from mddb's install so gomode's own devDependency copies never load a second runtime.
+    if (specifier === "@solidjs/router" || specifier === "solid-js" || specifier.startsWith("solid-js/")) {
+      return nextResolve(specifier, { ...context, parentURL: import.meta.url });
+    }
     if (isStubbedSpecifier(specifier)) {
       return { url: `test-asset:${specifier}`, shortCircuit: true };
     }
