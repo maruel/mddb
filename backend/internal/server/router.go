@@ -184,15 +184,15 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	base := strings.TrimRight(cfg.BaseURL, "/")
 	var providers []identityv1.OAuthProvider
 	if cfg.OAuth.GoogleClientID != "" && cfg.OAuth.GoogleClientSecret != "" {
-		oh.AddProvider(identityv1.OAuthProviderGoogle, cfg.OAuth.GoogleClientID, cfg.OAuth.GoogleClientSecret, base+"/api/v1/auth/oauth/google/callback")
+		oh.AddProvider(identityv1.OAuthProviderGoogle, cfg.OAuth.GoogleClientID, cfg.OAuth.GoogleClientSecret, base+handlers.OAuthCallbackPath(identityv1.OAuthProviderGoogle))
 		providers = append(providers, identityv1.OAuthProviderGoogle)
 	}
 	if cfg.OAuth.MSClientID != "" && cfg.OAuth.MSClientSecret != "" {
-		oh.AddProvider(identityv1.OAuthProviderMicrosoft, cfg.OAuth.MSClientID, cfg.OAuth.MSClientSecret, base+"/api/v1/auth/oauth/microsoft/callback")
+		oh.AddProvider(identityv1.OAuthProviderMicrosoft, cfg.OAuth.MSClientID, cfg.OAuth.MSClientSecret, base+handlers.OAuthCallbackPath(identityv1.OAuthProviderMicrosoft))
 		providers = append(providers, identityv1.OAuthProviderMicrosoft)
 	}
 	if cfg.OAuth.GitHubClientID != "" && cfg.OAuth.GitHubClientSecret != "" {
-		oh.AddProvider(identityv1.OAuthProviderGitHub, cfg.OAuth.GitHubClientID, cfg.OAuth.GitHubClientSecret, base+"/api/v1/auth/oauth/github/callback")
+		oh.AddProvider(identityv1.OAuthProviderGitHub, cfg.OAuth.GitHubClientID, cfg.OAuth.GitHubClientSecret, base+handlers.OAuthCallbackPath(identityv1.OAuthProviderGitHub))
 		providers = append(providers, identityv1.OAuthProviderGitHub)
 	}
 	if len(providers) > 0 {
@@ -208,6 +208,10 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 		loginRedirect = toh.LoginRedirect
 	}
 
+	// OAuth browser navigations
+	mux.HandleFunc(handlers.OAuthStartPattern, loginRedirect)
+	mux.HandleFunc(handlers.OAuthCallbackPattern, oh.Callback)
+
 	// Auth endpoints - /api/v1/auth/*
 	// Public
 	mux.Handle("POST /api/v1/auth/login", WrapWithSvc(authh.Login, svc, hcfg, limiters))
@@ -221,8 +225,6 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	mux.Handle("POST /api/v1/auth/invitations/ws/accept", WrapAuth(ih.AcceptWSInvitation, svc, hcfg, limiters))
 	mux.HandleFunc("GET /api/v1/auth/email/verify", authh.VerifyEmailRedirect)
 	mux.Handle("GET /api/v1/auth/providers", Wrap(oh.ListProviders, hcfg, limiters))
-	mux.HandleFunc("GET /api/v1/auth/oauth/{provider}", loginRedirect)
-	mux.HandleFunc("GET /api/v1/auth/oauth/{provider}/callback", oh.Callback)
 	// Authenticated
 	mux.Handle("GET /api/v1/auth/me", WrapAuth(authh.GetMe, svc, hcfg, limiters))
 	mux.Handle("GET /api/v1/auth/session", WrapOptionalAuth(authh.GetSession, svc, hcfg, limiters))

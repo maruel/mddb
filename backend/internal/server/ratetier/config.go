@@ -112,7 +112,7 @@ func (l *Limiters) MatchUnauth(method, path string) *Tier {
 		return nil
 	}
 
-	// Auth endpoints (login, register, OAuth callbacks)
+	// Auth endpoints (login, register)
 	if isAuthEndpoint(method, path) {
 		return &l.Auth
 	}
@@ -160,24 +160,10 @@ func (l *Limiters) MatchAuth(method, path string) *Tier {
 }
 
 // isAuthEndpoint checks if the path is an authentication endpoint.
+//
+// Browser and bearer login share one per-IP authentication budget.
 func isAuthEndpoint(method, path string) bool {
-	if method != "POST" && method != "GET" {
-		return false
-	}
-
-	// Browser and bearer login share one per-IP authentication budget.
-	if method == "POST" {
-		if path == "/api/v1/auth/login" || path == "/api/v1/auth/register" || path == "/api/v1/auth/browser/login" || path == "/api/v1/auth/browser/register" {
-			return true
-		}
-	}
-
-	// GET /api/v1/auth/oauth/*/callback
-	if method == "GET" && strings.HasPrefix(path, "/api/v1/auth/oauth/") && strings.HasSuffix(path, "/callback") {
-		return true
-	}
-
-	return false
+	return method == "POST" && (path == "/api/v1/auth/login" || path == "/api/v1/auth/register" || path == "/api/v1/auth/browser/login" || path == "/api/v1/auth/browser/register")
 }
 
 // BuildKey creates a rate limit bucket key from scope, identifier, and tier name.

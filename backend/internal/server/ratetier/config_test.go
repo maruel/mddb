@@ -59,9 +59,8 @@ func TestLimiters(t *testing.T) {
 			{"POST", "/api/v1/auth/register", "auth"}, // Auth tier
 			{"POST", "/api/v1/auth/browser/login", "auth"},
 			{"POST", "/api/v1/auth/browser/register", "auth"},
-			{"GET", "/api/v1/auth/oauth/google/callback", "auth"}, // Auth tier (OAuth callback)
-			{"GET", "/api/v1/something", "read"},                  // Unauth read tier
-			{"GET", "/api/v1/pages/123", "read"},                  // Unauth read tier
+			{"GET", "/api/v1/something", "read"}, // Unauth read tier
+			{"GET", "/api/v1/pages/123", "read"}, // Unauth read tier
 		}
 
 		for _, tt := range tests {
@@ -140,9 +139,6 @@ func TestIsAuthEndpoint(t *testing.T) {
 	}{
 		{"POST", "/api/v1/auth/login", true},
 		{"POST", "/api/v1/auth/register", true},
-		{"GET", "/api/v1/auth/oauth/google/callback", true},
-		{"GET", "/api/v1/auth/oauth/microsoft/callback", true},
-		{"GET", "/api/v1/auth/oauth/github/callback", true},
 		{"GET", "/api/v1/auth/me", false},
 		{"POST", "/api/v1/pages", false},
 		{"GET", "/api/v1/pages", false},

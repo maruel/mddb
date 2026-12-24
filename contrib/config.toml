@@ -57,19 +57,19 @@
 
 [oauth.google]
 # Create an OAuth 2.0 Client ID at https://console.cloud.google.com/apis/credentials
-# Redirect URI: <base_url>/api/v1/auth/oauth/google/callback
+# Redirect URI: <base_url>/auth/google/callback
 #client_id = ""
 #client_secret = ""
 
 [oauth.microsoft]
 # Register an application at https://portal.azure.com/
-# Redirect URI: <base_url>/api/v1/auth/oauth/microsoft/callback
+# Redirect URI: <base_url>/auth/microsoft/callback
 #client_id = ""
 #client_secret = ""
 
 [oauth.github]
 # Create an OAuth App at https://github.com/settings/developers
-# Redirect URI: <base_url>/api/v1/auth/oauth/github/callback
+# Redirect URI: <base_url>/auth/github/callback
 #client_id = ""
 #client_secret = ""
 

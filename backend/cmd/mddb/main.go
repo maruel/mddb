@@ -48,6 +48,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage/content"
 	"github.com/maruel/mddb/backend/internal/storage/git"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
+	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 	"github.com/maruel/mddb/backend/internal/syncsvc"
 	"github.com/mattn/go-colorable"
 	"github.com/mattn/go-isatty"
@@ -626,7 +627,7 @@ func runOnboarding(cfgDir string, defaults *mddbv1.Server) error {
 	// Google OAuth
 	fmt.Println("\n--- Google OAuth Setup ---")
 	fmt.Println("To use Google login, create a project at https://console.cloud.google.com/apis/credentials")
-	fmt.Printf("Configure an OAuth 2.0 Client ID with redirect URI: %s/api/v1/auth/oauth/google/callback\n", displayBaseURL)
+	fmt.Printf("Configure an OAuth 2.0 Client ID with redirect URI: %s%s\n", displayBaseURL, handlers.OAuthCallbackPath(identityv1.OAuthProviderGoogle))
 	google, err := promptCredentials(reader, "Google")
 	if err != nil {
 		return err
@@ -635,7 +636,7 @@ func runOnboarding(cfgDir string, defaults *mddbv1.Server) error {
 	// Microsoft OAuth
 	fmt.Println("\n--- Microsoft OAuth Setup ---")
 	fmt.Println("To use Microsoft login, register an app at https://portal.azure.com/")
-	fmt.Printf("Configure a redirect URI: %s/api/v1/auth/oauth/microsoft/callback\n", displayBaseURL)
+	fmt.Printf("Configure a redirect URI: %s%s\n", displayBaseURL, handlers.OAuthCallbackPath(identityv1.OAuthProviderMicrosoft))
 	microsoft, err := promptCredentials(reader, "Microsoft")
 	if err != nil {
 		return err
@@ -644,7 +645,7 @@ func runOnboarding(cfgDir string, defaults *mddbv1.Server) error {
 	// GitHub OAuth
 	fmt.Println("\n--- GitHub OAuth Setup ---")
 	fmt.Println("To use GitHub login, create an OAuth App at https://github.com/settings/developers")
-	fmt.Printf("Configure a redirect URI: %s/api/v1/auth/oauth/github/callback\n", displayBaseURL)
+	fmt.Printf("Configure a redirect URI: %s%s\n", displayBaseURL, handlers.OAuthCallbackPath(identityv1.OAuthProviderGitHub))
 	github, err := promptCredentials(reader, "GitHub")
 	if err != nil {
 		return err

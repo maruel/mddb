@@ -147,7 +147,7 @@ export default function Auth(props: AuthProps) {
                 const Icon = providerIcons[provider];
                 return (
                   <a
-                    href={`/api/v1/auth/oauth/${provider}${props.returnPath ? `?next=${encodeURIComponent(props.returnPath)}` : ""}`}
+                    href={`/auth/${provider}/start${props.returnPath ? `?next=${encodeURIComponent(props.returnPath)}` : ""}`}
                     class={config.style}
                     target="_self"
                   >

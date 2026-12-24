@@ -337,10 +337,10 @@ describe("Auth", () => {
 
     // Check OAuth links
     const googleLink = screen.getByText(/google/i);
-    expect(googleLink.getAttribute("href")).toBe("/api/v1/auth/oauth/google");
+    expect(googleLink.getAttribute("href")).toBe("/auth/google/start");
 
     const microsoftLink = screen.getByText(/microsoft/i);
-    expect(microsoftLink.getAttribute("href")).toBe("/api/v1/auth/oauth/microsoft");
+    expect(microsoftLink.getAttribute("href")).toBe("/auth/microsoft/start");
   });
 
   describe("provider sign-in failure", () => {

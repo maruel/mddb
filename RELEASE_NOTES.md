@@ -18,6 +18,7 @@
 
 ## Upgrading
 
+- OAuth sign-in moved out of the versioned API to the same layout as caic: a browser starts at `/auth/{provider}/start` and the provider returns to `/auth/{provider}/callback`. `/api/v1/auth/oauth/{provider}` and `/api/v1/auth/oauth/{provider}/callback` are gone, with no redirect. Before upgrading, add the new redirect address to each OAuth app, where `<base_url>` is `server.base_url`: Google, `<base_url>/auth/google/callback`, under Authorized redirect URIs of the OAuth 2.0 Client ID; Microsoft, `<base_url>/auth/microsoft/callback`, under the app registration's Web redirect URIs; GitHub, `<base_url>/auth/github/callback`, as an Authorization callback URL of the OAuth App. Remove the old `/api/v1/auth/oauth/{provider}/callback` address after the upgrade. A sign-in started before the upgrade fails; sign in again. `POST /api/v1/auth/oauth/link` and `/unlink` are unchanged.
 - Device sign-in moved to Go Mode's `/api/devicelogin/v1/` routes: `start`, `poll`, `lookup`, and `approve`. `/api/v1/auth/device/*` and `/api/v1/auth/browser/device/poll` are gone, and `poll` returns the user and sets the HttpOnly session cookie; no route returns the session token in the body. A browser still showing a device sign-in or approval page from before the upgrade fails until it reloads.
 - Building mddb now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
@@ -45,3 +46,7 @@
 - OpenAI Realtime voice lists no longer mark `alloy` as the default voice; the provider picks it.
 - A voice request to a model provider fails at once when the provider's `Retry-After` exceeds the 60-second retry
   budget or the request deadline, instead of sleeping first.
+
+## Documentation updates
+
+- Configuration guide: show each OAuth provider's redirect address as `<base_url>/auth/{provider}/callback`, such as `<base_url>/auth/google/callback`, wherever it lists `/api/v1/auth/oauth/{provider}/callback`.

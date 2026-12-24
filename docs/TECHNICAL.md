@@ -228,14 +228,16 @@ persisted session, its token hash, account, expiry and revocation state.
 
 ### OAuth2 Integration
 
-Supports Google and Microsoft OIDC flows.
+Supports Google, Microsoft, and GitHub sign-in.
 
-| Provider  | Endpoint                       | Scopes          |
-| --------- | ------------------------------ | --------------- |
-| Google    | `/api/v1/auth/oauth/google`    | profile, email  |
-| Microsoft | `/api/v1/auth/oauth/microsoft` | Azure AD common |
+| Provider  | Endpoint                | Scopes                |
+| --------- | ----------------------- | --------------------- |
+| Google    | `/auth/google/start`    | profile, email        |
+| Microsoft | `/auth/microsoft/start` | Azure AD common       |
+| GitHub    | `/auth/github/start`    | read:user, user:email |
 
-- **Callback handling**: `/api/v1/auth/oauth/{provider}/callback`
+- **Callback handling**: `/auth/{provider}/callback`, owned by
+  [`backend/internal/server/handlers/oauth.go`](../backend/internal/server/handlers/oauth.go)
 - **Account linking**: A new OAuth identity attaches to the account holding its email, or creates one, only when
   the provider verified the email: Google `verified_email`, a verified GitHub `/user/emails` entry, or a Microsoft
   ID-token `email` with `xms_edov` true. Otherwise the login fails with `EMAIL_NOT_VERIFIED`. A returning identity

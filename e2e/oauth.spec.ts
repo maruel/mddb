@@ -23,7 +23,7 @@ test.describe("OAuth Login", () => {
     // The e2e build swaps in fake providers, so OAuth buttons should be visible
     const googleButton = page.getByRole("link", { name: /google/i });
     await expect(googleButton).toBeVisible();
-    await expect(googleButton).toHaveAttribute("href", "/api/v1/auth/oauth/google");
+    await expect(googleButton).toHaveAttribute("href", "/auth/google/start");
   });
 
   test("providers endpoint returns configured providers", async ({ request }) => {
@@ -43,7 +43,7 @@ test.describe("OAuth Login", () => {
     await expect(googleButton).toBeVisible({ timeout: 5000 });
 
     // Verify the button has the correct href
-    await expect(googleButton).toHaveAttribute("href", "/api/v1/auth/oauth/google");
+    await expect(googleButton).toHaveAttribute("href", "/auth/google/start");
   });
 
   for (const provider of ["Google", "Microsoft"]) {
@@ -65,7 +65,7 @@ test.describe("OAuth Login", () => {
 
   test("a failed provider callback explains the failure on the login page", async ({ page }) => {
     // Without the state cookie of a started sign-in, the callback reports it as expired.
-    await page.goto("/api/v1/auth/oauth/google/callback?code=unused&state=unknown");
+    await page.goto("/auth/google/callback?code=unused&state=unknown");
 
     await expect(page.getByRole("heading", { name: /login|sign in/i })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveText("Sign-in timed out or started in another browser. Try again.");

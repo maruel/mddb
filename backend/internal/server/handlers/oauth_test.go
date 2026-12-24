@@ -174,7 +174,7 @@ func newOAuthTestEnv(t *testing.T, baseURL string) *oauthTestEnv {
 	svc := &Services{User: users, Session: sessions, RootRepo: root}
 	h := NewOAuthHandler(svc, &Config{ServerSettings: storage.NewServerSettings(serverCfg), BaseURL: baseURL})
 	for _, p := range providers {
-		h.AddProvider(p, "client", "secret", baseURL+"/api/v1/auth/oauth/"+string(p)+"/callback")
+		h.AddProvider(p, "client", "secret", baseURL+OAuthCallbackPath(p))
 	}
 	caller, err := users.Create("caller@example.com", "password123", "Caller", 0)
 	if err != nil {
@@ -190,7 +190,7 @@ func newOAuthTestEnv(t *testing.T, baseURL string) *oauthTestEnv {
 // loginRedirect starts a login with provider and returns the state sent to
 // the provider and the state cookie.
 func (e *oauthTestEnv) loginRedirect(t *testing.T, p identityv1.OAuthProvider) (string, *http.Cookie) {
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/"+string(p), http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/"+string(p)+"/start", http.NoBody)
 	r.SetPathValue("provider", string(p))
 	w := httptest.NewRecorder()
 	e.h.LoginRedirect(w, r)
@@ -237,7 +237,7 @@ func (e *oauthTestEnv) callback(t *testing.T, p identityv1.OAuthProvider, state 
 // callbackQuery runs the provider callback with the query the provider sends.
 func (e *oauthTestEnv) callbackQuery(t *testing.T, p identityv1.OAuthProvider, q url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: e.fake})
-	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/auth/oauth/"+string(p)+"/callback?"+q.Encode(), http.NoBody)
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, OAuthCallbackPath(p)+"?"+q.Encode(), http.NoBody)
 	r.SetPathValue("provider", string(p))
 	for _, c := range cookies {
 		r.AddCookie(c)
@@ -481,7 +481,7 @@ func TestOAuthHandler(t *testing.T) {
 				for _, returnPath := range []string{"/device", "/accept-invitation/org?token=organization-secret", "/accept-invitation/ws?token=workspace-secret"} {
 					t.Run(string(p)+returnPath, func(t *testing.T) {
 						e := newOAuthTestEnv(t, "https://mddb.example.com")
-						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/"+string(p)+"?next="+url.QueryEscape(returnPath), http.NoBody)
+						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/"+string(p)+"/start?next="+url.QueryEscape(returnPath), http.NoBody)
 						r.SetPathValue("provider", string(p))
 						w := httptest.NewRecorder()
 						e.h.LoginRedirect(w, r)
@@ -498,7 +498,7 @@ func TestOAuthHandler(t *testing.T) {
 			e := newOAuthTestEnv(t, "https://mddb.example.com")
 			for _, path := range []string{"https://evil.example/device", "//evil.example", "/\\evil", "/%5cevil", "/%2fevil", "/%252fevil", "/%00device", "/%0ddevice", "/%7fdevice", "/%", "device"} {
 				t.Run(path, func(t *testing.T) {
-					r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/google?next="+url.QueryEscape(path), http.NoBody)
+					r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/google/start?next="+url.QueryEscape(path), http.NoBody)
 					r.SetPathValue("provider", "google")
 					w := httptest.NewRecorder()
 					e.h.LoginRedirect(w, r)
@@ -701,7 +701,7 @@ func TestOAuthHandler(t *testing.T) {
 					want := "/accept-invitation/ws?oauth_error=CONFLICT&token=secret"
 					if failure == "cancelled" {
 						q := url.Values{"state": {state}, "error": {"access_denied"}}
-						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/github/callback?"+q.Encode(), http.NoBody)
+						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, OAuthCallbackPath(identityv1.OAuthProviderGitHub)+"?"+q.Encode(), http.NoBody)
 						r.SetPathValue("provider", "github")
 						r.AddCookie(cookie)
 						callback = httptest.NewRecorder()
@@ -1080,7 +1080,7 @@ func TestOAuthHandler(t *testing.T) {
 
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.fake.setEmail("new@example.com", false)
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/oauth/google?next=%2Fdevice%3Fuser_code%3DABCD", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/google/start?next=%2Fdevice%3Fuser_code%3DABCD", http.NoBody)
 				r.SetPathValue("provider", "google")
 				w := httptest.NewRecorder()
 				e.h.LoginRedirect(w, r)

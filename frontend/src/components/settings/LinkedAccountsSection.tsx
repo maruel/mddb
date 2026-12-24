@@ -140,7 +140,7 @@ export default function LinkedAccountsSection(props: Props) {
                       <Show when={props.returnPath && !user()?.email_verified}>
                         <a
                           class={styles.linkButton}
-                          href={`/api/v1/auth/oauth/${provider.id}?next=${encodeURIComponent(props.returnPath || "")}`}
+                          href={`/auth/${provider.id}/start?next=${encodeURIComponent(props.returnPath || "")}`}
                         >
                           {t("invitations.verifyWithProvider")}
                         </a>

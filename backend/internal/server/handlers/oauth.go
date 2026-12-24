@@ -39,11 +39,31 @@ const (
 	// browser started. The callback accepts only the state it carries, which
 	// stops login CSRF and binds account linking to the user who requested it.
 	oauthStateCookie     = "mddb_oauth_state"
-	oauthStateCookiePath = "/api/v1/auth/oauth"
+	oauthStateCookiePath = oauthPathPrefix
 	oauthStateMaxAge     = 600 // seconds
 	linkingStatePrefix   = "link:"
 	loginStatePrefix     = "login:"
 )
+
+// oauthPathPrefix holds the browser OAuth navigations, /auth/{provider}/start
+// and /auth/{provider}/callback. They stay outside the versioned API because a
+// provider matches the registered redirect address exactly: an API version
+// bump must not force every operator to re-register it.
+const oauthPathPrefix = "/auth"
+
+// Route patterns of the browser OAuth navigations.
+const (
+	// OAuthStartPattern serves [OAuthHandler.LoginRedirect].
+	OAuthStartPattern = "GET " + oauthPathPrefix + "/{provider}/start"
+	// OAuthCallbackPattern serves [OAuthHandler.Callback]; see [OAuthCallbackPath].
+	OAuthCallbackPattern = "GET " + oauthPathPrefix + "/{provider}/callback"
+)
+
+// OAuthCallbackPath returns the path of provider's redirect address, which
+// each provider app registers as the BaseURL of [Config] followed by this path.
+func OAuthCallbackPath(provider identityv1.OAuthProvider) string {
+	return oauthPathPrefix + "/" + string(provider) + "/callback"
+}
 
 // OAuthHandler handles OAuth2 authentication for multiple providers.
 type OAuthHandler struct {

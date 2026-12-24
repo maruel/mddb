@@ -1094,8 +1094,50 @@ func TestIntegration(t *testing.T) {
 		if u.Host != "github.com" || !strings.HasPrefix(state, "link:"+auth.User.ID.String()+":github:") {
 			t.Errorf("redirect_url = %q", out.RedirectURL)
 		}
-		if len(cookies) != 1 || cookies[0].Path != "/api/v1/auth/oauth" || !strings.HasPrefix(cookies[0].Value, state+".") {
+		if len(cookies) != 1 || cookies[0].Path != "/auth" || !strings.HasPrefix(cookies[0].Value, state+".") {
 			t.Errorf("cookies = %v, want the signed state %q", cookies, state)
+		}
+	})
+
+	// The OAuth navigations live outside /api/ and must reach their handlers,
+	// not the SPA fallback.
+	t.Run("OAuthNavigation", func(t *testing.T) {
+		t.Parallel()
+		env := setupTestEnv(t)
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		// get returns the status, Location, and cookies of the unfollowed response.
+		get := func(path string) (int, string, []*http.Cookie) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, env.server.URL+path, http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := resp.Body.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return resp.StatusCode, resp.Header.Get("Location"), resp.Cookies()
+		}
+
+		status, loc, cookies := get("/auth/github/start?next=" + url.QueryEscape("/device?user_code=ABCD"))
+		if status != http.StatusTemporaryRedirect {
+			t.Fatalf("start: status %d", status)
+		}
+		u, err := url.Parse(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Host != "github.com" || u.Query().Get("redirect_uri") != "http://localhost:8080/auth/github/callback" {
+			t.Errorf("start: Location = %q", loc)
+		}
+		if len(cookies) != 1 || cookies[0].Path != "/auth" {
+			t.Errorf("start: cookies = %v", cookies)
+		}
+
+		if status, loc, _ = get("/auth/github/callback?code=c&state=unknown"); status != http.StatusSeeOther || !strings.HasPrefix(loc, "/login?") {
+			t.Errorf("callback without state cookie: status %d, Location %q", status, loc)
 		}
 	})
 }

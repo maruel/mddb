@@ -126,7 +126,7 @@ test("the QR address keeps its code through sign-in and through a change to anot
     expect(verification_uri_complete).toBe(`http://localhost:8080/device?user_code=${user_code}`);
     await expect(display.getByRole("img", { name: "QR code of the address with the device code" })).toBeVisible();
     const google = approver.getByRole("link", { name: /Google/ });
-    const withCode = `/api/v1/auth/oauth/google?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`;
+    const withCode = `/auth/google/start?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`;
     const input = approver.getByRole("textbox", { name: "Device code" });
     const approve = approver.getByRole("button", { name: "Approve sign-in", exact: true });
 
@@ -284,7 +284,7 @@ for (const replacement of ["same account", "another account"] as const) {
             await approver.getByRole("button", { name: "Use another account", exact: true }).click();
             await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
               "href",
-              `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+              `/auth/google/start?next=${encodeURIComponent("/device")}`,
             );
             await approver.getByLabel("Email", { exact: true }).fill(first.email);
             await approver.getByLabel("Password", { exact: true }).fill("testpassword123");
@@ -353,7 +353,7 @@ test("another tab signing in or out updates the approval in place without fillin
       await expect(approver.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
       await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
         "href",
-        `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+        `/auth/google/start?next=${encodeURIComponent("/device")}`,
       );
     });
     expect(await approver.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
@@ -589,7 +589,7 @@ test("approval after its session ends returns to sign-in without filling the QR 
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Google/ })).toHaveAttribute(
       "href",
-      `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+      `/auth/google/start?next=${encodeURIComponent("/device")}`,
     );
     expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
       "rendered",
