@@ -1,4 +1,4 @@
-// Owns cookie account state, identity reconciliation policy, page-bound frontend preparation, and in-place or reloading session transitions.
+// Owns cookie account state, page-bound frontend preparation, and in-place session transitions.
 
 import {
   createContext,
@@ -13,8 +13,7 @@ import {
   type Accessor,
   Show,
 } from "solid-js";
-import { createApi, APIError, type Api } from "../useApi";
-import { createApiClient } from "@sdk/api.gen";
+import { createApi, type Api } from "../useApi";
 import type { UserResponse } from "@sdk/types.gen";
 import { createFrontendPreparationClient, type FrontendPreparation } from "@gomodedev/gomode/web/FrontendVoiceTools";
 import { accountLocale, useI18n } from "../i18n";
@@ -29,53 +28,15 @@ export interface AuthContextValue {
   orgApi: Accessor<ReturnType<Api["org"]> | null>;
   login: (user: UserResponse) => void;
   logout: () => Promise<void>;
-  /** Invalidate native identity before rediscovering the authoritative cookie. */
-  reloadIdentity: () => void;
-  /** Refresh the cookie identity in place, or reload when the account or session is unusable. */
-  refreshIdentity: (signal?: AbortSignal) => Promise<boolean>;
   setUser: (user: UserResponse | null) => void;
+  /**
+   * Re-reads the cookie's identity in place: mounted views keep rendering and follow a changed account or
+   * session, or a sign-out, in one update.
+   */
   refreshUser: () => Promise<void>;
 }
 export const AuthContext = createContext<AuthContextValue>();
 const authEventKey = "mddb_auth_changed";
-
-// A probe of the cookie credential, either resolved to an account or failed.
-export type IdentityProbe = { user: UserResponse } | { error: unknown };
-
-// What a cookie identity probe means for the account the page is rendering.
-export type IdentityReconciliation =
-  | { status: "current"; user: UserResponse }
-  | { status: "changed"; user: UserResponse }
-  | { status: "expired"; user: null }
-  | { status: "unavailable"; user: null; error: unknown };
-
-// Reports whether the server answered for good that the credential has no usable account.
-function rejectedIdentity(error: unknown): boolean {
-  return error instanceof APIError && (error.status === 401 || error.status === 404);
-}
-
-// Decides how a probed cookie identity replaces the rendered one: the same account
-// refreshes in place, another account or a rejected identity needs a fresh document,
-// and any other failure leaves the rendered identity untouched.
-export function reconcileIdentity(shown: UserResponse | null, probe: IdentityProbe): IdentityReconciliation {
-  if ("error" in probe) {
-    return rejectedIdentity(probe.error)
-      ? { status: "expired", user: null }
-      : { status: "unavailable", user: null, error: probe.error };
-  }
-  return { status: shown !== null && probe.user.id === shown.id ? "current" : "changed", user: probe.user };
-}
-
-function reconciledUser(reconciliation: IdentityReconciliation): UserResponse | null {
-  switch (reconciliation.status) {
-    case "current":
-    case "changed":
-      return reconciliation.user;
-    case "expired":
-    case "unavailable":
-      return null;
-  }
-}
 
 export const AuthProvider: ParentComponent = (props) => {
   const nativeFrontend = createFrontendPreparationClient();
@@ -102,16 +63,22 @@ export const AuthProvider: ParentComponent = (props) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- API or persisted data can omit fields despite the generated types.
     setLocale(accountLocale(user()?.settings?.language));
   });
-  const changing = () => {
+  // Every identity transition starts here: it tells the native shell and invalidates work scoped to the old identity.
+  const begin = () => {
     generation++;
     publishNativeAuth({ authChanging: true });
-    batch(() => {
-      setIdentity(generation);
-      setUser(null);
-      setReady(false);
-    });
+    setIdentity(generation);
     return generation;
   };
+  // Starts a transition whose identity stays unknown until settle: the first load and logout. Account-bound views
+  // unmount meanwhile; every later re-read uses adopt.
+  const changing = () =>
+    batch(() => {
+      const id = begin();
+      setUser(null);
+      setReady(false);
+      return id;
+    });
   const settle = (id: number, value: UserResponse | null) => {
     if (disposed || id !== generation) return;
     batch(() => {
@@ -120,13 +87,19 @@ export const AuthProvider: ParentComponent = (props) => {
       setReady(true);
     });
   };
+  // Switches to a known identity in one update, so mounted views follow it without unmounting.
+  const adopt = (value: UserResponse | null) => {
+    batch(() => {
+      settle(begin(), value);
+    });
+  };
   const signalChange = () => localStorage.setItem(authEventKey, crypto.randomUUID());
   const sessionID = createMemo(() => user()?.session_id);
   const api = createMemo(() => {
     const id = identity();
     const sid = sessionID();
     return createApi(() => {
-      if (id === generation) void load();
+      if (id === generation) void refreshUser();
     }, sid);
   });
   const wsApi = createMemo(() => {
@@ -140,54 +113,13 @@ export const AuthProvider: ParentComponent = (props) => {
   const login = (value: UserResponse) => {
     if (disposed) return;
     setLogoutFailed(false);
-    const id = changing();
-    settle(id, value);
+    adopt(value);
     signalChange();
-  };
-  const reloadIdentity = () => {
-    if (disposed) return;
-    changing();
-    window.location.reload();
-  };
-  const refreshIdentity = async (signal?: AbortSignal): Promise<boolean> => {
-    if (disposed) return false;
-    const shown = user();
-    const request = generation;
-    let probe: IdentityProbe;
-    try {
-      const fresh = await createApiClient((url, init) =>
-        fetch(url, { ...init, signal, cache: "no-store", credentials: "same-origin" }),
-      ).getMe();
-      probe = { user: fresh };
-    } catch (error) {
-      probe = { error };
-    }
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Callbacks and asynchronous work can change this state after narrowing.
-    if (disposed || signal?.aborted || generation !== request) return false;
-    const reconciliation = reconcileIdentity(shown, probe);
-    if (reconciliation.status === "unavailable") throw reconciliation.error;
-    if (reconciliation.status !== "current") {
-      reloadIdentity();
-      return false;
-    }
-    const sameSession = shown?.session_id === reconciliation.user.session_id;
-    if (sameSession && ready()) {
-      setUser(reconciliation.user);
-      return true;
-    }
-    const id = ++generation;
-    batch(() => {
-      if (!sameSession && ready()) publishNativeAuth({ authChanging: true });
-      setIdentity(id);
-      settle(id, reconciliation.user);
-    });
-    return true;
   };
   const logout = async () => {
     if (disposed) return;
     setLogoutFailed(false);
-    const shown = user();
-    const sid = shown?.session_id;
+    const sid = user()?.session_id;
     const id = changing();
     try {
       await createApi(undefined, sid).browserLogout();
@@ -197,15 +129,15 @@ export const AuthProvider: ParentComponent = (props) => {
       // rejected or unreachable probe leaves no account to adopt, so settle signed
       // out locally and keep login and retry usable; the surviving provider owns the
       // visible uncertain-revoke error.
-      let probe: IdentityProbe;
+      let recovered: UserResponse | null;
       try {
-        probe = { user: await createApi().getMe() };
+        recovered = await createApi().getMe();
       } catch (recoveryError) {
         console.error("Failed to recover browser session", recoveryError);
-        probe = { error: recoveryError };
+        recovered = null;
       }
       if (id === generation) {
-        settle(id, reconciledUser(reconcileIdentity(shown, probe)));
+        settle(id, recovered);
         setLogoutFailed(true);
       }
       throw err;
@@ -219,18 +151,15 @@ export const AuthProvider: ParentComponent = (props) => {
     if (disposed) return;
     const id = generation;
     try {
-      const value = await createApi().getMe();
+      // The session probe answers a signed-out cookie without a 401.
+      const value = (await createApi().getSession()).user;
       if (id !== generation) return;
-      if (user()?.id !== value.id || user()?.session_id !== value.session_id) {
-        const next = changing();
-        settle(next, value);
-      } else setUser(value);
+      if (value === null) {
+        if (user() !== null) adopt(null);
+      } else if (user()?.id !== value.id || user()?.session_id !== value.session_id) adopt(value);
+      else setUser(value);
     } catch (err) {
-      if (id !== generation) return;
-      if (err instanceof APIError && err.status === 401) {
-        const next = changing();
-        settle(next, null);
-      } else console.error("Failed to refresh user", err);
+      if (id === generation) console.error("Failed to refresh user", err);
     }
   };
   const load = async () => {
@@ -257,7 +186,7 @@ export const AuthProvider: ParentComponent = (props) => {
       );
     }
     const storage = (event: StorageEvent) => {
-      if (event.storageArea === localStorage && (event.key === authEventKey || event.key === null)) void load();
+      if (event.storageArea === localStorage && (event.key === authEventKey || event.key === null)) void refreshUser();
     };
     const focus = () => {
       void refreshUser();
@@ -281,8 +210,6 @@ export const AuthProvider: ParentComponent = (props) => {
     orgApi,
     login,
     logout,
-    reloadIdentity,
-    refreshIdentity,
     setUser,
     refreshUser,
   };

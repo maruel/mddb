@@ -37,8 +37,6 @@ const authValue: AuthContextValue = {
   logout: async () => undefined,
   setUser: () => undefined,
   refreshUser: async () => undefined,
-  reloadIdentity: () => undefined,
-  refreshIdentity: async () => false,
 };
 
 // A server event that opens a stream which did not resume.

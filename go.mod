@@ -10,7 +10,7 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gomodedev/gomode v0.7.2-0.20261224032516-9b53affa3853
+	github.com/gomodedev/gomode v0.7.2-0.20261224154255-f62e99f3fd43
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
@@ -165,7 +165,7 @@ require (
 	github.com/manuelarte/funcorder v0.6.1 // indirect
 	github.com/maratori/testableexamples v1.0.1 // indirect
 	github.com/maratori/testpackage v1.1.2 // indirect
-	github.com/maruel/genai v0.12.2-0.20261221193432-cd5f3ca60cfd // indirect
+	github.com/maruel/genai v0.13.0 // indirect
 	github.com/maruel/genaipy v0.3.0 // indirect
 	github.com/maruel/httpjson v0.6.0 // indirect
 	github.com/maruel/release v0.1.8 // indirect

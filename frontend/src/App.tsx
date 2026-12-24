@@ -1,6 +1,15 @@
 // Main application component with router setup.
 
-import { Show, Switch, Match, Suspense, createRenderEffect, onCleanup, type ParentComponent } from "solid-js";
+import {
+  Show,
+  Switch,
+  Match,
+  Suspense,
+  createMemo,
+  createRenderEffect,
+  onCleanup,
+  type ParentComponent,
+} from "solid-js";
 import { Router, Route, Navigate, A, useParams } from "@solidjs/router";
 import styles from "./App.module.css";
 import { AuthProvider, useAuth, NotificationProvider, PageRevisionProvider } from "./contexts";
@@ -61,12 +70,15 @@ function NotFound() {
 
 // Route guard that redirects unauthenticated users to /login
 const RequireAuth: ParentComponent = (props) => {
-  const { user, ready, api } = useAuth();
+  const { user, identity, ready, api } = useAuth();
+  // Remounts the account's views on each identity change, which the auth context makes in place, so no view
+  // state outlives its account or session.
+  const account = createMemo(() => (user() ? identity() : null));
 
   // Wait for auth check to complete before making decisions
   return (
     <Show when={ready()} fallback={<RouteLoading />}>
-      <Show when={user()} fallback={<Navigate href="/login" />}>
+      <Show when={account()} keyed fallback={<Navigate href="/login" />}>
         <NotificationProvider api={api}>{props.children}</NotificationProvider>
       </Show>
     </Show>

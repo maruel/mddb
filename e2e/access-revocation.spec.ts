@@ -1,6 +1,7 @@
 // Verifies that organization removal, role downgrades and revoked logins reach an open page without a reload.
 
 import type { Page } from "@playwright/test";
+import type { SessionUserResponse } from "../sdk/mddb/ts/v1/types.gen";
 import { test, expect, registerUser, createClient, gotoWithSession, joinWorkspace, waitForWorkspace } from "./helpers";
 
 // An owner's workspace page, open in the browser of a member who edits it.
@@ -49,10 +50,10 @@ test.describe("Access revocation", () => {
   test("a downgraded editor keeps reading live edits under the new role", async ({ page, request }) => {
     const shared = await openSharedPage(page, request);
     await shared.ownerClient.ws(shared.ws.id).updateWSMemberRole({ user_id: shared.me.id, role: "ws:viewer" });
-    const identity = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/me") && r.ok());
+    const identity = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/session") && r.ok());
     const reconnected = page.waitForRequest((r) => r.url().includes(`/api/v1/workspaces/${shared.ws.id}/events`));
     await shared.edit("Edited before the stream noticed");
-    expect(((await (await identity).json()) as { workspace_role?: string }).workspace_role).toBe("ws:viewer");
+    expect(((await (await identity).json()) as SessionUserResponse).user?.workspace_role).toBe("ws:viewer");
     await reconnected;
     await expect(page.getByTestId("connection-status")).toHaveText("Connected");
     await shared.edit("Visible to the viewer");

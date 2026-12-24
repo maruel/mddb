@@ -55,8 +55,6 @@ function renderDashboard(resp: AdminServerDetail) {
     setUser: () => {},
     logout: async () => {},
     refreshUser: async () => {},
-    reloadIdentity: () => {},
-    refreshIdentity: async () => false,
   };
   render(() => (
     <I18nProvider>

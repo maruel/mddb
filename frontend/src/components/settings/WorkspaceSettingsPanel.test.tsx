@@ -59,8 +59,6 @@ function mount(roleB: WorkspaceRole, section?: string) {
     setUser: () => undefined,
     logout: async () => undefined,
     refreshUser: async () => undefined,
-    reloadIdentity: () => undefined,
-    refreshIdentity: async () => false,
   };
   window.history.replaceState({}, "", "/settings/workspace/workspace-b");
   render(() => (

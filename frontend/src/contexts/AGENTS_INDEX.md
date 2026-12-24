@@ -2,8 +2,8 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
-- `AuthContext.test.tsx`: Tests the identity reconciliation policy, in-place cookie identity refresh, and the reload and logout-recovery fallbacks.
-- `AuthContext.tsx`: Owns cookie account state, identity reconciliation policy, page-bound frontend preparation, and in-place or reloading session transitions.
+- `AuthContext.test.tsx`: Tests in-place identity re-reads and the logout-recovery fallbacks when revoking the browser session fails.
+- `AuthContext.tsx`: Owns cookie account state, page-bound frontend preparation, and in-place session transitions.
 - `EditorContext.test.tsx`: Tests serialized saves, bounded conflict recovery ownership, preserved drafts, and gated editor departure.
 - `EditorContext.tsx`: Owns document drafts, derived dirtiness, save admission, and asynchronous edits through recovery and departure.
 - `EventSourceContext.test.tsx`: Tests workspace event delivery, SSE connection recovery, and identity refresh after access changes.

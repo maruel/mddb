@@ -1,13 +1,13 @@
-// Tests the identity reconciliation policy, in-place cookie identity refresh, and the reload and logout-recovery fallbacks.
+// Tests in-place identity re-reads and the logout-recovery fallbacks when revoking the browser session fails.
 
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { createEffect } from "solid-js";
 import { cleanup, render } from "@solidjs/testing-library";
 import { expect, vi, waitFor } from "@tests/expect";
 import { sessionFromMe } from "@tests/session";
-import { APIError } from "@sdk/api.gen";
 import type { UserResponse } from "@sdk/types.gen";
 import { I18nProvider } from "../i18n";
-import { AuthProvider, reconcileIdentity, useAuth } from "./AuthContext";
+import { AuthProvider, useAuth } from "./AuthContext";
 
 const account = {
   id: "account-a",
@@ -22,6 +22,8 @@ let responses: Array<Response | Error> = [];
 // Queued /auth/browser/logout responses.
 let logoutResponses: Array<Response | Error> = [];
 let auth: ReturnType<typeof useAuth> | null = null;
+// Each session a mounted view saw: null while signed out, "loading" while the identity is unknown.
+const views: Array<string | null> = [];
 
 function nextResponse(queue: Array<Response | Error>): Response {
   const response = queue.shift();
@@ -36,7 +38,9 @@ function currentAuth(): ReturnType<typeof useAuth> {
 }
 
 function Probe() {
-  auth = useAuth();
+  const value = useAuth();
+  auth = value;
+  createEffect(() => views.push(value.ready() ? (value.user()?.session_id ?? null) : "loading"));
   return null;
 }
 
@@ -53,6 +57,7 @@ function mount() {
 describe("AuthContext", () => {
   beforeEach(() => {
     messages.length = 0;
+    views.length = 0;
     responses = [];
     logoutResponses = [];
     window.goModeFrontendDocument = Promise.resolve("auth-document");
@@ -81,99 +86,71 @@ describe("AuthContext", () => {
     vi.restoreAllMocks();
   });
 
-  it("refreshes a same-session account without native transitions", async () => {
+  it("re-reads a changed account or session in place", async () => {
     responses.push(Response.json(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
-    const previousIdentity = currentAuth().identity();
-    const published = messages.length;
-    responses.push(Response.json({ ...account, name: "Account A renamed" }));
-
-    await expect(currentAuth().refreshIdentity()).resolves.toBe(true);
-    expect(currentAuth().ready()).toBe(true);
-    expect(currentAuth().user()?.name).toBe("Account A renamed");
-    expect(currentAuth().identity()).toBe(previousIdentity);
-    expect(messages).toHaveLength(published);
-  });
-
-  it("refreshes a replacement session in place", async () => {
-    responses.push(Response.json(account));
-    mount();
-    await waitFor(() => expect(currentAuth().ready()).toBe(true));
-    const previousIdentity = currentAuth().identity();
+    const epoch = currentAuth().identity();
     const published = messages.length;
     responses.push(Response.json({ ...account, session_id: "session-b" }));
+    responses.push(Response.json({ ...account, id: "account-b", name: "Account B", session_id: "session-c" }));
 
-    await expect(currentAuth().refreshIdentity()).resolves.toBe(true);
-    expect(currentAuth().ready()).toBe(true);
-    expect(currentAuth().user()?.session_id).toBe("session-b");
-    expect(currentAuth().identity()).toBeGreaterThan(previousIdentity);
+    await currentAuth().refreshUser();
+    await currentAuth().refreshUser();
+    expect(views).toEqual(["loading", "session-a", "session-b", "session-c"]);
+    expect(currentAuth().user()?.id).toBe("account-b");
+    expect(currentAuth().identity()).toBe(epoch + 2);
+    expect(messages.slice(published)).toEqual([
+      { authChanging: true },
+      { authChanged: true, nativeAccess: true },
+      { authChanging: true },
+      { authChanged: true, nativeAccess: true },
+    ]);
+  });
+
+  it("re-reads another tab's sign-in in place and ignores a sign-out it already shows", async () => {
+    responses.push(Response.json({ error: { code: "UNAUTHORIZED", message: "gone" } }, { status: 401 }));
+    mount();
+    await waitFor(() => expect(currentAuth().ready()).toBe(true));
+    const published = messages.length;
+    responses.push(Response.json({ error: { code: "UNAUTHORIZED", message: "gone" } }, { status: 401 }));
+    responses.push(Response.json(account));
+    for (const expected of [null, "session-a"]) {
+      // jsdom's StorageEvent is not global here; the listener reads only key and storageArea.
+      window.dispatchEvent(
+        Object.assign(new Event("storage"), { key: "mddb_auth_changed", storageArea: localStorage }),
+      );
+      await waitFor(() => expect(views.at(-1)).toBe(expected));
+      await waitFor(() => expect(responses).toHaveLength(expected === null ? 1 : 0));
+    }
+    expect(views).toEqual(["loading", null, "session-a"]);
     expect(messages.slice(published)).toEqual([{ authChanging: true }, { authChanged: true, nativeAccess: true }]);
   });
 
-  it("reloads when the cookie identity changes accounts", async () => {
+  it("re-reads an unchanged session without an identity change", async () => {
+    responses.push(Response.json(account));
+    mount();
+    await waitFor(() => expect(currentAuth().ready()).toBe(true));
+    const epoch = currentAuth().identity();
+    const published = messages.length;
+    responses.push(Response.json({ ...account, name: "Renamed" }));
+
+    await currentAuth().refreshUser();
+    expect(currentAuth().user()?.name).toBe("Renamed");
+    expect(currentAuth().identity()).toBe(epoch);
+    expect(messages.length).toBe(published);
+  });
+
+  it("re-reads a refused session as signed out in place", async () => {
     responses.push(Response.json(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     const published = messages.length;
-    responses.push(Response.json({ ...account, id: "account-b", session_id: "session-b" }));
+    responses.push(Response.json({ error: { code: "UNAUTHORIZED", message: "gone" } }, { status: 401 }));
 
-    await expect(currentAuth().refreshIdentity()).resolves.toBe(false);
-    expect(currentAuth().ready()).toBe(false);
-    expect(currentAuth().user()).toBeNull();
-    expect(messages.slice(published)).toEqual([{ authChanging: true }]);
-  });
-
-  it("reloads when the refreshed identity is missing", async () => {
-    responses.push(Response.json(account));
-    mount();
-    await waitFor(() => expect(currentAuth().ready()).toBe(true));
-    const published = messages.length;
-    responses.push(Response.json({ error: { code: "NOT_FOUND", message: "missing" } }, { status: 404 }));
-
-    await expect(currentAuth().refreshIdentity()).resolves.toBe(false);
-    expect(currentAuth().ready()).toBe(false);
-    expect(currentAuth().user()).toBeNull();
-    expect(messages.slice(published)).toEqual([{ authChanging: true }]);
-  });
-
-  it("keeps the rendered identity when an identity refresh fails", async () => {
-    responses.push(Response.json(account));
-    mount();
-    await waitFor(() => expect(currentAuth().ready()).toBe(true));
-    const published = messages.length;
-    const identity = currentAuth().identity();
-    responses.push(new Error("network unavailable"));
-
-    await expect(currentAuth().refreshIdentity()).rejects.toThrow("network unavailable");
-    expect(currentAuth().ready()).toBe(true);
-    expect(currentAuth().user()?.id).toBe("account-a");
-    expect(currentAuth().identity()).toBe(identity);
-    expect(messages).toHaveLength(published);
-  });
-
-  it("reconciles a probe with the rendered account", () => {
-    const other = { ...account, id: "account-b", session_id: "session-b" };
-    expect(reconcileIdentity(account, { user: { ...account, session_id: "session-b" } })).toEqual({
-      status: "current",
-      user: { ...account, session_id: "session-b" },
-    });
-    expect(reconcileIdentity(account, { user: other })).toEqual({ status: "changed", user: other });
-    expect(reconcileIdentity(null, { user: account })).toEqual({ status: "changed", user: account });
-    expect(reconcileIdentity(account, { error: new APIError(401, "UNAUTHORIZED") })).toEqual({
-      status: "expired",
-      user: null,
-    });
-    expect(reconcileIdentity(account, { error: new APIError(404, "NOT_FOUND") })).toEqual({
-      status: "expired",
-      user: null,
-    });
-    const offline = new Error("network unavailable");
-    expect(reconcileIdentity(account, { error: offline })).toEqual({
-      status: "unavailable",
-      user: null,
-      error: offline,
-    });
+    await currentAuth().refreshUser();
+    expect(views).toEqual(["loading", "session-a", null]);
+    expect(messages.slice(published)).toEqual([{ authChanging: true }, { authChanged: true, nativeAccess: false }]);
   });
 
   it("keeps the recovered account when revoking the browser session fails", async () => {

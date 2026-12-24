@@ -1,5 +1,7 @@
 // Pairs isolated display and approver browsers through normal mddb sessions and revocation.
 
+// Go Mode allows 20 code checks and decisions and 10 code starts per client address per ten
+// minutes; every test here shares one address and one server, so keep the spec within that budget.
 import {
   waitForWorkspace,
   test,
@@ -7,7 +9,6 @@ import {
   registerUser,
   createClient,
   gotoWithSession,
-  installAuthBridge,
   readDeviceLoginCode,
   readDeviceLoginProof,
 } from "./helpers";
@@ -104,9 +105,11 @@ test("another-device login preserves user permissions and supports individual re
   }
 });
 
-test("signed-out approval from the QR address returns with the code filled in and identifies the account", async ({
+test("the QR address keeps its code through sign-in and through a change to another account", async ({
   browser,
+  request,
 }) => {
+  const wrong = await registerUser(request, "device-wrong");
   const displayContext = await browser.newContext();
   const approverContext = await browser.newContext();
   try {
@@ -122,64 +125,39 @@ test("signed-out approval from the QR address returns with the code filled in an
     };
     expect(verification_uri_complete).toBe(`http://localhost:8080/device?user_code=${user_code}`);
     await expect(display.getByRole("img", { name: "QR code of the address with the device code" })).toBeVisible();
-    await approver.goto(verification_uri_complete);
-    await approver.getByRole("link", { name: /Google/ }).click();
-    await expect(approver).toHaveURL(verification_uri_complete);
-    await expect(approver.getByText("Signed in as Google Test User (test-google@example.com).")).toBeVisible();
-    await expect(approver.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
-    await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(display).toHaveURL(/\/w\/@/, { timeout: 15000 });
-    await approver.getByRole("button", { name: "Use another account" }).click();
-    await expect(approver.getByRole("textbox", { name: "Email" })).toBeVisible();
-    await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
-      "href",
-      `/api/v1/auth/oauth/google?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`,
-    );
+    const google = approver.getByRole("link", { name: /Google/ });
+    const withCode = `/api/v1/auth/oauth/google?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`;
+    const input = approver.getByRole("textbox", { name: "Device code" });
+    const approve = approver.getByRole("button", { name: "Approve sign-in", exact: true });
+
+    await test.step("signed out", async () => {
+      await approver.goto(verification_uri_complete);
+      await expect(google).toHaveAttribute("href", withCode);
+    });
+
+    await test.step("signed in as the wrong account", async () => {
+      await gotoWithSession(approver, wrong.token, `/device?user_code=${user_code}`);
+      await expect(approver.getByText("Signed in as device-wrong Test User.", { exact: true })).toBeVisible();
+      await expect(input).toHaveValue(user_code);
+      await expect(approve).toBeVisible();
+      // The approval consumes user_code from the address, so a remount or reload does not fill it in again.
+      await expect(approver).toHaveURL("http://localhost:8080/device");
+    });
+
+    await test.step("another account", async () => {
+      await approver.getByRole("button", { name: "Use another account", exact: true }).click();
+      await expect(approver.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+      await expect(google).toHaveAttribute("href", withCode);
+      const checked = approver.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/lookup"));
+      await google.click();
+      await expect(approver.getByText("Signed in as Google Test User.", { exact: true })).toBeVisible();
+      await expect(input).toHaveValue(user_code);
+      expect((await checked).ok()).toBe(true);
+      await expect(approve).toBeVisible();
+    });
   } finally {
     await displayContext.close();
     await approverContext.close();
-  }
-});
-
-test("changed approving account clears the old decision and keeps the replacement session", async ({
-  browser,
-  request,
-}) => {
-  const first = await registerUser(request, "device-first");
-  const second = await registerUser(request, "device-second");
-  const context = await browser.newContext();
-  const displayContext = await browser.newContext();
-  try {
-    const approver = await context.newPage();
-    const display = await displayContext.newPage();
-    await gotoWithSession(approver, first.token, "/device");
-    await display.goto("/device-login");
-    const code = await display.getByLabel("Device code", { exact: true }).innerText();
-    await approver.getByRole("textbox", { name: "Device code" }).fill(code);
-    await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    const cookie = (await context.cookies()).find((entry) => entry.name === "__Host-mddb_session");
-    if (!cookie) throw new Error("Missing approver cookie");
-    await context.addCookies([{ ...cookie, value: second.token }]);
-    await approver.evaluate(() => {
-      (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
-    });
-    const reloaded = approver.waitForEvent("load");
-    await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await reloaded;
-    expect(
-      await approver.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument),
-    ).toBeUndefined();
-    await expect(approver.getByText(second.email)).toBeVisible();
-    await expect(approver.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
-    expect((await createClient(context.request).getMe()).email).toBe(second.email);
-    await approver.getByRole("textbox", { name: "Device code" }).fill(code);
-    await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(display).toHaveURL(/\/w\/@/, { timeout: 15000 });
-    expect((await createClient(displayContext.request).getMe()).email).toBe(second.email);
-  } finally {
-    await context.close();
-    await displayContext.close();
   }
 });
 
@@ -213,51 +191,174 @@ test("closing approval leaves the display signed out and approval requires sign 
   }
 });
 
-test("approval cannot use a replacement session for the same account", async ({ browser, request }) => {
-  const { token, email } = await registerUser(request, "device-session-pin");
+// The page keeps the session it rendered until the server refuses it, then re-reads the cookie's identity in place:
+// the refusal stays visible and a code from the QR address is not filled in again. Go Mode allows 20 lookups and
+// decisions per client IP in ten minutes across the suite, so only one case approves after the refusal.
+for (const replacement of ["same account", "another account"] as const) {
+  for (const refused of ["lookup", "approve"] as const) {
+    test(`server refuses the ${refused} after a replacement session for ${replacement}, then the page shows it in place`, async ({
+      browser,
+      request,
+    }, testInfo) => {
+      const first = await registerUser(request, "device-first");
+      const other = replacement === "another account" ? await registerUser(request, "device-second") : null;
+      const context = await browser.newContext({ viewport: { width: 1280, height: 960 } });
+      const displayContext = await browser.newContext();
+      // The one case that approves after the refusal signs in a display to show which account approved.
+      const approves = replacement === "another account" && refused === "approve";
+      try {
+        const approver = await context.newPage();
+        const display = await displayContext.newPage();
+        const startResponse = approves
+          ? display.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/start"))
+          : request.post("/api/devicelogin/v1/start", { data: {} });
+        if (approves) await display.goto("/device-login");
+        const started = await readDeviceLoginCode(await startResponse);
+        const original = await createClient(request, first.token).getMe();
+        const token =
+          other?.token ??
+          (await createClient(request).login({ email: first.email, password: "testpassword123" })).token;
+        const current = await createClient(request, token).getMe();
+        const input = approver.getByRole("textbox", { name: "Device code" });
+        const approve = approver.getByRole("button", { name: "Approve sign-in", exact: true });
+        let proof: Awaited<ReturnType<typeof readDeviceLoginProof>> | null = null;
+        if (refused === "approve") {
+          const checked = approver.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/lookup"));
+          await gotoWithSession(approver, first.token, `/device?user_code=${started.user_code}`);
+          proof = await readDeviceLoginProof(await checked);
+          await expect(approve).toBeVisible();
+        } else {
+          await gotoWithSession(approver, first.token, "/device");
+          await expect(input).toBeFocused();
+        }
+        await expect(approver.getByText(`Signed in as ${original.name}.`, { exact: true })).toBeVisible();
+        const entry = await input.elementHandle();
+        await approver.evaluate(() => {
+          (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
+        });
+        const cookie = (await context.cookies()).find((c) => c.name === "__Host-mddb_session");
+        if (!cookie) throw new Error("Missing approver cookie");
+        await context.addCookies([{ ...cookie, value: token }]);
+        const refusal = approver.waitForResponse((r) => r.url().endsWith(`/api/devicelogin/v1/${refused}`));
+        const reread = approver.waitForResponse((r) => r.url().endsWith("/api/v1/auth/session"));
+        if (refused === "approve") await approve.click();
+        else await input.fill(started.user_code);
+        const response = await refusal;
+        expect(response.status()).toBe(401);
+        expect(response.request().headers()["x-mddb-session"]).toBe(original.session_id);
+        expect((await reread).status()).toBe(200);
+        await expect(approver.getByText(`Signed in as ${current.name}.`, { exact: true })).toBeVisible();
+        await expect(approver.getByRole("status")).toHaveText("Your account or request changed. Check the code again.");
+        await expect(input).toHaveValue("");
+        await expect(input).toBeFocused();
+        await expect(approve).toHaveCount(0);
+        expect(await entry?.evaluate((el) => el.isConnected)).toBe(true);
+        expect(
+          await approver.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument),
+        ).toBe("rendered");
+        if (approves) {
+          for (const width of [390, 1280]) {
+            await approver.setViewportSize({ width, height: 960 });
+            expect(await approver.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            await approver.screenshot({ path: testInfo.outputPath(`device-refused-${width}.png`), fullPage: true });
+          }
+        }
+        if (proof && replacement === "same account") {
+          // The lookup's CSRF token binds the original session, so no session header replays it.
+          for (const pin of ["", current.session_id ?? ""]) {
+            const replay = await context.request.post("/api/devicelogin/v1/approve", {
+              headers: {
+                "X-MDDB-Session": pin,
+                "X-Device-Login-CSRF": proof.csrf_token,
+                Origin: "http://localhost:8080",
+              },
+              data: { user_code: started.user_code, approve: true },
+            });
+            expect(replay.status()).toBe(403);
+          }
+        }
+        if (replacement === "same account" && refused === "lookup") {
+          // This cell replaces the recheck below with an account change, to stay within the lookup budget.
+          await test.step("use another account after the refusal", async () => {
+            // The refusal emptied code entry, so changing account carries no code through sign-in.
+            await approver.getByRole("button", { name: "Use another account", exact: true }).click();
+            await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
+              "href",
+              `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+            );
+            await approver.getByLabel("Email", { exact: true }).fill(first.email);
+            await approver.getByLabel("Password", { exact: true }).fill("testpassword123");
+            await approver.getByRole("button", { name: "Login", exact: true }).click();
+            await expect(approver.getByText(`Signed in as ${original.name}.`, { exact: true })).toBeVisible();
+            await expect(input).toHaveValue("");
+          });
+          return;
+        }
+        const recheck = approver.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/lookup"));
+        await input.fill(started.user_code);
+        expect((await recheck).request().headers()["x-mddb-session"]).toBe(current.session_id);
+        await expect(approve).toBeVisible();
+        if (approves) {
+          await approve.click();
+          await expect(approver.getByRole("status")).toHaveText("Sign-in approved. You can close this page.");
+          await expect(display).toHaveURL(/\/w\/@/, { timeout: 15000 });
+          expect((await createClient(displayContext.request).getMe()).email).toBe(current.email);
+        }
+      } finally {
+        await context.close();
+        await displayContext.close();
+      }
+    });
+  }
+}
+
+test("another tab signing in or out updates the approval in place without filling the QR code in again", async ({
+  browser,
+  request,
+}) => {
+  const first = await registerUser(request, "device-tab-first");
+  const second = await registerUser(request, "device-tab-second");
   const context = await browser.newContext();
   try {
+    // Opened signed out, so it can sign in while the approval page is signed in.
+    const otherTab = await context.newPage();
+    await otherTab.goto("/login");
+    await expect(otherTab.getByLabel("Email", { exact: true })).toBeVisible();
+    // An incomplete code shows the prefill without spending Go Mode's per-IP lookup budget.
     const approver = await context.newPage();
-    await gotoWithSession(approver, token, "/device");
-    const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
-    const checked = approver.waitForResponse((response) => response.url().endsWith("/api/devicelogin/v1/lookup"));
-    await approver.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
-    const proof = await readDeviceLoginProof(await checked);
-    await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    const original = await createClient(request, token).getMe();
-    const replacement = await createClient(request).login({ email, password: "testpassword123" });
-    const cookie = (await context.cookies()).find((entry) => entry.name === "__Host-mddb_session");
-    if (!cookie) throw new Error("Missing approver cookie");
-    await context.addCookies([{ ...cookie, value: replacement.token }]);
+    await gotoWithSession(approver, first.token, "/device?user_code=BCDF-GHJK");
+    const input = approver.getByRole("textbox", { name: "Device code" });
+    await expect(input).toHaveValue("BCDF-GHJK");
+    await expect(approver).toHaveURL("http://localhost:8080/device");
+    await expect(approver.getByText("Signed in as device-tab-first Test User.", { exact: true })).toBeVisible();
+    await input.fill("");
+    const entry = await input.elementHandle();
     await approver.evaluate(() => {
       (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
     });
-    await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(approver.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(approver.getByRole("textbox", { name: "Device code" })).toBeFocused();
-    await expect(approver.getByRole("status")).toHaveText("Your account or request changed. Check the code again.");
+
+    await test.step("sign-in in another tab", async () => {
+      await otherTab.getByLabel("Email", { exact: true }).fill(second.email);
+      await otherTab.getByLabel("Password", { exact: true }).fill("testpassword123");
+      await otherTab.getByRole("button", { name: "Login", exact: true }).click();
+      await expect(approver.getByText("Signed in as device-tab-second Test User.", { exact: true })).toBeVisible();
+      await expect(input).toHaveValue("");
+      expect(await entry?.evaluate((el) => el.isConnected)).toBe(true);
+    });
+
+    await test.step("sign-out in another tab", async () => {
+      await waitForWorkspace(otherTab);
+      await otherTab.getByTestId("user-menu-button").click();
+      await otherTab.getByRole("menuitem", { name: "Logout", exact: true }).click();
+      await expect(approver.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+      await expect(approver.getByRole("link", { name: /Google/ })).toHaveAttribute(
+        "href",
+        `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+      );
+    });
     expect(await approver.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
       "rendered",
     );
-    await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
-    expect((await createClient(context.request).getMe()).session_id).toBe(replacement.user?.session_id);
-    // Independently exercise the server pin boundary: bypassing the browser's
-    // fresh identity check must still reject a stale session.
-    const stale = await context.request.post("/api/devicelogin/v1/approve", {
-      headers: { "X-MDDB-Session": original.session_id ?? "", Origin: "http://localhost:8080" },
-      data: { user_code: started.user_code, approve: true },
-    });
-    expect(stale.status()).toBe(401);
-    for (const pin of ["", replacement.user?.session_id ?? ""]) {
-      const replay = await context.request.post("/api/devicelogin/v1/approve", {
-        headers: { "X-MDDB-Session": pin, "X-Device-Login-CSRF": proof.csrf_token, Origin: "http://localhost:8080" },
-        data: { user_code: started.user_code, approve: true },
-      });
-      expect(replay.status()).toBe(403);
-    }
-    await approver.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
-    await approver.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(approver.getByRole("status")).toHaveText("Sign-in approved. You can close this page.");
   } finally {
     await context.close();
   }
@@ -466,74 +567,38 @@ test("pairing code, countdown, account and decisions reflow at native 200% and 3
   }
 });
 
-test("fresh approval probe losing its session returns to sign-in without a decision", async ({ browser, request }) => {
+test("approval after its session ends returns to sign-in without filling the QR code in again", async ({
+  browser,
+  request,
+}) => {
   const { token } = await registerUser(request, "device-signedout");
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await gotoWithSession(page, token, "/device");
     const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
-    await page.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
+    await gotoWithSession(page, token, `/device?user_code=${started.user_code}`);
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
+    });
     await context.clearCookies();
+    const refused = page.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/approve"));
     await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
+    expect((await refused).status()).toBe(401);
     await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Google/ })).toHaveAttribute(
+      "href",
+      `/api/v1/auth/oauth/google?next=${encodeURIComponent("/device")}`,
+    );
+    expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
+      "rendered",
+    );
     const pending = await request.post("/api/devicelogin/v1/lookup", {
       headers: { Authorization: `Bearer ${token}` },
       data: { user_code: started.user_code },
     });
     expect(pending.status()).toBe(200);
-  } finally {
-    await context.close();
-  }
-});
-
-test("a delayed signed-out probe rediscovers a replacement cookie before settling native identity", async ({
-  browser,
-  request,
-}) => {
-  const { token, email } = await registerUser(request, "device-late401");
-  const context = await browser.newContext();
-  await installAuthBridge(context, {
-    document: "device-document",
-    token: "device-token",
-    eventsKey: "test-auth-events",
-  });
-  try {
-    const page = await context.newPage();
-    await gotoWithSession(page, token, "/device");
-    const started = await readDeviceLoginCode(await request.post("/api/devicelogin/v1/start", { data: {} }));
-    await page.getByRole("textbox", { name: "Device code" }).fill(started.user_code);
-    await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    await context.clearCookies();
-    await page.evaluate(() => sessionStorage.removeItem("test-auth-events"));
-    await page.route(
-      "**/api/v1/auth/me",
-      async (route) => {
-        const stale = await route.fetch();
-        expect(stale.status()).toBe(401);
-        const loggedIn = await context.request.post("/api/v1/auth/browser/login", {
-          data: { email, password: "testpassword123" },
-          headers: { Origin: "http://localhost:8080" },
-        });
-        expect(loggedIn.ok()).toBe(true);
-        await route.fulfill({ response: stale });
-      },
-      { times: 1 },
-    );
-    const reloaded = page.waitForEvent("load");
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await reloaded;
-    await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(page.getByText(email, { exact: false })).toBeVisible();
-    const events = (await page.evaluate(() =>
-      JSON.parse(sessionStorage.getItem("test-auth-events") ?? "[]"),
-    )) as unknown[];
-    expect(events.length).toBeGreaterThanOrEqual(2);
-    for (const event of events.slice(0, -1)) expect(event).toEqual({ authChanging: true });
-    expect(events[events.length - 1]).toEqual({ authChanged: true, nativeAccess: true });
-    expect((await createClient(context.request).getMe()).email).toBe(email);
   } finally {
     await context.close();
   }

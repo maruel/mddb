@@ -70,8 +70,6 @@ function mount(client: ReturnType<typeof createApi>, previewFailure: Response | 
     setUser,
     logout: async () => undefined,
     refreshUser: async () => undefined,
-    reloadIdentity: () => undefined,
-    refreshIdentity: async () => false,
   };
   globalThis.fetch = async () =>
     previewFailure ??

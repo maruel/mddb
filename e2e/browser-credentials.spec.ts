@@ -2,6 +2,7 @@
 
 import { test, expect, installAuthBridge, waitForWorkspace } from "./helpers";
 import { createServer } from "node:http";
+import type { SessionUserResponse } from "../sdk/mddb/ts/v1/types.gen";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
@@ -138,7 +139,8 @@ test("a delayed import cannot switch or poll using a replacement session", async
       }),
     ),
   );
-  expect((await (await bootstrapped).json()).session_id).not.toBe(original.session_id);
+  const session = (await (await bootstrapped).json()) as SessionUserResponse;
+  expect(session.user?.session_id).toBe(replacement.user?.session_id);
   await expect(dialog).not.toBeVisible();
   const laterRequests: string[] = [];
   page.on("request", (req) => laterRequests.push(req.url()));
@@ -161,7 +163,6 @@ test("a late autosave response cannot restore the old session's navigation", asy
   const { token, email } = await registerUser(request, "cookie-autosave-owner");
   await gotoWithSession(page, token);
   await waitForWorkspace(page);
-  const original = await createClient(request, token).getMe();
   const replacement = await createClient(request).login({ email, password: "testpassword123" });
   let release!: () => void;
   const delayed = new Promise<void>((resolve) => {
@@ -187,7 +188,8 @@ test("a late autosave response cannot restore the old session's navigation", asy
       }),
     ),
   );
-  expect((await (await bootstrapped).json()).session_id).not.toBe(original.session_id);
+  const session = (await (await bootstrapped).json()) as SessionUserResponse;
+  expect(session.user?.session_id).toBe(replacement.user?.session_id);
   await expect(page.getByPlaceholder("Title", { exact: true })).toHaveValue("Welcome");
   const replacementURL = page.url();
   const delivered = page.waitForResponse((res) => /\/nodes\/[^/]+\/page$/.test(res.url()));

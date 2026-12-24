@@ -1,7 +1,7 @@
 // Hosts shared device login with Go Mode's catalog for the account's language and in-place cookie-backed browser sessions.
 
 import { createEffect, createResource, createSignal, Show } from "solid-js";
-import { Navigate, useLocation } from "@solidjs/router";
+import { Navigate, useLocation, useSearchParams } from "@solidjs/router";
 import {
   DeviceLoginDisplay,
   DeviceLoginApproval,
@@ -67,33 +67,42 @@ export function DeviceLoginRoute() {
 }
 
 export function DeviceApprovalRoute() {
-  const { login, user, ready, logout, reloadIdentity, refreshIdentity } = useAuth();
+  const { login, user, ready, logout, refreshUser } = useAuth();
   const { t } = useI18n();
   const messages = useMessages();
   const location = useLocation();
-  const approver = () => {
+  const [, setSearch] = useSearchParams();
+  // The session the page renders; every approval request names it so the server refuses another one. The
+  // approval stays mounted while it changes, so a refusal stays visible and a QR code is not filled in again.
+  const approving = () => {
     const u = user();
-    return u?.session_id ? { key: `${u.id}\u0000${u.session_id}`, label: `${u.name || u.email} (${u.email})` } : null;
+    return u?.session_id ? { account: u.name || u.email, session: u.session_id } : null;
   };
   return (
     <Show when={ready()}>
       <Show
-        when={user()?.session_id}
+        when={approving()}
         fallback={<Auth onLogin={login} hideDeviceLogin returnPath={location.pathname + location.search} />}
       >
-        <main class={styles.shell}>
-          <h1>{t("deviceLogin.approvalTitle")}</h1>
-          <DeviceLoginApproval
-            approver={approver()}
-            refreshApprover={refreshIdentity}
-            onChangeAccount={() => {
-              void logout().catch((err: unknown) => console.error("Failed to change approving account", err));
-            }}
-            headers={() => ({ "X-MDDB-Session": user()?.session_id ?? "" })}
-            onAuthenticationRequired={reloadIdentity}
-            messages={messages}
-          />
-        </main>
+        {(a) => (
+          <main class={styles.shell}>
+            <h1>{t("deviceLogin.approvalTitle")}</h1>
+            <DeviceLoginApproval
+              account={a().account}
+              onChangeAccount={(code) => {
+                // The address is the one owner of sign-in's return path: it carries the entered code through
+                // sign-in, and the approval mounts with it again for the next account.
+                setSearch({ user_code: code }, { replace: true });
+                void logout().catch((err: unknown) => console.error("Failed to change approving account", err));
+              }}
+              headers={() => ({ "X-MDDB-Session": a().session })}
+              onAuthenticationRequired={() => {
+                void refreshUser();
+              }}
+              messages={messages}
+            />
+          </main>
+        )}
       </Show>
     </Show>
   );
