@@ -152,6 +152,25 @@ export const dict: Dictionary = {
     openFailed: "Sie sind beigetreten, aber der Arbeitsbereich lässt sich nicht öffnen. Erneut versuchen.",
   },
 
+  verifyEmail: {
+    verifiedTitle: "E-Mail bestätigt",
+    failedTitle: "E-Mail nicht bestätigt",
+    continue: "Weiter",
+    alreadyVerified: "{{email}} ist bereits bestätigt.",
+    signInToResend: "Melden Sie sich an, um eine neue Bestätigungs-E-Mail zu erhalten.",
+    resend: "Bestätigungs-E-Mail senden",
+    sent: "Bestätigungs-E-Mail an {{email}} gesendet.",
+    notVerified: "E-Mail nicht bestätigt",
+    errors: {
+      default: "Ihre E-Mail konnte nicht bestätigt werden. Öffnen Sie den Link später erneut.",
+      CONFLICT: "Ihre E-Mail-Adresse hat sich nach dem Senden dieses Links geändert.",
+      EXPIRED: "Dieser Link ist abgelaufen. Links gelten 24 Stunden.",
+      MISSING_FIELD: "Dieser Link ist unvollständig. Öffnen Sie den ganzen Link aus der E-Mail.",
+      NOT_FOUND: "Dieser Link ist ungültig oder wurde bereits verwendet.",
+      RATE_LIMITED: "Zu viele Versuche aus diesem Netzwerk. Warten Sie eine Minute und öffnen Sie den Link erneut.",
+    },
+  },
+
   editor: {
     overlapNavigation: "Überschneidungen prüfen",
     unresolvedOverlaps: "{{count}} ungelöste Überschneidungen",

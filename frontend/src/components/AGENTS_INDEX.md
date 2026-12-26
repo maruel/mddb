@@ -34,6 +34,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `Privacy.tsx`: Privacy policy page component.
 - `RecordDetail.module.css`: Record detail slide-over panel styles.
 - `RecordDetail.tsx`: Record detail panel (slide-over) showing all fields of a record for editing.
+- `ResendVerification.module.css`: Resend control for an unverified email address.
+- `ResendVerification.tsx`: Sends the signed-in account a new email verification link and reports the outcome.
 - `Sidebar.module.css`: Styles for the Sidebar component.
 - `Sidebar.tsx`: Sidebar navigation component containing workspace selection and page tree.
 - `SidebarNode.module.css`: Styles for the SidebarNode component.
@@ -59,6 +61,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `UserMenu.tsx`: Dropdown menu for user profile and logout.
 - `UserProfile.module.css`: Styles for the UserProfile component.
 - `UserProfile.tsx`: User profile page for managing personal settings.
+- `VerifyEmail.module.css`: Public outcome page of an email verification link.
+- `VerifyEmail.test.tsx`: Tests the verification link outcome page for signed-in and signed-out browsers.
+- `VerifyEmail.tsx`: Shows the outcome of an email verification link, signed in or not, with a new link as recovery.
 - `WorkspaceCreation.test.tsx`: Tests acknowledged workspace creation and import retry without repeating successful mutations.
 - `WorkspaceMenu.module.css`: Styles for the WorkspaceMenu component.
 - `WorkspaceMenu.tsx`: Dropdown menu for switching workspaces and accessing workspace settings.

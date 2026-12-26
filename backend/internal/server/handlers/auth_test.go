@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
 
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/storage"
@@ -26,32 +28,122 @@ func TestAuthHandler(t *testing.T) {
 	t.Run("VerifyEmailRedirect", func(t *testing.T) {
 		t.Parallel()
 
-		e := newOAuthTestEnv(t, "http://localhost:8080")
-		var err error
-		e.svc.EmailVerif, err = identity.NewEmailVerificationService(filepath.Join(e.dir, "db", "email_verifications.jsonl"), nil)
-		if err != nil {
-			t.Fatal(err)
+		// newEnv returns a handler with email verification and a token for the
+		// caller.
+		newEnv := func(t *testing.T) (*oauthTestEnv, *AuthHandler, *identityv1.EmailVerification) {
+			e := newOAuthTestEnv(t, "http://localhost:8080")
+			var err error
+			e.svc.EmailVerif, err = identity.NewEmailVerificationService(filepath.Join(e.dir, "db", "email_verifications.jsonl"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			verification, err := e.svc.EmailVerif.Create(e.caller.ID, e.caller.Email)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return e, NewAuthHandler(e.svc, e.h.cfg), verification
 		}
-		verification, err := e.svc.EmailVerif.Create(e.caller.ID, e.caller.Email)
-		if err != nil {
-			t.Fatal(err)
+		verify := func(t *testing.T, h *AuthHandler, query string) string {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/email/verify"+query, http.NoBody)
+			w := httptest.NewRecorder()
+			h.VerifyEmailRedirect(w, r)
+			if w.Code != http.StatusFound {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusFound)
+			}
+			return w.Header().Get("Location")
 		}
-		if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		h := NewAuthHandler(e.svc, e.h.cfg)
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/verify-email?token="+verification.Token, http.NoBody)
-		w := httptest.NewRecorder()
-		h.VerifyEmailRedirect(w, r)
-		if w.Code != http.StatusFound || w.Header().Get("Location") != "http://localhost:8080/settings?email_verified=true" {
-			t.Fatalf("completed verification: %d %s", w.Code, w.Header().Get("Location"))
-		}
-		if u := e.get(t, e.caller); !u.EmailVerified {
-			t.Fatal("email was not persisted as verified")
-		}
-		if _, err := e.svc.EmailVerif.GetByToken(verification.Token); err == nil {
-			t.Fatal("verification token remains usable")
-		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+
+			e, h, verification := newEnv(t)
+			if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := verify(t, h, "?token="+verification.Token), "http://localhost:8080/verify-email?email_verified=true"; got != want {
+				t.Fatalf("Location = %q, want %q", got, want)
+			}
+			if u := e.get(t, e.caller); !u.EmailVerified {
+				t.Fatal("email was not persisted as verified")
+			}
+			if _, err := e.svc.EmailVerif.GetByToken(verification.Token); err == nil {
+				t.Fatal("verification token remains usable")
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+
+			const prefix = "http://localhost:8080/verify-email?verify_error="
+			t.Run("missing token", func(t *testing.T) {
+				t.Parallel()
+
+				_, h, _ := newEnv(t)
+				if got, want := verify(t, h, ""), prefix+"MISSING_FIELD"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+			})
+			t.Run("unknown token", func(t *testing.T) {
+				t.Parallel()
+
+				_, h, _ := newEnv(t)
+				if got, want := verify(t, h, "?token=guess"), prefix+"NOT_FOUND"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+			})
+			t.Run("used token", func(t *testing.T) {
+				t.Parallel()
+
+				_, h, verification := newEnv(t)
+				verify(t, h, "?token="+verification.Token)
+				if got, want := verify(t, h, "?token="+verification.Token), prefix+"NOT_FOUND"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+			})
+			t.Run("expired token", func(t *testing.T) {
+				t.Parallel()
+
+				e, h, _ := newEnv(t)
+				// A token created in a synctest bubble expires 24 hours after
+				// the bubble's epoch in 2000, long before the real clock.
+				var verification *identityv1.EmailVerification
+				synctest.Test(t, func(t *testing.T) {
+					var err error
+					if verification, err = e.svc.EmailVerif.Create(e.caller.ID, e.caller.Email); err != nil {
+						t.Fatal(err)
+					}
+				})
+				if got, want := verify(t, h, "?token="+verification.Token), prefix+"EXPIRED"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+				if u := e.get(t, e.caller); u.EmailVerified {
+					t.Fatal("expired token verified the email")
+				}
+			})
+			t.Run("changed email", func(t *testing.T) {
+				t.Parallel()
+
+				e, h, verification := newEnv(t)
+				if _, err := e.svc.User.Modify(e.caller.ID, func(u *identityv1.User) error {
+					u.Email = "changed@example.com"
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if got, want := verify(t, h, "?token="+verification.Token), prefix+"CONFLICT"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+				if u := e.get(t, e.caller); u.EmailVerified {
+					t.Fatal("token verified a changed email")
+				}
+			})
+			t.Run("not configured", func(t *testing.T) {
+				t.Parallel()
+
+				e := newOAuthTestEnv(t, "http://localhost:8080")
+				if got, want := verify(t, NewAuthHandler(e.svc, e.h.cfg), "?token=guess"), prefix+"NOT_IMPLEMENTED"; got != want {
+					t.Fatalf("Location = %q, want %q", got, want)
+				}
+			})
+		})
 	})
 	t.Run("RejectVerifyEmail", func(t *testing.T) {
 		t.Parallel()
@@ -62,13 +154,13 @@ func TestAuthHandler(t *testing.T) {
 			err  error
 			want string
 		}{
-			{dto.RateLimited(12), "rate_limited"},
-			{errors.New("not a dto.Error"), "internal_error"},
+			{dto.RateLimited(12), "RATE_LIMITED"},
+			{errors.New("not a dto.Error"), "INTERNAL_ERROR"},
 		} {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/email/verify?token=guess", http.NoBody)
 			w := httptest.NewRecorder()
 			h.RejectVerifyEmail(w, r, tc.err)
-			if want := "http://localhost:8080/settings?email_verified=false&error=" + tc.want; w.Code != http.StatusFound || w.Header().Get("Location") != want {
+			if want := "http://localhost:8080/verify-email?verify_error=" + tc.want; w.Code != http.StatusFound || w.Header().Get("Location") != want {
 				t.Errorf("%v: %d %q, want %q", tc.err, w.Code, w.Header().Get("Location"), want)
 			}
 		}

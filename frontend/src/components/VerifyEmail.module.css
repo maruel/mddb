@@ -1,0 +1,70 @@
+/* Public outcome page of an email verification link. */
+.page {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: var(--s-5);
+  background: var(--c-surface);
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  width: 100%;
+  min-width: 0;
+
+  /* Matches the embedded sign-in card, so the outcome and the card share one column. */
+  max-width: 380px;
+  padding-block: var(--s-5);
+  overflow-wrap: anywhere;
+}
+
+.outcome h1 {
+  margin: 0 0 var(--s-2);
+  font-size: 1.5rem;
+}
+
+.outcome > p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: flex-start;
+}
+
+.primary,
+.secondary {
+  align-self: flex-start;
+  padding: var(--s-2) var(--s-4);
+  text-decoration: none;
+  border-radius: var(--radius-md);
+}
+
+.primary {
+  color: var(--c-text-on-accent);
+  background: var(--c-action-primary);
+}
+
+.primary:hover {
+  background: var(--c-action-primary-hover);
+}
+
+.secondary {
+  color: var(--c-text-muted);
+  border: 1px solid var(--c-border);
+}
+
+.secondary:hover {
+  background: var(--c-surface-control-hover);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--c-border-focus);
+  outline-offset: 2px;
+}

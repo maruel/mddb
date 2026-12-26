@@ -15,6 +15,8 @@ import LinkedAccountsSection from "./LinkedAccountsSection";
 import SessionsSection from "./SessionsSection";
 import PasswordSection from "./PasswordSection";
 import NotificationSettings from "./NotificationSettings";
+import ResendVerification from "../ResendVerification";
+import { EMAIL_VERIFIED_PARAM } from "../VerifyEmail";
 import styles from "./ProfileSettings.module.css";
 
 export default function ProfileSettings() {
@@ -32,16 +34,25 @@ export default function ProfileSettings() {
   const [error, setError] = createSignal<string | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
 
-  // The OAuth link callback returns here with its outcome. Show it, and drop it
-  // from the URL so a reload does not repeat it.
-  const [searchParams, setSearchParams] = useSearchParams<{ oauth_linked?: string; [OAUTH_ERROR_PARAM]?: string }>();
+  // The OAuth link callback and a signed-in verification link return here with
+  // their outcome. Show it, and drop it from the URL so a reload does not repeat it.
+  const [searchParams, setSearchParams] = useSearchParams<{
+    oauth_linked?: string;
+    [OAUTH_ERROR_PARAM]?: string;
+    [EMAIL_VERIFIED_PARAM]?: string;
+  }>();
   onMount(() => {
     const linked = searchParams.oauth_linked;
     const code = searchParams[OAUTH_ERROR_PARAM];
+    const verified = searchParams[EMAIL_VERIFIED_PARAM];
     if (linked === "true") setSuccess(t("settings.accountLinked"));
+    if (verified === "true") setSuccess(t("verifyEmail.verifiedTitle"));
     if (typeof code === "string") setError(`${t("settings.linkingFailed")}: ${oauthErrorMessage(t, code)}`);
-    if (linked !== undefined || code !== undefined) {
-      setSearchParams({ oauth_linked: undefined, [OAUTH_ERROR_PARAM]: undefined }, { replace: true });
+    if (linked !== undefined || code !== undefined || verified !== undefined) {
+      setSearchParams(
+        { oauth_linked: undefined, [OAUTH_ERROR_PARAM]: undefined, [EMAIL_VERIFIED_PARAM]: undefined },
+        { replace: true },
+      );
     }
   });
 
@@ -144,6 +155,12 @@ export default function ProfileSettings() {
                   <span class={styles.userRole}>{u().workspace_role}</span>
                 </Show>
               </div>
+              <Show when={!u().email_verified}>
+                <div class={styles.verification}>
+                  <p class={styles.unverified}>{t("verifyEmail.notVerified")}</p>
+                  <ResendVerification />
+                </div>
+              </Show>
             </section>
 
             <section class={styles.section}>

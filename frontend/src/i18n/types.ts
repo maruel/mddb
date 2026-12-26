@@ -147,6 +147,25 @@ export interface Dictionary {
     openFailed: string;
   };
 
+  verifyEmail: {
+    verifiedTitle: string;
+    failedTitle: string;
+    continue: string;
+    alreadyVerified: string;
+    signInToResend: string;
+    resend: string;
+    sent: string;
+    notVerified: string;
+    errors: {
+      default: string;
+      CONFLICT: string;
+      EXPIRED: string;
+      MISSING_FIELD: string;
+      NOT_FOUND: string;
+      RATE_LIMITED: string;
+    };
+  };
+
   editor: {
     overlapNavigation: string;
     unresolvedOverlaps: string;

@@ -288,7 +288,7 @@ func TestRouter(t *testing.T) {
 			}{
 				{"/auth/github/start?next=%2Fdevice%3Fuser_code%3DABCD", 4, "https://github.com/", "/device?oauth_error=RATE_LIMITED&user_code=ABCD"},
 				{"/auth/github/callback?code=c&state=unknown", 2, "/login?oauth_error=EXPIRED", "/login?oauth_error=RATE_LIMITED"},
-				{"/api/mddb/v1/auth/email/verify?token=guess", 2, "/settings?email_verified=false&error=invalid_or_expired", "/settings?email_verified=false&error=rate_limited"},
+				{"/api/mddb/v1/auth/email/verify?token=guess", 2, "/verify-email?verify_error=NOT_IMPLEMENTED", "/verify-email?verify_error=RATE_LIMITED"},
 			} {
 				get := func() *httptest.ResponseRecorder {
 					req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, http.NoBody)

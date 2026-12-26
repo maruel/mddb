@@ -22,6 +22,7 @@ import { GoModeProvider } from "./gomode/GoMode";
 import PWAInstallBanner from "./components/PWAInstallBanner";
 import Auth from "./components/Auth";
 import AcceptInvitation from "./components/AcceptInvitation";
+import VerifyEmail, { VERIFY_EMAIL_PATH } from "./components/VerifyEmail";
 import { DeviceLoginRoute, DeviceApprovalRoute } from "./gomode/DeviceLogin";
 import Privacy from "./components/Privacy";
 import Terms from "./components/Terms";
@@ -205,6 +206,7 @@ function AppRoutes() {
       {/* Public routes */}
       <Route path="/login" component={AuthRoute} />
       <Route path="/accept-invitation/:kind" component={AcceptInvitation} />
+      <Route path={VERIFY_EMAIL_PATH} component={VerifyEmail} />
       <Route path="/device-login" component={DeviceLoginRoute} />
       <Route path="/device" component={DeviceApprovalRoute} />
       <Route

@@ -1,0 +1,26 @@
+/* Resend control for an unverified email address. */
+.resend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+
+.resend p {
+  margin: 0;
+}
+
+.button {
+  padding: var(--s-2) var(--s-4);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.error {
+  color: var(--c-text-danger);
+}

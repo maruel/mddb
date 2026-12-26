@@ -1,0 +1,32 @@
+// Follows email verification links from the server's redirect to the page that reports their outcome.
+
+import { test, expect, gotoWithSession, registerUser } from "./helpers";
+
+test("an incomplete link asks a signed-out browser to sign in for a new one", async ({ page }) => {
+  await page.goto("/api/mddb/v1/auth/email/verify");
+  await expect(page.getByRole("heading", { name: "Email not verified" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("This link is incomplete. Open the whole link from the email.");
+  await expect(page.getByText("Sign in to get a new verification email.")).toBeVisible();
+  await expect(page).toHaveURL("/verify-email");
+});
+
+test("a signed-in account requests a new link from a failed one", async ({ page, request }) => {
+  const { token } = await registerUser(request, "verify-link");
+  await gotoWithSession(page, token, "/api/mddb/v1/auth/email/verify");
+  await expect(page.getByRole("alert")).toHaveText("This link is incomplete. Open the whole link from the email.");
+  await expect(page).toHaveURL("/verify-email");
+  await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/");
+  // The e2e server has no SMTP server, so it refuses to send.
+  await page.getByRole("button", { name: "Send verification email" }).click();
+  await expect(page.getByRole("alert").nth(1)).toHaveText("This feature is not yet available");
+  await page.reload();
+  await expect(page).not.toHaveURL(/verify-email/);
+});
+
+test("a signed-in browser confirms a verified email in profile settings", async ({ page, request }) => {
+  const { token } = await registerUser(request, "verify-done");
+  // The e2e server has no SMTP server to issue a token, so this enters at the success redirect.
+  await gotoWithSession(page, token, "/verify-email?email_verified=true");
+  await expect(page.getByText("Email verified", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/settings/user");
+});

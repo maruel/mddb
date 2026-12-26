@@ -148,6 +148,25 @@ export const dict: Dictionary = {
     openFailed: "You joined, but the workspace could not open. Try again.",
   },
 
+  verifyEmail: {
+    verifiedTitle: "Email verified",
+    failedTitle: "Email not verified",
+    continue: "Continue",
+    alreadyVerified: "{{email}} is already verified.",
+    signInToResend: "Sign in to get a new verification email.",
+    resend: "Send verification email",
+    sent: "Sent a verification email to {{email}}.",
+    notVerified: "Email not verified",
+    errors: {
+      default: "Could not verify your email. Open the link again later.",
+      CONFLICT: "Your email address changed after this link was sent.",
+      EXPIRED: "This link expired. Links work for 24 hours.",
+      MISSING_FIELD: "This link is incomplete. Open the whole link from the email.",
+      NOT_FOUND: "This link is invalid or was already used.",
+      RATE_LIMITED: "Too many attempts from this network. Wait a minute and open the link again.",
+    },
+  },
+
   editor: {
     overlapNavigation: "Review overlaps",
     unresolvedOverlaps: "{{count}} unresolved overlaps",

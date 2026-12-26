@@ -5,6 +5,12 @@
 - **Sign in with another device** shows a QR code. Scan it with a phone camera to open the approval page with the device code filled in and checked, then tap **Approve sign-in**. A signed-out phone keeps the code through sign-in. The approval warning now reads "Never approve a code or link sent by someone else."
 - The device approval page names the signed-in account, "Signed in as {name}.", or its email when the account has no name, and offers **Use another account**, which returns from sign-in with the entered or scanned code still filled in and checked for the new account. When this browser's session changed after the page loaded, the server refuses the code check or **Approve sign-in**. The page stays open: it clears the code, shows "Your account or request changed. Check the code again.", and names the current account, or shows sign-in when the browser is signed out. A sign-in or sign-out in another tab names the new account, or shows sign-in, at once; the server then refuses a code checked under the earlier account. A code from the QR address fills in once and is then removed from the address, so it is not filled in again.
 - Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v3/voice/info`.
+- An email verification link reports its outcome. A signed-in browser opens profile settings with "Email
+  verified"; a signed-out one sees "Email verified" and **Login**. A failed link explains why, such as "This link
+  expired. Links work for 24 hours." After an expired, used, incomplete, or outdated link, a signed-in account gets
+  **Send verification email** beside **Continue**, and a signed-out browser signs in on the page to get it. Profile settings mark an unverified email and offer the same button. The server redirects a
+  link to `/verify-email?email_verified=true` or `/verify-email?verify_error=<code>`, with an error code such as
+  `EXPIRED`, as OAuth does with `oauth_error`; links already sent use the new page.
 - The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` in place of v2,
   and browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
   `records_query`, without holding the reply: the model may keep speaking while they run, and a call it cancels
@@ -60,8 +66,8 @@
   `/auth/{provider}/callback` and `/api/mddb/v1/auth/email/verify` each cost one authentication attempt, as a password
   login does, and `/auth/{provider}/start` costs one unauthenticated read. Over the limit, they redirect back into
   the app as their other failures do, with `Retry-After`: the page that started a sign-in or link shows "Too many
-  sign-in attempts from this network. Wait a minute and try again.", and a verification link lands on
-  `/settings?email_verified=false&error=rate_limited`.
+  sign-in attempts from this network. Wait a minute and try again.", and a verification link shows "Too many
+  attempts from this network. Wait a minute and open the link again."
 
 ## Documentation updates
 

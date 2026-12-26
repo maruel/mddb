@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -335,8 +334,10 @@ func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv
 	}, nil
 }
 
-// VerifyEmail verifies the user's email via magic link token.
-// This is a public endpoint (no auth required) that redirects to the frontend.
+// VerifyEmail verifies the user's email via magic link token. It reports an
+// unknown or used token as [dto.ErrorCodeNotFound], an expired one as
+// [dto.ErrorCodeExpired], and an address that changed since the token was sent
+// as [dto.ErrorCodeConflict].
 func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailRequest) error {
 	if h.svc.EmailVerif == nil {
 		return &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email verification service not configured"}
@@ -345,21 +346,21 @@ func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailReque
 	// Get verification by token
 	verification, err := h.svc.EmailVerif.GetByToken(req.Token)
 	if err != nil {
-		return dto.BadRequest("Invalid or expired verification token")
+		return dto.NotFound("verification token")
 	}
 
 	// Check if expired
 	if h.svc.EmailVerif.IsExpired(verification) {
 		// Delete expired token
 		_ = h.svc.EmailVerif.Delete(verification.ID)
-		return dto.BadRequest("Verification token has expired")
+		return dto.Expired("verification token")
 	}
 
 	// Update user's EmailVerified status
 	_, err = h.svc.User.Modify(verification.UserID, func(u *identityv1.User) error {
 		// Only verify if the email matches (user might have changed email since token was created)
 		if u.Email != verification.Email {
-			return dto.BadRequest("Email address has changed since verification was requested")
+			return &dto.Error{Status: http.StatusConflict, Code: dto.ErrorCodeConflict, Message: "Email address has changed since verification was requested"}
 		}
 		u.EmailVerified = true
 		return nil
@@ -390,20 +391,31 @@ func (h *AuthHandler) SetPassword(_ context.Context, user *identityv1.User, req 
 	return &dto.OkResponse{Ok: true}, nil
 }
 
-// VerifyEmailRedirect is an HTTP handler that verifies email and redirects to frontend.
+const (
+	// verifyEmailPath is the public page that shows the outcome of a
+	// verification link, with or without a session.
+	verifyEmailPath = "/verify-email"
+	// emailVerifiedParam marks a verified address on verifyEmailPath.
+	emailVerifiedParam = "email_verified"
+	// verifyErrorParam carries the dto.ErrorCode of a failed verification link
+	// to verifyEmailPath, as oauthErrorParam does for OAuth.
+	verifyErrorParam = "verify_error"
+)
+
+// VerifyEmailRedirect is an HTTP handler that verifies the email of a
+// verification link and redirects the browser to verifyEmailPath with the
+// outcome.
 func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	token := r.URL.Query().Get("token")
-	successURL := h.cfg.BaseURL + "/settings?email_verified=true"
 	if token == "" {
-		h.redirectVerifyEmailError(w, r, "missing_token")
+		h.RejectVerifyEmail(w, r, dto.MissingField("token"))
 		return
 	}
 
 	req := &dto.VerifyEmailRequest{Token: token}
 	if err := h.VerifyEmail(ctx, req); err != nil {
-		slog.WarnContext(ctx, "Email verification failed", "err", err)
-		h.redirectVerifyEmailError(w, r, "invalid_or_expired")
+		h.RejectVerifyEmail(w, r, err)
 		return
 	}
 
@@ -411,24 +423,21 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 		slog.WarnContext(ctx, "Failed to commit email verification", "err", err)
 	}
 
-	http.Redirect(w, r, successURL, http.StatusFound)
+	http.Redirect(w, r, h.cfg.BaseURL+verifyEmailPath+"?"+emailVerifiedParam+"=true", http.StatusFound)
 }
 
-// RejectVerifyEmail reports err, such as a rate limit, for a verification link
-// that [AuthHandler.VerifyEmailRedirect] did not serve, with the lowercase
-// [dto.ErrorCode] of err as the failure reason.
+// RejectVerifyEmail redirects a verification link that failed with err, such
+// as an expired token or a rate limit, to verifyEmailPath with the
+// [dto.ErrorCode] of err in verifyErrorParam. The code defaults to
+// [dto.ErrorCodeInternal]; err itself only reaches the log.
 func (h *AuthHandler) RejectVerifyEmail(w http.ResponseWriter, r *http.Request, err error) {
 	code := dto.ErrorCodeInternal
 	if e, ok := errors.AsType[*dto.Error](err); ok {
 		code = e.Code
 	}
-	h.redirectVerifyEmailError(w, r, strings.ToLower(string(code)))
-}
-
-// redirectVerifyEmailError redirects a verification link to the settings page
-// with its failure reason.
-func (h *AuthHandler) redirectVerifyEmailError(w http.ResponseWriter, r *http.Request, reason string) {
-	http.Redirect(w, r, h.cfg.BaseURL+"/settings?email_verified=false&error="+url.QueryEscape(reason), http.StatusFound)
+	slog.WarnContext(r.Context(), "Email verification failed", "err", err, "code", code)
+	q := url.Values{verifyErrorParam: {string(code)}}
+	http.Redirect(w, r, h.cfg.BaseURL+verifyEmailPath+"?"+q.Encode(), http.StatusFound)
 }
 
 // sendVerificationEmailAsync sends a verification email in the background.

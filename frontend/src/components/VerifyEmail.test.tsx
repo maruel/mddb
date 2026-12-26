@@ -1,0 +1,145 @@
+// Tests the verification link outcome page for signed-in and signed-out browsers.
+
+import { afterEach, describe, it } from "node:test";
+import { createSignal } from "solid-js";
+import { Router, Route } from "@solidjs/router";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
+import type { UserResponse } from "@sdk/types.gen";
+import { AuthContext, type AuthContextValue } from "../contexts/AuthContext";
+import { createApi } from "../useApi";
+import { I18nProvider } from "../i18n";
+import VerifyEmail from "./VerifyEmail";
+
+const fetchOriginal = globalThis.fetch;
+afterEach(() => {
+  cleanup();
+  globalThis.fetch = fetchOriginal;
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+const account: UserResponse = {
+  id: "user",
+  email: "user@example.test",
+  name: "User",
+  session_id: "session",
+  settings: { theme: "light", language: "en" },
+  created: new Date(1000),
+  modified: new Date(1000),
+  organizations: [],
+  workspaces: [],
+};
+
+// Renders the page at url for signedIn, or signed out when null.
+function mount(url: string, signedIn: UserResponse | null, client = createApi(undefined, "session")) {
+  const [user, setUser] = createSignal<UserResponse | null>(signedIn);
+  const auth: AuthContextValue = {
+    user,
+    identity: () => 1,
+    ready: () => true,
+    frontendIdentity: () => null,
+    api: () => client,
+    wsApi: () => null,
+    orgApi: () => null,
+    login: setUser,
+    setUser,
+    logout: async () => undefined,
+    refreshUser: async () => undefined,
+  };
+  globalThis.fetch = async () => wireResponse({ providers: ["google"] });
+  window.history.replaceState(null, "", url);
+  render(() => (
+    <Router>
+      <Route
+        path="/verify-email"
+        component={() => (
+          <I18nProvider>
+            <AuthContext.Provider value={auth}>
+              <VerifyEmail />
+            </AuthContext.Provider>
+          </I18nProvider>
+        )}
+      />
+      <Route path="/" component={() => <p>Home</p>} />
+      <Route path="/settings/user" component={() => <p>Profile</p>} />
+    </Router>
+  ));
+}
+
+describe("VerifyEmail", () => {
+  it("confirms a verified email to a signed-out browser and drops the outcome from the URL", async () => {
+    mount("/verify-email?email_verified=true", null);
+    await screen.findByRole("heading", { name: "Email verified" });
+    expect(screen.getByRole("link", { name: "Login" }).getAttribute("href")).toBe("/login");
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/verify-email"));
+  });
+
+  it("takes a signed-in account to profile settings to confirm the verification", async () => {
+    mount("/verify-email?email_verified=true", { ...account, email_verified: true });
+    await screen.findByText("Profile");
+    // The router renders the destination before it commits the location.
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe("/settings/user?email_verified=true"),
+    );
+  });
+
+  it("sends a signed-in account a new link after an expired one", async () => {
+    const api = createApi(undefined, "session");
+    const send = vi.spyOn(api, "sendVerificationEmail").mockResolvedValue({ ok: true, message: "sent" });
+    mount("/verify-email?verify_error=EXPIRED", account, api);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("This link expired. Links work for 24 hours."),
+    );
+    expect(screen.getByRole("link", { name: "Continue" }).getAttribute("href")).toBe("/");
+    fireEvent.click(screen.getByRole("button", { name: "Send verification email" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Sent a verification email to user@example.test."),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+
+  it("asks a signed-out browser to sign in and returns to the outcome", async () => {
+    mount("/verify-email?verify_error=NOT_FOUND", null);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("This link is invalid or was already used."),
+    );
+    screen.getByText("Sign in to get a new verification email.");
+    const provider = await screen.findByRole("link", { name: /google/i });
+    expect(provider.getAttribute("href")).toBe(
+      `/auth/google/start?next=${encodeURIComponent("/verify-email?verify_error=NOT_FOUND")}`,
+    );
+  });
+
+  it("reports an already verified account instead of offering a new link", async () => {
+    mount("/verify-email?verify_error=NOT_FOUND", { ...account, email_verified: true });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("user@example.test is already verified."));
+    expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
+  });
+
+  it("asks to retry a rate-limited link later without a new link", async () => {
+    mount("/verify-email?verify_error=RATE_LIMITED", account);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Too many attempts from this network. Wait a minute and open the link again.",
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
+    screen.getByRole("link", { name: "Continue" });
+  });
+
+  it("explains an unknown code generically", async () => {
+    mount("/verify-email?verify_error=INTERNAL_ERROR", null);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Could not verify your email. Open the link again later."),
+    );
+  });
+
+  it("leaves a page without an outcome", async () => {
+    mount("/verify-email", null);
+    await screen.findByText("Home");
+  });
+});

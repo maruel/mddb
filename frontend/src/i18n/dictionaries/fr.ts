@@ -151,6 +151,25 @@ export const dict: Dictionary = {
     openFailed: "Vous avez rejoint, mais l’espace de travail ne s’ouvre pas. Réessayez.",
   },
 
+  verifyEmail: {
+    verifiedTitle: "E-mail vérifié",
+    failedTitle: "E-mail non vérifié",
+    continue: "Continuer",
+    alreadyVerified: "{{email}} est déjà vérifié.",
+    signInToResend: "Connectez-vous pour recevoir un nouvel e-mail de vérification.",
+    resend: "Envoyer l’e-mail de vérification",
+    sent: "E-mail de vérification envoyé à {{email}}.",
+    notVerified: "E-mail non vérifié",
+    errors: {
+      default: "Impossible de vérifier votre e-mail. Rouvrez le lien plus tard.",
+      CONFLICT: "Votre adresse e-mail a changé après l’envoi de ce lien.",
+      EXPIRED: "Ce lien a expiré. Les liens sont valables 24 heures.",
+      MISSING_FIELD: "Ce lien est incomplet. Ouvrez le lien entier depuis l’e-mail.",
+      NOT_FOUND: "Ce lien est invalide ou a déjà été utilisé.",
+      RATE_LIMITED: "Trop de tentatives depuis ce réseau. Patientez une minute, puis rouvrez le lien.",
+    },
+  },
+
   editor: {
     overlapNavigation: "Examiner les chevauchements",
     unresolvedOverlaps: "{{count}} chevauchements non résolus",

@@ -149,6 +149,25 @@ export const dict: Dictionary = {
     openFailed: "Se ha unido, pero no se pudo abrir el espacio de trabajo. Inténtelo de nuevo.",
   },
 
+  verifyEmail: {
+    verifiedTitle: "Correo verificado",
+    failedTitle: "Correo no verificado",
+    continue: "Continuar",
+    alreadyVerified: "{{email}} ya está verificado.",
+    signInToResend: "Inicia sesión para recibir un nuevo correo de verificación.",
+    resend: "Enviar correo de verificación",
+    sent: "Correo de verificación enviado a {{email}}.",
+    notVerified: "Correo no verificado",
+    errors: {
+      default: "No se pudo verificar tu correo. Vuelve a abrir el enlace más tarde.",
+      CONFLICT: "Tu dirección de correo cambió después de enviar este enlace.",
+      EXPIRED: "Este enlace caducó. Los enlaces valen 24 horas.",
+      MISSING_FIELD: "Este enlace está incompleto. Abre el enlace completo del correo.",
+      NOT_FOUND: "Este enlace no es válido o ya se usó.",
+      RATE_LIMITED: "Demasiados intentos desde esta red. Espera un minuto y vuelve a abrir el enlace.",
+    },
+  },
+
   editor: {
     overlapNavigation: "Revisar coincidencias",
     unresolvedOverlaps: "{{count}} coincidencias sin resolver",

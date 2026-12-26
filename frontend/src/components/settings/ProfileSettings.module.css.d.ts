@@ -17,10 +17,12 @@ declare const classes: {
   readonly "section": string;
   readonly "settingsForm": string;
   readonly "success": string;
+  readonly "unverified": string;
   readonly "userDetails": string;
   readonly "userEmail": string;
   readonly "userInfoSection": string;
   readonly "userName": string;
   readonly "userRole": string;
+  readonly "verification": string;
 };
 export default classes;

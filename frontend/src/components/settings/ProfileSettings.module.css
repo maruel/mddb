@@ -56,6 +56,20 @@
   color: var(--c-text-muted);
 }
 
+/* Takes the card's full width, so the resend button does not squeeze the email column. */
+.verification {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+}
+
+.unverified {
+  margin: 0;
+  color: var(--c-text-warning);
+}
+
 .userRole {
   display: inline-block;
   padding: var(--s-1) var(--s-2);
