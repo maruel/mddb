@@ -5,8 +5,8 @@
 - **Sign in with another device** shows a QR code. Scan it with a phone camera to open the approval page with the device code filled in and checked, then tap **Approve sign-in**. A signed-out phone keeps the code through sign-in. The approval warning now reads "Never approve a code or link sent by someone else."
 - The device approval page names the signed-in account, "Signed in as {name}.", or its email when the account has no name, and offers **Use another account**, which returns from sign-in with the entered or scanned code still filled in and checked for the new account. When this browser's session changed after the page loaded, the server refuses the code check or **Approve sign-in**. The page stays open: it clears the code, shows "Your account or request changed. Check the code again.", and names the current account, or shows sign-in when the browser is signed out. A sign-in or sign-out in another tab names the new account, or shows sign-in, at once; the server then refuses a code checked under the earlier account. A code from the QR address fills in once and is then removed from the address, so it is not filled in again.
 - Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v3/voice/info`.
-- The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` beside v2, and
-  browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
+- The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` in place of v2,
+  and browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
   `records_query`, without holding the reply: the model may keep speaking while they run, and a call it cancels
   closes its MCP request. Write tools and `node_show_on_glasses`, which changes what the glasses show, still hold
   the reply.
@@ -23,7 +23,7 @@
 - Building mddb now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
   `gpt-live`, `gemini-live-1`, `gemini-live-duplex`, and `qwen-audio-live` (and `media = "provider"` for direct provider media).
-- Typed JSON API routes and embedded voice ticket requests (v2 `POST /voice/text/ticket` and v3 `POST /voice/session/ticket`) return 415 for a body with an unsupported
+- Typed JSON API routes and embedded voice ticket requests (`POST /voice/session/ticket`) return 415 for a body with an unsupported
   `Content-Type`, or 406 if `Accept` excludes JSON. Send `Content-Type: application/json` with JSON bodies
   and allow `application/json` in `Accept`. Workspace event streams accept `text/event-stream`. Clients
   may omit `Accept` to use each route's default, and JSON bodies still work without `Content-Type`.
@@ -31,8 +31,9 @@
 - Browser and Android voice need a gateway that serves v3. With `voice-gateway.mode = "external"`,
   upgrade that gateway to the Go Mode release this mddb pins before or with mddb: a gateway from Go Mode v0.7.1 or
   earlier serves only v2, and voice fails to connect to it.
-- v2 stays served until two Go Mode release tags contain v3, and not before 2026-12-22. A v2 client keeps its
-  behavior; to move one to v3, switch the route prefix to `/api/voicegateway/v3/voice/` and open sessions on the
+- mddb serves only voice gateway v3: the embedded gateway no longer serves `/api/voicegateway/v2/voice/`.
+  Go Mode Android APKs released before v3, v0.7.1 and earlier, fail voice until updated; update the app. To move another v2
+  client to v3, switch the route prefix to `/api/voicegateway/v3/voice/` and open sessions on the
   control WebSocket with the `gomode.session.v3` subprotocol, stop a call on `tool.cancel`, and stop reading
   `interrupted.source`.
 - The voice gateway no longer sends a model provider's API key when a redirect leaves the scheme, host, or port of

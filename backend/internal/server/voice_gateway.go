@@ -56,12 +56,6 @@ func (l *mddbSessionLifetime) Bind(ctx context.Context) (lifetime context.Contex
 }
 
 func newVoiceGateway(log *slog.Logger, logins *identity.SessionService, bridge voicegateway.Server) http.Handler {
-	admission := voicegateway.NewAdmissionServer(
-		log,
-		bridge,
-		mddbVoiceAuth{},
-		voicegateway.DefaultAdmissionConfig(),
-		&mddbSessionLifetime{logins: logins},
-	)
+	admission := voicegateway.NewAdmissionServer(log, bridge, voicegateway.DefaultAdmissionConfig(), &mddbSessionLifetime{logins: logins})
 	return voicegateway.NewEmbeddedHandler(log, admission, mddbVoiceAuth{})
 }

@@ -15,9 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -40,11 +38,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage"
 )
 
-type testVoiceBridge struct {
-	mu     sync.Mutex
-	next   int
-	closed []string
-}
+type testVoiceBridge struct{}
 
 func (b *testVoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
 	return voicev3.VoiceChoicesResp{
@@ -57,41 +51,6 @@ func (b *testVoiceBridge) ServeSession(context.Context, http.ResponseWriter, *ht
 	return nil
 }
 
-func (b *testVoiceBridge) HandleChoiceOffer(_ context.Context, sdp, _ string) (answer, sessionID string, err error) {
-	if sdp == "invalid" {
-		return "", "", errors.New("invalid SDP")
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.next++
-	return "answer", fmt.Sprintf("session-%d", b.next), nil
-}
-
-func (b *testVoiceBridge) Close(id string) {
-	b.mu.Lock()
-	b.closed = append(b.closed, id)
-	b.mu.Unlock()
-}
-
-type testVoiceChoiceBridge struct {
-	testVoiceBridge
-}
-
-func (b *testVoiceChoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
-	return voicev3.VoiceChoicesResp{
-		Defaults: []voicev3.VoiceChoiceDefault{{Transport: voicev3.VoiceTransportWebRTC, ID: "live"}},
-		Choices:  []voicev3.VoiceChoice{{ID: "live", Label: "Live", Transports: []voicev3.VoiceTransport{voicev3.VoiceTransportWebRTC}}},
-	}
-}
-
-func (b *testVoiceChoiceBridge) HandleChoiceOffer(ctx context.Context, sdp, choiceID string) (answer, sessionID string, err error) {
-	if choiceID != "live" {
-		return "", "", fmt.Errorf("unexpected voice choice %q", choiceID)
-	}
-	return b.testVoiceBridge.HandleChoiceOffer(ctx, sdp, choiceID)
-}
-
-//nolint:paralleltest,tparallel // Later statements of this test depend on its subtests having finished.
 func TestGoModeVoiceGateway(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -102,8 +61,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		t.Fatalf("register status = %d", status)
 	}
 	serverCfg := &storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}
-	bridge := &testVoiceChoiceBridge{}
-	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(serverCfg), Version: "test", VoiceBridge: bridge})
+	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(serverCfg), Version: "test", VoiceBridge: &testVoiceBridge{}})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
@@ -134,11 +92,6 @@ func TestGoModeVoiceGateway(t *testing.T) {
 		want                     int
 	}
 	routes := []voiceRouteCase{
-		{name: "v2/choices", method: http.MethodGet, path: "/api/voicegateway/v2/voice/choices", want: http.StatusOK},
-		{name: "v2/info", method: http.MethodGet, path: "/api/voicegateway/v2/voice/info", want: http.StatusOK},
-		{name: "v2/offer", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/offer", body: `{}`, want: http.StatusBadRequest},
-		{name: "v2/diagnostics", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session/diagnostics", body: `{}`, want: http.StatusNotFound},
-		{name: "v2/close", method: http.MethodPost, path: "/api/voicegateway/v2/voice/rtc/session", want: http.StatusNotFound},
 		{name: "v3/choices", method: http.MethodGet, path: "/api/voicegateway/v3/voice/choices", want: http.StatusOK},
 		{name: "v3/info", method: http.MethodGet, path: "/api/voicegateway/v3/voice/info", want: http.StatusOK},
 		{name: "v3/ticket", method: http.MethodPost, path: "/api/voicegateway/v3/voice/session/ticket", body: `{}`, want: http.StatusBadRequest},
@@ -146,6 +99,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 	}
 	for _, tc := range routes {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			for _, authCase := range []struct {
 				name, token string
 				want        int
@@ -154,6 +108,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 				{name: "authenticated", token: auth.Token, want: tc.want},
 			} {
 				t.Run(authCase.name, func(t *testing.T) {
+					t.Parallel()
 					req, err := http.NewRequestWithContext(t.Context(), tc.method, server.URL+tc.path, strings.NewReader(tc.body))
 					if err != nil {
 						t.Fatalf("new request: %v", err)
@@ -169,7 +124,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 						var choices voicev3.VoiceChoicesResp
 						if err := json.UnmarshalRead(resp.Body, &choices); err != nil {
 							t.Errorf("decode voice choices: %v", err)
-						} else if choices.DefaultChoiceID(voicev3.VoiceTransportWebRTC) != "live" || len(choices.Choices) != 1 || choices.Choices[0].ID != "live" {
+						} else if choices.DefaultChoiceID(voicev3.VoiceTransportWebRTC) != "default" || len(choices.Choices) != 1 || choices.Choices[0].ID != "default" {
 							t.Errorf("voice choices = %+v", choices)
 						}
 					}
@@ -182,112 +137,6 @@ func TestGoModeVoiceGateway(t *testing.T) {
 				})
 			}
 		})
-	}
-
-	var other dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
-		Email: "other-voice@example.com", Password: "Pass1234", Name: "Other Voice",
-	}, &other, ""); status != http.StatusOK {
-		t.Fatalf("register second user status = %d", status)
-	}
-	voiceRequest := func(path, body, token string) int {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, strings.NewReader(body))
-		if err != nil {
-			t.Fatalf("new voice request: %v", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("voice request: %v", err)
-		}
-		if err := resp.Body.Close(); err != nil {
-			t.Fatalf("close voice response: %v", err)
-		}
-		return resp.StatusCode
-	}
-	offer := "/api/voicegateway/v2/voice/rtc/offer"
-	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
-		t.Fatalf("valid offer status = %d", status)
-	}
-	if status := voiceRequest(offer, `{}`, auth.Token); status != http.StatusBadRequest {
-		t.Fatalf("malformed reconnect status = %d", status)
-	}
-	if status := voiceRequest(offer, `{"sdp":"invalid"}`, auth.Token); status != http.StatusInternalServerError {
-		t.Fatalf("bridge-rejected reconnect status = %d", status)
-	}
-	bridge.mu.Lock()
-	closed := append([]string(nil), bridge.closed...)
-	bridge.mu.Unlock()
-	if len(closed) != 0 {
-		t.Fatalf("rejected reconnect closed active session: %v", closed)
-	}
-	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusOK {
-		t.Fatalf("original session after rejected reconnect status = %d", status)
-	}
-	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusOK {
-		t.Fatalf("replacement offer status = %d", status)
-	}
-	bridge.mu.Lock()
-	if len(bridge.closed) != 1 || bridge.closed[0] != "session-1" {
-		t.Fatalf("replaced session closes = %v", bridge.closed)
-	}
-	bridge.mu.Unlock()
-	if status := voiceRequest("/api/voicegateway/v2/voice/rtc/session-1/diagnostics", `{}`, auth.Token); status != http.StatusNotFound {
-		t.Fatalf("replaced session diagnostics status = %d", status)
-	}
-	diagnostics := "/api/voicegateway/v2/voice/rtc/session-2/diagnostics"
-	closeSession := "/api/voicegateway/v2/voice/rtc/session-2"
-	for _, path := range []string{diagnostics, closeSession} {
-		if status := voiceRequest(path, `{}`, other.Token); status != http.StatusNotFound {
-			t.Fatalf("cross-user request %s status = %d", path, status)
-		}
-	}
-	if status := voiceRequest(diagnostics, `{}`, auth.Token); status != http.StatusOK {
-		t.Fatalf("owner diagnostics status = %d", status)
-	}
-	if status := voiceRequest(closeSession, `{}`, auth.Token); status != http.StatusOK {
-		t.Fatalf("owner close status = %d", status)
-	}
-	if status := voiceRequest(diagnostics, `{}`, auth.Token); status != http.StatusNotFound {
-		t.Fatalf("closed session diagnostics status = %d", status)
-	}
-	if status := voiceRequest(offer, `{"sdp":"m=audio 9"}`, auth.Token); status != http.StatusTooManyRequests {
-		t.Fatalf("offer rate limit status = %d", status)
-	}
-	for _, tc := range []struct {
-		path, token string
-		status      int
-		code        voiceapi.ErrorCode
-	}{
-		{path: offer, token: auth.Token, status: http.StatusTooManyRequests, code: voiceapi.CodeRateLimited},
-		{path: diagnostics, token: other.Token, status: http.StatusNotFound, code: voiceapi.CodeNotFound},
-	} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+tc.path, strings.NewReader(`{"sdp":"m=audio 9"}`))
-		if err != nil {
-			t.Fatalf("new error request: %v", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+tc.token)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("voice error request: %v", err)
-		}
-		if resp.StatusCode != tc.status || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
-			t.Fatalf("error response status/content-type = %d/%q", resp.StatusCode, resp.Header.Get("Content-Type"))
-		}
-		// The user spent its burst, so the next offer waits for one token: a third of a minute.
-		if retry, err := strconv.Atoi(resp.Header.Get("Retry-After")); tc.status == http.StatusTooManyRequests && (err != nil || retry < 1 || retry > 20) {
-			t.Fatalf("offer Retry-After = %q, want at most the 20 s until the next offer", resp.Header.Get("Retry-After"))
-		}
-		var got voiceapi.ErrorResponse
-		if err := json.UnmarshalRead(resp.Body, &got); err != nil {
-			t.Fatalf("decode voice error: %v", err)
-		}
-		if err := resp.Body.Close(); err != nil {
-			t.Fatalf("close error response: %v", err)
-		}
-		if got.Error.Code != tc.code || got.Error.Message == "" {
-			t.Fatalf("voice error = %+v, want code %s", got.Error, tc.code)
-		}
 	}
 }
 
@@ -1020,7 +869,7 @@ func (b *websocketVoiceBridge) ServeSession(ctx context.Context, w http.Response
 	if r.Header.Get("Authorization") != "" {
 		return errors.New("browser upgrade unexpectedly forwarded a login bearer")
 	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{voiceapi.ProtocolVersionFromContext(ctx).SessionSubprotocol()}})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{voiceapi.ProtocolV3.SessionSubprotocol()}})
 	if err != nil {
 		return err
 	}
@@ -1032,22 +881,6 @@ func (b *websocketVoiceBridge) ServeSession(ctx context.Context, w http.Response
 	return conn.Write(ctx, kind, []byte(reqctx.User(ctx).ID.String()+":"+start.ChoiceID+":"+string(msg)))
 }
 
-func (b *websocketVoiceBridge) ServeTextChoice(ctx context.Context, w http.ResponseWriter, r *http.Request, choice string) error {
-	if r.Header.Get("Authorization") != "" {
-		return errors.New("browser upgrade unexpectedly forwarded a login bearer")
-	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{voiceapi.ProtocolVersionFromContext(ctx).TextSubprotocol()}})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.CloseNow() }()
-	kind, msg, err := conn.Read(ctx)
-	if err != nil {
-		return err
-	}
-	return conn.Write(ctx, kind, []byte(reqctx.User(ctx).ID.String()+":"+choice+":"+string(msg)))
-}
-
 func TestGoModeTextVoiceBrowser(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
@@ -1055,102 +888,89 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 	router := NewRouter(testlog.New(t), env.services, &Config{ServerSettings: storage.NewServerSettings(cfg), Version: "test", VoiceBridge: &websocketVoiceBridge{}})
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
-	// Each served wire version redeems its own tickets with its own subprotocol.
-	// Each version has its own user: the gateway admits one session per user,
-	// so a concurrent session of the same user would replace the other.
-	for _, v := range voiceapi.ProtocolVersions() {
-		t.Run(v.String(), func(t *testing.T) {
-			t.Parallel()
-			var auth dto.AuthResponse
-			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "browser-voice-" + v.String() + "@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
-				t.Fatalf("register: %d", status)
-			}
-			prefix := "/api/voicegateway/" + v.String() + "/voice"
-			ticketPath, browserPath, ticketBody, subprotocol := prefix+"/session/ticket", prefix+"/session/browser", `{"transport":"text","choiceID":"text"}`, v.SessionSubprotocol()
-			if v == voiceapi.ProtocolV2 {
-				ticketPath, browserPath, ticketBody, subprotocol = prefix+"/text/ticket", prefix+"/text/browser", `{"choiceID":"text"}`, v.TextSubprotocol()
-			}
-			ticketRequest := func(token string) *http.Response {
-				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+ticketPath, strings.NewReader(ticketBody))
-				if err != nil {
-					t.Fatal(err)
-				}
-				r.Header.Set("Origin", ts.URL)
-				r.Header.Set("Content-Type", "application/json")
-				if token != "" {
-					r.Header.Set("Authorization", "Bearer "+token)
-				}
-				res, err := http.DefaultClient.Do(r)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return res
-			}
-			anonymous := ticketRequest("")
-			t.Cleanup(func() {
-				if err := anonymous.Body.Close(); err != nil {
-					t.Error(err)
-				}
-			})
-			if anonymous.StatusCode != http.StatusUnauthorized {
-				t.Fatalf("anonymous ticket status: %d", anonymous.StatusCode)
-			}
-			authorized := ticketRequest(auth.Token)
-			t.Cleanup(func() {
-				if err := authorized.Body.Close(); err != nil {
-					t.Error(err)
-				}
-			})
-			if authorized.StatusCode != http.StatusOK {
-				t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
-			}
-			var out voicev3.VoiceSessionTicketResp
-			if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
-				t.Fatal(err)
-			}
-			dial := func(ticket string) (*websocket.Conn, *http.Response, error) {
-				return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+browserPath, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{subprotocol, "gomode.ticket." + ticket}})
-			}
-			conn, res, err := dial(out.Ticket)
-			if res != nil && res.Body != nil {
-				t.Cleanup(func() {
-					if err := res.Body.Close(); err != nil {
-						t.Error(err)
-					}
-				})
-			}
-			if err != nil {
-				t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)
-			}
-			t.Cleanup(func() { _ = conn.CloseNow() })
-			if conn.Subprotocol() != subprotocol {
-				t.Fatalf("selected protocol: %s", conn.Subprotocol())
-			}
-			if err := conn.Write(t.Context(), websocket.MessageText, []byte("ping")); err != nil {
-				t.Fatal(err)
-			}
-			_, msg, err := conn.Read(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := auth.User.ID.String() + ":text:ping"; string(msg) != want {
-				t.Fatalf("voice message %q, want %q", msg, want)
-			}
-			for _, ticket := range []string{out.Ticket, "invalid-ticket"} {
-				bad, res, err := dial(ticket)
-				if bad != nil {
-					_ = bad.CloseNow()
-					t.Fatal("invalid/replayed ticket upgraded")
-				}
-				if res != nil && res.Body != nil {
-					if err := res.Body.Close(); err != nil {
-						t.Error(err)
-					}
-				}
-				if err == nil || res == nil || res.StatusCode != http.StatusUnauthorized {
-					t.Fatalf("invalid/replayed ticket: response=%v err=%v", res, err)
-				}
+	var auth dto.AuthResponse
+	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "browser-voice@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
+		t.Fatalf("register: %d", status)
+	}
+	ticketRequest := func(token string) *http.Response {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/voicegateway/v3/voice/session/ticket", strings.NewReader(`{"transport":"text","choiceID":"text"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Origin", ts.URL)
+		r.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	anonymous := ticketRequest("")
+	t.Cleanup(func() {
+		if err := anonymous.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if anonymous.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous ticket status: %d", anonymous.StatusCode)
+	}
+	authorized := ticketRequest(auth.Token)
+	t.Cleanup(func() {
+		if err := authorized.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if authorized.StatusCode != http.StatusOK {
+		t.Fatalf("authenticated ticket status: %d", authorized.StatusCode)
+	}
+	var out voicev3.VoiceSessionTicketResp
+	if err := json.UnmarshalRead(authorized.Body, &out); err != nil {
+		t.Fatal(err)
+	}
+	dial := func(ticket string) (*websocket.Conn, *http.Response, error) {
+		return websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(ts.URL, "http")+"/api/voicegateway/v3/voice/session/browser", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{ts.URL}, "Accept-Encoding": []string{"gzip"}}, Subprotocols: []string{voiceapi.ProtocolV3.SessionSubprotocol(), "gomode.ticket." + ticket}})
+	}
+	conn, res, err := dial(out.Ticket)
+	if res != nil && res.Body != nil {
+		t.Cleanup(func() {
+			if err := res.Body.Close(); err != nil {
+				t.Error(err)
 			}
 		})
+	}
+	if err != nil {
+		t.Fatalf("ticket-authenticated WebSocket upgrade without login header: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	if conn.Subprotocol() != voiceapi.ProtocolV3.SessionSubprotocol() {
+		t.Fatalf("selected protocol: %s", conn.Subprotocol())
+	}
+	if err := conn.Write(t.Context(), websocket.MessageText, []byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	_, msg, err := conn.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := auth.User.ID.String() + ":text:ping"; string(msg) != want {
+		t.Fatalf("voice message %q, want %q", msg, want)
+	}
+	for _, ticket := range []string{out.Ticket, "invalid-ticket"} {
+		bad, res, err := dial(ticket)
+		if bad != nil {
+			_ = bad.CloseNow()
+			t.Fatal("invalid/replayed ticket upgraded")
+		}
+		if res != nil && res.Body != nil {
+			if err := res.Body.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+		if err == nil || res == nil || res.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("invalid/replayed ticket: response=%v err=%v", res, err)
+		}
 	}
 }

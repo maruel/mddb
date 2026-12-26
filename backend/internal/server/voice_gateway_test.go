@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gomodedev/gomode/voicegateway"
+	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
@@ -25,8 +26,6 @@ import (
 )
 
 type testTextVoiceBridge struct {
-	testVoiceBridge
-
 	started chan ksid.ID
 }
 
@@ -40,15 +39,6 @@ func (b *testTextVoiceBridge) VoiceChoices() voicev3.VoiceChoicesResp {
 func (b *testTextVoiceBridge) ServeSession(ctx context.Context, _ http.ResponseWriter, _ *http.Request, start voicegateway.SessionStart) error {
 	if start.ChoiceID != "text" || start.Transport != voicev3.VoiceTransportText {
 		return fmt.Errorf("unexpected start %+v", start)
-	}
-	b.started <- reqctx.User(ctx).ID
-	<-ctx.Done()
-	return nil
-}
-
-func (b *testTextVoiceBridge) ServeTextChoice(ctx context.Context, _ http.ResponseWriter, _ *http.Request, id string) error {
-	if id != "text" {
-		return fmt.Errorf("unexpected choice %s", id)
 	}
 	b.started <- reqctx.User(ctx).ID
 	<-ctx.Done()
@@ -99,7 +89,7 @@ func TestVoiceGateway(t *testing.T) {
 		wsReq.Header.Set("Upgrade", "websocket")
 		wsReq.Header.Set("Sec-WebSocket-Version", "13")
 		wsReq.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-		wsReq.Header.Set("Sec-WebSocket-Protocol", "gomode.session.v3, gomode.ticket."+out.Ticket)
+		wsReq.Header.Set("Sec-WebSocket-Protocol", voiceapi.ProtocolV3.SessionSubprotocol()+", gomode.ticket."+out.Ticket)
 		wsReq.Header.Set("Origin", "https://mddb.example.com")
 
 		done := make(chan struct{})
@@ -128,15 +118,19 @@ func TestVoiceGateway(t *testing.T) {
 		}
 	})
 
-	t.Run("inactive login cannot offer", func(t *testing.T) {
+	t.Run("inactive login cannot start a session", func(t *testing.T) {
 		t.Parallel()
-		bridge := &testVoiceBridge{}
-		h, logins := newTestVoiceGateway(t, bridge)
+		h, logins := newTestVoiceGateway(t, &testVoiceBridge{})
 		ctx := voiceLogin(t, logins, 1)
 		if err := logins.Revoke(reqctx.Session(ctx).ID); err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/voicegateway/v2/voice/rtc/offer", strings.NewReader(`{"sdp":"m=audio 9"}`))
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/voicegateway/v3/voice/session?transport=webrtc", http.NoBody)
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Sec-WebSocket-Version", "13")
+		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+		req.Header.Set("Sec-WebSocket-Protocol", voiceapi.ProtocolV3.SessionSubprotocol())
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		if w.Code != http.StatusUnauthorized {

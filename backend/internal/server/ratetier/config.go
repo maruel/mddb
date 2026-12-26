@@ -133,11 +133,10 @@ func (l *Limiters) MatchAuth(method, path string) *Tier {
 		return nil
 	}
 
-	// Search, MCP, ephemeral selection, and voice signaling have their own access controls. Voice
-	// offers also pass voiceGateway.admit, a per-user and global offer and session limit. An MCP POST
-	// carries reads and writes alike, so its transport is a read; each MCP write tool call also
-	// charges the Write tier, the same bucket as the equivalent HTTP mutation.
-	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search") || isVoiceSignaling(path)) {
+	// Search, MCP, and ephemeral selection have their own access controls. An MCP POST carries reads
+	// and writes alike, so its transport is a read; each MCP write tool call also charges the Write
+	// tier, the same bucket as the equivalent HTTP mutation.
+	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search")) {
 		return &l.ReadAuth
 	}
 
@@ -178,14 +177,4 @@ func BuildKey(scope Scope, identifier, tierName string) string {
 		prefix = "unknown"
 	}
 	return prefix + ":" + identifier + ":" + tierName
-}
-
-// isVoiceSignaling reports whether path is an embedded voice gateway WebRTC route of any wire version.
-func isVoiceSignaling(path string) bool {
-	rest, ok := strings.CutPrefix(path, "/api/voicegateway/")
-	if !ok {
-		return false
-	}
-	_, route, ok := strings.Cut(rest, "/")
-	return ok && strings.HasPrefix(route, "voice/rtc/")
 }
