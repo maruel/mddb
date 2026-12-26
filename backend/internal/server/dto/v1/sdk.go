@@ -141,21 +141,4 @@ var SDKAPI = apispec.Config[ErrorCode]{
 	},
 	APIDocTitle: "mddb API Reference",
 	APIDocIntro: "RESTful JSON API for mddb at `/api/v1/`.",
-	AcceptBreaks: apispec.AcceptedBreaks{
-		Tag: "v0.2.0",
-		Breaks: []string{
-			`type AdminRequestMetrics: field "server_start_time" type changed from "number(double)" to "number"`,
-			`type AdminRequestMetrics: field "uptime_seconds" removed`,
-			`type CreateRecordRequest: field "data" no longer accepts null`,
-			`type CreateTableRequest: field "properties" no longer accepts null`,
-			`type ErrorCode: value "RATE_LIMIT_EXCEEDED" removed`,
-			`type ErrorCode: value "VALIDATION_FAILED" removed`,
-			`type NotionImportStatusResponse: field "duration_ms" removed`,
-			`type ResolveUsersRequest: field "ids" no longer accepts null`,
-			`type UpdateNotificationPrefsRequest: field "overrides" no longer accepts null`,
-			`type UpdateRecordRequest: field "data" no longer accepts null`,
-			`type UpdateTableRequest: field "properties" no longer accepts null`,
-			`type WorkspaceEvent: field "modified" type changed from "any" to "number"`,
-		},
-	},
 }
