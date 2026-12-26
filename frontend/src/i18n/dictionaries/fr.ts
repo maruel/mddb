@@ -106,6 +106,7 @@ export const dict: Dictionary = {
       INVALID_PROVIDER: "Ce mode de connexion n'est pas disponible.",
       OAUTH_ERROR: "Le fournisseur n'a pas pu terminer la connexion. Réessayez.",
       QUOTA_EXCEEDED: "Ce serveur a atteint sa limite de comptes. Demandez à son administrateur de l'augmenter.",
+      RATE_LIMITED: "Trop de tentatives de connexion depuis ce réseau. Patientez une minute, puis réessayez.",
     },
   },
 

@@ -371,6 +371,17 @@ describe("Auth", () => {
       });
     });
 
+    it("explains a rate-limited sign-in", async () => {
+      window.history.replaceState(null, "", "/device?oauth_error=RATE_LIMITED&user_code=ABCD");
+      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe(
+          "Too many sign-in attempts from this network. Wait a minute and try again.",
+        );
+      });
+    });
+
     it("explains an unknown code generically", async () => {
       window.history.replaceState(null, "", "/login?oauth_error=INTERNAL_ERROR");
       renderWithProviders(() => <Auth onLogin={mockOnLogin} />);

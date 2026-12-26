@@ -81,6 +81,21 @@ func checkRateLimit(w http.ResponseWriter, r *http.Request, tier *ratetier.Tier,
 	return result.Allowed
 }
 
+// rateLimitNavigation charges tier for the client IP before next serves a browser navigation. A
+// rejection keeps the budget headers and passes dto.RateLimited to reject, which redirects into
+// the app the way next reports its own failures.
+func rateLimitNavigation(tier *ratetier.Tier, reject func(http.ResponseWriter, *http.Request, error), next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		result := tier.Allow(httpserver.ClientIP(r.Context()))
+		ratelimit.WriteHeaders(w.Header(), result)
+		if !result.Allowed {
+			reject(w, r, dto.RateLimited(ratelimit.RetryAfterSeconds(result.RetryAfter)))
+			return
+		}
+		next(w, r)
+	}
+}
+
 var jsonMediaTypes = []string{apidto.MediaTypeJSON}
 
 // negotiatedJSONRoutes maps negotiating unary SDK routes to whether they declare

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	identityv1 "github.com/maruel/mddb/backend/internal/storage/identity/data/v1"
@@ -392,20 +394,16 @@ func (h *AuthHandler) SetPassword(_ context.Context, user *identityv1.User, req 
 func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	token := r.URL.Query().Get("token")
-
-	// Redirect URL base
 	successURL := h.cfg.BaseURL + "/settings?email_verified=true"
-	errorURL := h.cfg.BaseURL + "/settings?email_verified=false&error="
-
 	if token == "" {
-		http.Redirect(w, r, errorURL+"missing_token", http.StatusFound)
+		h.redirectVerifyEmailError(w, r, "missing_token")
 		return
 	}
 
 	req := &dto.VerifyEmailRequest{Token: token}
 	if err := h.VerifyEmail(ctx, req); err != nil {
 		slog.WarnContext(ctx, "Email verification failed", "err", err)
-		http.Redirect(w, r, errorURL+"invalid_or_expired", http.StatusFound)
+		h.redirectVerifyEmailError(w, r, "invalid_or_expired")
 		return
 	}
 
@@ -414,6 +412,23 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 	}
 
 	http.Redirect(w, r, successURL, http.StatusFound)
+}
+
+// RejectVerifyEmail reports err, such as a rate limit, for a verification link
+// that [AuthHandler.VerifyEmailRedirect] did not serve, with the lowercase
+// [dto.ErrorCode] of err as the failure reason.
+func (h *AuthHandler) RejectVerifyEmail(w http.ResponseWriter, r *http.Request, err error) {
+	code := dto.ErrorCodeInternal
+	if e, ok := errors.AsType[*dto.Error](err); ok {
+		code = e.Code
+	}
+	h.redirectVerifyEmailError(w, r, strings.ToLower(string(code)))
+}
+
+// redirectVerifyEmailError redirects a verification link to the settings page
+// with its failure reason.
+func (h *AuthHandler) redirectVerifyEmailError(w http.ResponseWriter, r *http.Request, reason string) {
+	http.Redirect(w, r, h.cfg.BaseURL+"/settings?email_verified=false&error="+url.QueryEscape(reason), http.StatusFound)
 }
 
 // sendVerificationEmailAsync sends a verification email in the background.

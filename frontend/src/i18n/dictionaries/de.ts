@@ -106,6 +106,7 @@ export const dict: Dictionary = {
       INVALID_PROVIDER: "Diese Anmeldemethode ist nicht verfügbar.",
       OAUTH_ERROR: "Der Anbieter konnte die Anmeldung nicht abschließen. Erneut versuchen.",
       QUOTA_EXCEEDED: "Dieser Server hat sein Kontolimit erreicht. Bitten Sie den Administrator, es zu erhöhen.",
+      RATE_LIMITED: "Zu viele Anmeldeversuche aus diesem Netzwerk. Warten Sie eine Minute und versuchen Sie es erneut.",
     },
   },
 

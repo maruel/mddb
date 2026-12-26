@@ -208,9 +208,11 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 		loginRedirect = toh.LoginRedirect
 	}
 
-	// OAuth browser navigations
-	mux.HandleFunc(handlers.OAuthStartPattern, loginRedirect)
-	mux.HandleFunc(handlers.OAuthCallbackPattern, oh.Callback)
+	// OAuth browser navigations. Start only signs a state cookie and redirects, so it costs an
+	// unauthenticated read. Callback exchanges the code with the provider and issues a session, so
+	// it costs one authentication attempt, as a password login does.
+	mux.HandleFunc(handlers.OAuthStartPattern, rateLimitNavigation(&limiters.ReadUnauth, oh.RejectLoginRedirect, loginRedirect))
+	mux.HandleFunc(handlers.OAuthCallbackPattern, rateLimitNavigation(&limiters.Auth, oh.RejectCallback, oh.Callback))
 
 	// Auth endpoints - /api/v1/auth/*
 	// Public
@@ -223,7 +225,8 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	mux.Handle("GET /api/v1/auth/invitations/ws", Wrap(ih.GetWSInvitationInfo, hcfg, limiters))
 	mux.Handle("POST /api/v1/auth/invitations/org/accept", WrapAuth(ih.AcceptOrgInvitation, svc, hcfg, limiters))
 	mux.Handle("POST /api/v1/auth/invitations/ws/accept", WrapAuth(ih.AcceptWSInvitation, svc, hcfg, limiters))
-	mux.HandleFunc("GET /api/v1/auth/email/verify", authh.VerifyEmailRedirect)
+	// A browser navigation that consumes a token: guessing one costs an authentication attempt.
+	mux.HandleFunc("GET /api/v1/auth/email/verify", rateLimitNavigation(&limiters.Auth, authh.RejectVerifyEmail, authh.VerifyEmailRedirect))
 	mux.Handle("GET /api/v1/auth/providers", Wrap(oh.ListProviders, hcfg, limiters))
 	// Authenticated
 	mux.Handle("GET /api/v1/auth/me", WrapAuth(authh.GetMe, svc, hcfg, limiters))

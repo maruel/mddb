@@ -517,6 +517,45 @@ func TestOAuthHandler(t *testing.T) {
 			}
 		})
 	})
+	t.Run("Reject", func(t *testing.T) {
+		t.Parallel()
+		e := newOAuthTestEnv(t, "https://mddb.example.com")
+		limited := dto.RateLimited(12)
+		start := func(next string) *httptest.ResponseRecorder {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/github/start?next="+url.QueryEscape(next), http.NoBody)
+			r.SetPathValue("provider", "github")
+			w := httptest.NewRecorder()
+			e.h.RejectLoginRedirect(w, r, limited)
+			return w
+		}
+		callback := func(state string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, OAuthCallbackPath(identityv1.OAuthProviderGitHub)+"?"+url.Values{"code": {"c"}, "state": {state}}.Encode(), http.NoBody)
+			r.SetPathValue("provider", "github")
+			for _, c := range cookies {
+				r.AddCookie(c)
+			}
+			w := httptest.NewRecorder()
+			e.h.RejectCallback(w, r, limited)
+			return w
+		}
+		wantRedirect(t, start("/device?user_code=ABCD"), "/device?oauth_error=RATE_LIMITED&user_code=ABCD")
+		wantRedirect(t, start("//evil.example"), "/login?oauth_error=RATE_LIMITED")
+
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/github/start?next="+url.QueryEscape("/device"), http.NoBody)
+		r.SetPathValue("provider", "github")
+		w := httptest.NewRecorder()
+		e.h.LoginRedirect(w, r)
+		w = callback(authorizeState(t, w.Header().Get("Location")), stateCookie(t, w))
+		wantRedirect(t, w, "/device?oauth_error=RATE_LIMITED")
+		wantCleared(t, w)
+
+		state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
+		wantRedirect(t, callback(state, c), "/settings/user?oauth_error=RATE_LIMITED")
+		wantRedirect(t, callback("unknown"), "/login?oauth_error=RATE_LIMITED")
+		if n := e.fake.exchanges.Load(); n != 0 {
+			t.Errorf("rejected callbacks exchanged %d codes", n)
+		}
+	})
 	t.Run("LinkOAuth", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {

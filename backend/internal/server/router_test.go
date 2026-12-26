@@ -266,6 +266,56 @@ func TestRouter(t *testing.T) {
 			}
 		})
 	})
+	t.Run("auth navigations go through rate tiers", func(t *testing.T) {
+		t.Parallel()
+
+		env := setupTestEnv(t)
+		limits := storage.DefaultRateLimits()
+		// The auth tier's burst is its whole minute, 2; the read tier's is a sixth of its minute, 4.
+		limits.AuthRatePerMin, limits.ReadUnauthRatePerMin = 2, 24
+		cfg := &Config{
+			ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: limits}),
+			OAuth:          OAuthConfig{GitHubClientID: "client", GitHubClientSecret: "secret"},
+		}
+		synctest.Test(t, func(t *testing.T) {
+			r := NewRouter(testlog.New(t), env.services, cfg)
+			// Each case comes from its own client IP, as the auth-tier routes share one bucket per IP.
+			// served prefixes the Location of a served request; rejected is that of a rate-limited one.
+			for i, tc := range []struct {
+				path             string
+				burst            int
+				served, rejected string
+			}{
+				{"/auth/github/start?next=%2Fdevice%3Fuser_code%3DABCD", 4, "https://github.com/", "/device?oauth_error=RATE_LIMITED&user_code=ABCD"},
+				{"/auth/github/callback?code=c&state=unknown", 2, "/login?oauth_error=EXPIRED", "/login?oauth_error=RATE_LIMITED"},
+				{"/api/v1/auth/email/verify?token=guess", 2, "/settings?email_verified=false&error=invalid_or_expired", "/settings?email_verified=false&error=rate_limited"},
+			} {
+				get := func() *httptest.ResponseRecorder {
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, http.NoBody)
+					req.RemoteAddr = "192.0.2." + strconv.Itoa(10+i) + ":1234"
+					w := httptest.NewRecorder()
+					r.ServeHTTP(w, req)
+					return w
+				}
+				for n := range tc.burst {
+					w := get()
+					if loc := w.Header().Get("Location"); w.Code < 300 || w.Code > 399 || !strings.HasPrefix(loc, tc.served) {
+						t.Fatalf("%s request %d: status %d, Location %q, want served", tc.path, n+1, w.Code, loc)
+					}
+				}
+				w := get()
+				if loc := w.Header().Get("Location"); w.Code < 300 || w.Code > 399 || loc != tc.rejected {
+					t.Fatalf("%s request %d: status %d, Location %q, want %q", tc.path, tc.burst+1, w.Code, loc, tc.rejected)
+				}
+				if got := w.Header().Get("Retry-After"); got == "" {
+					t.Errorf("%s has no Retry-After", tc.path)
+				}
+				if got := w.Header().Get("X-Ratelimit-Remaining"); got != "0" {
+					t.Errorf("%s X-RateLimit-Remaining = %q, want 0", tc.path, got)
+				}
+			}
+		})
+	})
 }
 
 func TestBandwidthWriter(t *testing.T) {

@@ -273,45 +273,12 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		redirectOAuthError(w, r, loginPath, dto.InvalidProvider())
 		return
 	}
-	state, err := h.verifyState(r)
+	cb, err := h.resolveCallback(r, provider)
 	if err != nil {
-		slog.WarnContext(r.Context(), "OAuth: rejected callback state", "err", err, "provider", provider)
-		redirectOAuthError(w, r, loginPath, err)
+		redirectOAuthError(w, r, cb.start, err)
 		return
 	}
-	linkingUserID, linkingProvider := parseLinkingState(state)
-	start, next := profileSettingsPath, "/"
-	if linkingUserID.IsZero() {
-		if next, err = loginStateReturnPath(state); err != nil {
-			redirectOAuthError(w, r, loginPath, err)
-			return
-		}
-		start = loginErrorPath(next)
-	}
-	if !linkingUserID.IsZero() {
-		if linkingProvider != provider {
-			redirectOAuthError(w, r, start, dto.BadRequest("Provider mismatch"))
-			return
-		}
-		parts := strings.SplitN(strings.TrimPrefix(state, linkingStatePrefix), ":", 4)
-		if len(parts) != 4 {
-			redirectOAuthError(w, r, start, dto.BadRequest("Invalid linking destination"))
-			return
-		}
-		decoded, decodeErr := base64.RawURLEncoding.DecodeString(parts[2])
-		if decodeErr != nil {
-			redirectOAuthError(w, r, start, dto.BadRequest("Invalid linking destination"))
-			return
-		}
-		next, err = invitationReturnPath(string(decoded))
-		if err != nil {
-			redirectOAuthError(w, r, start, err)
-			return
-		}
-		if next != "" {
-			start = next
-		}
-	}
+	linkingUserID, linkingProvider, start, next := cb.linkingUserID, cb.linkingProvider, cb.start, cb.next
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		// RFC 6749 section 4.1.2.1: the user declined, or the provider refused.
@@ -355,6 +322,72 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// RejectLoginRedirect reports err, such as a rate limit, for a start navigation
+// that [OAuthHandler.LoginRedirect] did not serve: it redirects to the page that
+// reports a failed login to the requested destination.
+func (h *OAuthHandler) RejectLoginRedirect(w http.ResponseWriter, r *http.Request, err error) {
+	dest := loginPath
+	if next, perr := loginReturnPath(r.URL.Query().Get("next")); perr == nil {
+		dest = loginErrorPath(next)
+	}
+	redirectOAuthError(w, r, dest, err)
+}
+
+// RejectCallback reports err, such as a rate limit, for a callback that
+// [OAuthHandler.Callback] did not serve. It ends the flow as Callback does: it
+// clears the state cookie and redirects to the page that started the flow.
+func (h *OAuthHandler) RejectCallback(w http.ResponseWriter, r *http.Request, err error) {
+	http.SetCookie(w, h.stateCookie("", -1))
+	cb, _ := h.resolveCallback(r, identityv1.OAuthProvider(r.PathValue("provider")))
+	redirectOAuthError(w, r, cb.start, err)
+}
+
+// oauthCallback is where a verified callback state leads.
+type oauthCallback struct {
+	linkingUserID   ksid.ID
+	linkingProvider identityv1.OAuthProvider
+	// start is the page that reports a failure; next is the destination on success.
+	start, next string
+}
+
+// resolveCallback verifies the callback state and returns its destinations. On
+// error, start still holds the page that reports it.
+func (h *OAuthHandler) resolveCallback(r *http.Request, provider identityv1.OAuthProvider) (oauthCallback, error) {
+	cb := oauthCallback{start: loginPath}
+	state, err := h.verifyState(r)
+	if err != nil {
+		slog.WarnContext(r.Context(), "OAuth: rejected callback state", "err", err, "provider", provider)
+		return cb, err
+	}
+	cb.linkingUserID, cb.linkingProvider = parseLinkingState(state)
+	if cb.linkingUserID.IsZero() {
+		if cb.next, err = loginStateReturnPath(state); err != nil {
+			return cb, err
+		}
+		cb.start = loginErrorPath(cb.next)
+		return cb, nil
+	}
+	cb.start, cb.next = profileSettingsPath, "/"
+	if cb.linkingProvider != provider {
+		return cb, dto.BadRequest("Provider mismatch")
+	}
+	parts := strings.SplitN(strings.TrimPrefix(state, linkingStatePrefix), ":", 4)
+	if len(parts) != 4 {
+		return cb, dto.BadRequest("Invalid linking destination")
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return cb, dto.BadRequest("Invalid linking destination")
+	}
+	if cb.next, err = invitationReturnPath(string(decoded)); err != nil {
+		return cb, err
+	}
+	if cb.next != "" {
+		cb.start = cb.next
+	}
+	return cb, nil
 }
 
 // fetchUserInfo reads the signed-in account from the provider's API.

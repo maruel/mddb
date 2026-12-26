@@ -107,6 +107,7 @@ export interface Dictionary {
       INVALID_PROVIDER: string;
       OAUTH_ERROR: string;
       QUOTA_EXCEEDED: string;
+      RATE_LIMITED: string;
     };
   };
 

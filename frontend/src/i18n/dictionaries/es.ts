@@ -105,6 +105,7 @@ export const dict: Dictionary = {
       INVALID_PROVIDER: "Este método de inicio de sesión no está disponible.",
       OAUTH_ERROR: "El proveedor no pudo completar el inicio de sesión. Inténtalo de nuevo.",
       QUOTA_EXCEEDED: "Este servidor alcanzó su límite de cuentas. Pide a su administrador que lo aumente.",
+      RATE_LIMITED: "Demasiados intentos de inicio de sesión desde esta red. Espera un minuto e inténtalo de nuevo.",
     },
   },
 

@@ -47,6 +47,12 @@
 - OpenAI Realtime voice lists no longer mark `alloy` as the default voice; the provider picks it.
 - A voice request to a model provider fails at once when the provider's `Retry-After` exceeds the 60-second retry
   budget or the request deadline, instead of sleeping first.
+- OAuth sign-in and email verification links now count against the per-IP rate limits.
+  `/auth/{provider}/callback` and `/api/v1/auth/email/verify` each cost one authentication attempt, as a password
+  login does, and `/auth/{provider}/start` costs one unauthenticated read. Over the limit, they redirect back into
+  the app as their other failures do, with `Retry-After`: the page that started a sign-in or link shows "Too many
+  sign-in attempts from this network. Wait a minute and try again.", and a verification link lands on
+  `/settings?email_verified=false&error=rate_limited`.
 
 ## Documentation updates
 

@@ -105,6 +105,7 @@ export const dict: Dictionary = {
       INVALID_PROVIDER: "This sign-in method is not available.",
       OAUTH_ERROR: "The provider could not complete sign-in. Try again.",
       QUOTA_EXCEEDED: "This server has reached its account limit. Ask its administrator to raise it.",
+      RATE_LIMITED: "Too many sign-in attempts from this network. Wait a minute and try again.",
     },
   },
 

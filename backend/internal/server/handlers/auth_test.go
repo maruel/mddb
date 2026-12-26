@@ -3,6 +3,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,6 +51,26 @@ func TestAuthHandler(t *testing.T) {
 		}
 		if _, err := e.svc.EmailVerif.GetByToken(verification.Token); err == nil {
 			t.Fatal("verification token remains usable")
+		}
+	})
+	t.Run("RejectVerifyEmail", func(t *testing.T) {
+		t.Parallel()
+
+		e := newOAuthTestEnv(t, "http://localhost:8080")
+		h := NewAuthHandler(e.svc, e.h.cfg)
+		for _, tc := range []struct {
+			err  error
+			want string
+		}{
+			{dto.RateLimited(12), "rate_limited"},
+			{errors.New("not a dto.Error"), "internal_error"},
+		} {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/email/verify?token=guess", http.NoBody)
+			w := httptest.NewRecorder()
+			h.RejectVerifyEmail(w, r, tc.err)
+			if want := "http://localhost:8080/settings?email_verified=false&error=" + tc.want; w.Code != http.StatusFound || w.Header().Get("Location") != want {
+				t.Errorf("%v: %d %q, want %q", tc.err, w.Code, w.Header().Get("Location"), want)
+			}
 		}
 	})
 	t.Run("Register", func(t *testing.T) {
