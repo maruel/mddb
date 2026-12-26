@@ -15,6 +15,7 @@ import {
 import type { UserResponse } from "../sdk/mddb/ts/v1/types.gen";
 
 test("another-device login preserves user permissions and supports individual revocation", async ({
+  baseURL,
   browser,
   request,
 }) => {
@@ -38,7 +39,7 @@ test("another-device login preserves user permissions and supports individual re
     expect(await display.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await code.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(32);
     await display.screenshot({ path: test.info().outputPath("device-code-320.png"), fullPage: true });
-    await expect(display.getByText("http://localhost:8080/device", { exact: true })).toBeVisible();
+    await expect(display.getByText(`${baseURL}/device`, { exact: true })).toBeVisible();
     const input = approver.getByRole("textbox", { name: "Device code" });
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute("inputmode", "text");
@@ -106,6 +107,7 @@ test("another-device login preserves user permissions and supports individual re
 });
 
 test("the QR address keeps its code through sign-in and through a change to another account", async ({
+  baseURL,
   browser,
   request,
 }) => {
@@ -123,7 +125,7 @@ test("the QR address keeps its code through sign-in and through a change to anot
       user_code: string;
       verification_uri_complete: string;
     };
-    expect(verification_uri_complete).toBe(`http://localhost:8080/device?user_code=${user_code}`);
+    expect(verification_uri_complete).toBe(`${baseURL}/device?user_code=${user_code}`);
     await expect(display.getByRole("img", { name: "QR code of the address with the device code" })).toBeVisible();
     const google = approver.getByRole("link", { name: /Google/ });
     const withCode = `/auth/google/start?next=${encodeURIComponent(`/device?user_code=${user_code}`)}`;
@@ -141,7 +143,7 @@ test("the QR address keeps its code through sign-in and through a change to anot
       await expect(input).toHaveValue(user_code);
       await expect(approve).toBeVisible();
       // The approval consumes user_code from the address, so a remount or reload does not fill it in again.
-      await expect(approver).toHaveURL("http://localhost:8080/device");
+      await expect(approver).toHaveURL(`${baseURL}/device`);
     });
 
     await test.step("another account", async () => {
@@ -197,6 +199,7 @@ test("closing approval leaves the display signed out and approval requires sign 
 for (const replacement of ["same account", "another account"] as const) {
   for (const refused of ["lookup", "approve"] as const) {
     test(`server refuses the ${refused} after a replacement session for ${replacement}, then the page shows it in place`, async ({
+      baseURL,
       browser,
       request,
     }, testInfo) => {
@@ -270,7 +273,7 @@ for (const replacement of ["same account", "another account"] as const) {
               headers: {
                 "X-MDDB-Session": pin,
                 "X-Device-Login-CSRF": proof.csrf_token,
-                Origin: "http://localhost:8080",
+                Origin: baseURL!,
               },
               data: { user_code: started.user_code, approve: true },
             });
@@ -313,6 +316,7 @@ for (const replacement of ["same account", "another account"] as const) {
 }
 
 test("another tab signing in or out updates the approval in place without filling the QR code in again", async ({
+  baseURL,
   browser,
   request,
 }) => {
@@ -329,7 +333,7 @@ test("another tab signing in or out updates the approval in place without fillin
     await gotoWithSession(approver, first.token, "/device?user_code=BCDF-GHJK");
     const input = approver.getByRole("textbox", { name: "Device code" });
     await expect(input).toHaveValue("BCDF-GHJK");
-    await expect(approver).toHaveURL("http://localhost:8080/device");
+    await expect(approver).toHaveURL(`${baseURL}/device`);
     await expect(approver.getByText("Signed in as device-tab-first Test User.", { exact: true })).toBeVisible();
     await input.fill("");
     const entry = await input.elementHandle();
@@ -364,7 +368,11 @@ test("another tab signing in or out updates the approval in place without fillin
   }
 });
 
-test("display failures offer explicit localized recovery without replaying decisions", async ({ browser, request }) => {
+test("display failures offer explicit localized recovery without replaying decisions", async ({
+  baseURL,
+  browser,
+  request,
+}) => {
   const { token } = await registerUser(request, "device-errors");
   const displayContext = await browser.newContext({ viewport: { width: 320, height: 960 } });
   try {
@@ -374,8 +382,8 @@ test("display failures offer explicit localized recovery without replaying decis
         json: {
           device_code: "private-test-secret",
           user_code: "BCDF-GHJK-MNPQ",
-          verification_uri: "http://localhost:8080/device",
-          verification_uri_complete: "http://localhost:8080/device?user_code=BCDF-GHJK-MNPQ",
+          verification_uri: `${baseURL}/device`,
+          verification_uri_complete: `${baseURL}/device?user_code=BCDF-GHJK-MNPQ`,
           expires_in: 600,
           interval: 1,
         },
@@ -476,6 +484,7 @@ test("approval failures offer explicit localized recovery without replaying deci
 });
 
 test("pairing code, countdown, account and decisions reflow at native 200% and 320px", async ({
+  baseURL,
   browser,
   request,
 }, testInfo) => {
@@ -496,7 +505,7 @@ test("pairing code, countdown, account and decisions reflow at native 200% and 3
   const context = await browser.browserType().launchPersistentContext(testInfo.outputPath("zoom-profile"), {
     channel: "chromium",
     headless: true,
-    baseURL: "http://localhost:8080",
+    baseURL,
     viewport: { width: 1280, height: 960 },
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });

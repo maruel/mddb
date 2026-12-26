@@ -10,7 +10,8 @@ tier. Tests have zero retries, so they must be deterministic. Iterate on one tes
 `make test-e2e FILES=e2e/file.spec.ts:LINE`; it rebuilds the frontend and skips the tagged Go tests and the
 saved-data check. Add `PLAYWRIGHT_ARGS="--trace on"` to record a trace, or `PLAYWRIGHT_ARGS=--ui` for
 interactive UI mode. A bare `pnpm exec playwright test` refuses to start when the embedded frontend is older
-than its sources.
+than its sources. The server listens on port 8080; set `MDDB_E2E_PORT` to run suites from several worktrees at
+once.
 
 The `e2e` build tag also swaps the OAuth providers for fakes that log in deterministic accounts and raises the
 server user quota so every spec can register its own user. A binary built without the tag has none of it, so

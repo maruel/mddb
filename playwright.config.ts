@@ -9,6 +9,10 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
     throw new Error(`Stale frontend bundle: ${stale}. Rebuild with make frontend-build or make test-e2e.`);
 }
 
+// Worktrees on one machine run their suites at once by setting distinct ports.
+const port = process.env.MDDB_E2E_PORT ?? "8080";
+const baseURL = `http://localhost:${port}`;
+
 export default defineConfig({
   testDir: "./e2e",
   // Runs after webServer starts, so it registers the server's first account.
@@ -24,7 +28,7 @@ export default defineConfig({
     ["json", { outputFile: "playwright-report/results.json" }],
   ],
   use: {
-    baseURL: "http://localhost:8080",
+    baseURL,
     // Block the PWA service worker so page.route() never races against sw.js
     // interception or background asset precaching; extension-based zoom/font
     // tests launch their own persistent contexts with service workers allowed.
@@ -45,8 +49,8 @@ export default defineConfig({
   // temporary config, never an environment variable. Server logs are captured
   // to data-e2e/server.log (copied to report by make e2e).
   webServer: {
-    command: `uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
-    url: "http://localhost:8080/api/v1/health",
+    command: `uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --http :${port} --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
+    url: `${baseURL}/api/v1/health`,
     reuseExistingServer: false, // Always start fresh so the server uses this config's settings
     timeout: 30000,
     // Playwright kills the process group with SIGKILL by default, which skips
