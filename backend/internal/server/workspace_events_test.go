@@ -44,7 +44,7 @@ func TestWorkspaceEvents(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		owner, b1ws1, b1ws2 := f.open(t, f.owner, f.ws1), f.open(t, f.b1, f.ws1), f.open(t, f.b1, f.ws2)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+f.org.String()+"/users/remove", dto.RemoveOrgMemberRequest{UserID: f.member}, nil, f.owner.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+f.org.String()+"/users/remove", dto.RemoveOrgMemberRequest{UserID: f.member}, nil, f.owner.token); code != http.StatusOK {
 			t.Fatalf("remove member: %d", code)
 		}
 		page := f.write(t, f.owner, f.ws1)
@@ -59,7 +59,7 @@ func TestWorkspaceEvents(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		b1ws1, b1ws2 := f.open(t, f.b1, f.ws1), f.open(t, f.b1, f.ws2)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+f.ws1.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleViewer}, nil, f.owner.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+f.ws1.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleViewer}, nil, f.owner.token); code != http.StatusOK {
 			t.Fatalf("downgrade: %d", code)
 		}
 		f.write(t, f.owner, f.ws1)
@@ -74,7 +74,7 @@ func TestWorkspaceEvents(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		b1ws1, b1ws2, b2ws1 := f.open(t, f.b1, f.ws1), f.open(t, f.b1, f.ws2), f.open(t, f.b2, f.ws1)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: f.b1.session}, nil, f.b2.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: f.b1.session}, nil, f.b2.token); code != http.StatusOK {
 			t.Fatalf("revoke: %d", code)
 		}
 		// A revoked login ends its streams at once, without a later delivery.
@@ -90,7 +90,7 @@ func TestWorkspaceEvents(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		b1ws1 := f.open(t, f.b1, f.ws1)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: f.ws2}, nil, f.b1.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: f.ws2}, nil, f.b1.token); code != http.StatusOK {
 			t.Fatalf("switch workspace: %d", code)
 		}
 		// The active workspace does not retarget a stream bound to its path.
@@ -125,12 +125,12 @@ func newEventsFixture(t *testing.T) *eventsFixture {
 	}
 	f.org = ws.OrganizationID
 	var second dto.WorkspaceResponse
-	if code := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+f.org.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Second"}, &second, token); code != http.StatusOK {
+	if code := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+f.org.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Second"}, &second, token); code != http.StatusOK {
 		t.Fatalf("create workspace: %d", code)
 	}
 	f.ws2 = second.ID
 	var member dto.AuthResponse
-	if code := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "events-member@example.com", Password: "Pass1234", Name: "Member"}, &member, ""); code != http.StatusOK {
+	if code := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "events-member@example.com", Password: "Pass1234", Name: "Member"}, &member, ""); code != http.StatusOK {
 		t.Fatalf("register member: %d", code)
 	}
 	f.b1 = signedIn(t, env, member.Token)
@@ -138,7 +138,7 @@ func newEventsFixture(t *testing.T) *eventsFixture {
 	env.joinWorkspace(t, f.ws1, dto.WSRoleEditor, token, member.Token)
 	env.joinWorkspace(t, f.ws2, dto.WSRoleViewer, token, member.Token)
 	var again dto.AuthResponse
-	if code := env.doJSON(t, http.MethodPost, "/api/v1/auth/login", dto.LoginRequest{Email: "events-member@example.com", Password: "Pass1234"}, &again, ""); code != http.StatusOK {
+	if code := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/login", dto.LoginRequest{Email: "events-member@example.com", Password: "Pass1234"}, &again, ""); code != http.StatusOK {
 		t.Fatalf("second login: %d", code)
 	}
 	f.b2 = signedIn(t, env, again.Token)
@@ -148,7 +148,7 @@ func newEventsFixture(t *testing.T) *eventsFixture {
 // write creates a page in ws as l and returns its ID, which its event carries.
 func (f *eventsFixture) write(t *testing.T, l login, ws ksid.ID) ksid.ID {
 	var page dto.CreatePageResponse
-	if code := f.env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page", Content: "Body"}, &page, l.token); code != http.StatusOK {
+	if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page", Content: "Body"}, &page, l.token); code != http.StatusOK {
 		t.Fatalf("write: %d", code)
 	}
 	return page.ID
@@ -156,13 +156,13 @@ func (f *eventsFixture) write(t *testing.T, l login, ws ksid.ID) ksid.ID {
 
 // refused asserts that l can no longer write in ws.
 func (f *eventsFixture) refused(t *testing.T, l login, ws ksid.ID, want int) {
-	if code := f.env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page"}, nil, l.token); code != want {
+	if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Page"}, nil, l.token); code != want {
 		t.Fatalf("write after the change: %d, want %d", code, want)
 	}
 }
 
 func (f *eventsFixture) request(t *testing.T, ctx context.Context, l login, ws ksid.ID) *http.Response {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.env.server.URL+"/api/v1/workspaces/"+ws.String()+"/events?session_id="+l.session.String(), http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.env.server.URL+"/api/mddb/v1/workspaces/"+ws.String()+"/events?session_id="+l.session.String(), http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ type login struct {
 // signedIn returns token's persisted session.
 func signedIn(t *testing.T, e *testEnv, token string) login {
 	var me dto.UserResponse
-	if code := e.doJSON(t, http.MethodGet, "/api/v1/auth/me", nil, &me, token); code != http.StatusOK {
+	if code := e.doJSON(t, http.MethodGet, "/api/mddb/v1/auth/me", nil, &me, token); code != http.StatusOK {
 		t.Fatalf("me: %d", code)
 	}
 	return login{token: token, session: me.SessionID}
@@ -360,7 +360,7 @@ func TestGoModeMCPStreamIsolation(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		ws1, ws2 := f.listen(t, f.b1, f.ws1), f.listen(t, f.b1, f.ws2)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+f.ws1.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleViewer}, nil, f.owner.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+f.ws1.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: f.member, Role: dto.WSRoleViewer}, nil, f.owner.token); code != http.StatusOK {
 			t.Fatalf("downgrade: %d", code)
 		}
 		f.write(t, f.owner, f.ws1)
@@ -377,7 +377,7 @@ func TestGoModeMCPStreamIsolation(t *testing.T) {
 		t.Parallel()
 		f := newEventsFixture(t)
 		revoked, other := f.listen(t, f.b1, f.ws1), f.listen(t, f.b2, f.ws1)
-		if code := f.env.doJSON(t, http.MethodPost, "/api/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: f.b1.session}, nil, f.b2.token); code != http.StatusOK {
+		if code := f.env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: f.b1.session}, nil, f.b2.token); code != http.StatusOK {
 			t.Fatalf("revoke: %d", code)
 		}
 		revoked.ends(t)

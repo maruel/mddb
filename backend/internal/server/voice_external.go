@@ -30,7 +30,7 @@ import (
 // token with the persistent voice-oauth-key.pem in the config directory and
 // publishes /.well-known/oauth-authorization-server and /oauth/jwks for the
 // gateway's discovery; the issuer must exactly equal server.base_url.
-const voiceTokenEndpoint = "/api/v1/gomode/voice/token" //nolint:gosec // Route, not a credential.
+const voiceTokenEndpoint = "/api/mddb/v1/gomode/voice/token" //nolint:gosec // Route, not a credential.
 
 type mddbOAuthTokenIssuer struct {
 	issuer string

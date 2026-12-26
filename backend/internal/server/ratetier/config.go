@@ -108,7 +108,7 @@ func (l *Limiters) Update(limits storagev1.RateLimits) {
 // Returns nil for paths that should not be rate limited.
 func (l *Limiters) MatchUnauth(method, path string) *Tier {
 	// Skip health check
-	if path == "/api/v1/health" {
+	if path == "/api/mddb/v1/health" {
 		return nil
 	}
 
@@ -129,14 +129,14 @@ func (l *Limiters) MatchUnauth(method, path string) *Tier {
 // Returns nil for paths that should not be rate limited.
 func (l *Limiters) MatchAuth(method, path string) *Tier {
 	// Skip health check
-	if path == "/api/v1/health" {
+	if path == "/api/mddb/v1/health" {
 		return nil
 	}
 
 	// Search, MCP, and ephemeral selection have their own access controls. An MCP POST carries reads
 	// and writes alike, so its transport is a read; each MCP write tool call also charges the Write
 	// tier, the same bucket as the equivalent HTTP mutation.
-	if method == "POST" && (path == "/api/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search")) {
+	if method == "POST" && (path == "/api/mddb/v1/gomode/mcp" || (strings.HasPrefix(path, "/api/mddb/v1/workspaces/") && strings.HasSuffix(path, "/gomode/focus")) || strings.HasSuffix(path, "/search")) {
 		return &l.ReadAuth
 	}
 
@@ -162,7 +162,7 @@ func (l *Limiters) MatchAuth(method, path string) *Tier {
 //
 // Browser and bearer login share one per-IP authentication budget.
 func isAuthEndpoint(method, path string) bool {
-	return method == "POST" && (path == "/api/v1/auth/login" || path == "/api/v1/auth/register" || path == "/api/v1/auth/browser/login" || path == "/api/v1/auth/browser/register")
+	return method == "POST" && (path == "/api/mddb/v1/auth/login" || path == "/api/mddb/v1/auth/register" || path == "/api/mddb/v1/auth/browser/login" || path == "/api/mddb/v1/auth/browser/register")
 }
 
 // BuildKey creates a rate limit bucket key from scope, identifier, and tier name.

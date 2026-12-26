@@ -18,7 +18,7 @@ for (const kind of ["creation", "import"] as const) {
     let mutationCount = 0;
     let createdId = "";
     if (kind === "creation") {
-      await page.route("**/api/v1/organizations/*/workspaces", async (route) => {
+      await page.route("**/api/mddb/v1/organizations/*/workspaces", async (route) => {
         mutationCount++;
         const response = await route.fetch();
         const workspace = await response.json();
@@ -44,7 +44,7 @@ for (const kind of ["creation", "import"] as const) {
       );
     }
     let switches = 0;
-    await page.route("**/api/v1/auth/switch-workspace", async (route) => {
+    await page.route("**/api/mddb/v1/auth/switch-workspace", async (route) => {
       switches++;
       if (switches === 1) await route.fulfill({ status: 403, json: denied("Opening denied") });
       else await route.continue();
@@ -184,7 +184,7 @@ test("German acknowledged-workspace recovery stays usable at narrow width", asyn
   await client.updateUserSettings({ settings: { theme: "system", language: "de" } });
   await gotoWithSession(page, token);
   await waitForWorkspace(page);
-  await page.route("**/api/v1/auth/switch-workspace", (route) =>
+  await page.route("**/api/mddb/v1/auth/switch-workspace", (route) =>
     route.fulfill({ status: 403, json: denied("Öffnen nicht erlaubt") }),
   );
   const create = page.getByTestId("create-workspace-button");

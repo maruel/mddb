@@ -61,7 +61,7 @@ func TestRouter(t *testing.T) {
 						cfg.IPGeo = checker
 					}
 					router := NewRouter(testlog.New(t), env.services, cfg)
-					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://other.example.com/api/v1/auth/register", strings.NewReader(`{"email":"metadata@example.com","password":"password123","name":"Metadata"}`))
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://other.example.com/api/mddb/v1/auth/register", strings.NewReader(`{"email":"metadata@example.com","password":"password123","name":"Metadata"}`))
 					req.RemoteAddr = tc.peer
 					req.Header.Set("X-Forwarded-For", tc.forwarded)
 					req.Header.Set("User-Agent", "test-browser")
@@ -100,7 +100,7 @@ func TestRouter(t *testing.T) {
 					IPGeo:          checker,
 					TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")},
 				})
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/register", strings.NewReader(`{"email":"filter@example.com","password":"password123","name":"Filter"}`))
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/auth/register", strings.NewReader(`{"email":"filter@example.com","password":"password123","name":"Filter"}`))
 				req.RemoteAddr = peer
 				req.Header.Set("X-Forwarded-For", forwarded)
 				w := httptest.NewRecorder()
@@ -149,14 +149,14 @@ func TestRouter(t *testing.T) {
 			}
 			router := NewRouter(testlog.New(t), env.services, cfg)
 			for _, host := range []string{"first.example.com", "second.example.com"} {
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+host+"/api/v1/health", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+host+"/api/mddb/v1/health", http.NoBody)
 				w := httptest.NewRecorder()
 				router.ServeHTTP(w, r)
 				if w.Code != http.StatusOK {
 					t.Fatalf("host %s: %d", host, w.Code)
 				}
 			}
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://first.example.com/api/v1/auth/register", strings.NewReader(`{"email":"cross@example.com","password":"password123","name":"Cross"}`))
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://first.example.com/api/mddb/v1/auth/register", strings.NewReader(`{"email":"cross@example.com","password":"password123","name":"Cross"}`))
 			r.Header.Set("Origin", "https://attacker.example.com")
 			r.Header.Set("Sec-Fetch-Site", "cross-site")
 			w := httptest.NewRecorder()
@@ -184,7 +184,7 @@ func TestRouter(t *testing.T) {
 				done := make(chan struct{})
 				t.Cleanup(func() { <-done })
 				go func() {
-					router.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/health", nil))
+					router.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/mddb/v1/health", nil))
 					close(done)
 				}()
 				synctest.Wait()
@@ -211,11 +211,11 @@ func TestRouter(t *testing.T) {
 		t.Parallel()
 		env := setupTestEnv(t)
 		var login dto.AuthResponse
-		if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "Pass1234", Name: "Admin"}, &login, ""); status != http.StatusOK {
+		if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "admin@example.com", Password: "Pass1234", Name: "Admin"}, &login, ""); status != http.StatusOK {
 			t.Fatalf("register admin: %d", status)
 		}
 		var current dto.ServerConfigResponse
-		if status := env.doJSON(t, http.MethodGet, "/api/v1/server/config", nil, &current, login.Token); status != http.StatusOK {
+		if status := env.doJSON(t, http.MethodGet, "/api/mddb/v1/server/config", nil, &current, login.Token); status != http.StatusOK {
 			t.Fatalf("read settings: %d", status)
 		}
 		data, err := json.Marshal(current.Quotas)
@@ -227,10 +227,10 @@ func TestRouter(t *testing.T) {
 			t.Fatal(err)
 		}
 		quotas.MaxUsers = 1
-		if status := env.doJSON(t, http.MethodPost, "/api/v1/server/config", dto.UpdateServerConfigRequest{Quotas: &quotas}, nil, login.Token); status != http.StatusOK {
+		if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/server/config", dto.UpdateServerConfigRequest{Quotas: &quotas}, nil, login.Token); status != http.StatusOK {
 			t.Fatalf("update settings: %d", status)
 		}
-		if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "member@example.com", Password: "Pass1234", Name: "Member"}, nil, ""); status != http.StatusTooManyRequests {
+		if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "member@example.com", Password: "Pass1234", Name: "Member"}, nil, ""); status != http.StatusTooManyRequests {
 			t.Fatalf("registration ignored the published user quota: %d", status)
 		}
 	})
@@ -248,7 +248,7 @@ func TestRouter(t *testing.T) {
 			r := NewRouter(testlog.New(t), env.services, cfg)
 			for i := range 5 {
 				w := httptest.NewRecorder()
-				r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
+				r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/auth/login", strings.NewReader("{}")))
 				if w.Code != http.StatusBadRequest {
 					t.Fatalf("login status = %d", w.Code)
 				}
@@ -257,7 +257,7 @@ func TestRouter(t *testing.T) {
 				}
 			}
 			w := httptest.NewRecorder()
-			r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", strings.NewReader("{}")))
+			r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/auth/login", strings.NewReader("{}")))
 			if w.Code != http.StatusTooManyRequests {
 				t.Fatalf("login status after the burst = %d", w.Code)
 			}
@@ -288,7 +288,7 @@ func TestRouter(t *testing.T) {
 			}{
 				{"/auth/github/start?next=%2Fdevice%3Fuser_code%3DABCD", 4, "https://github.com/", "/device?oauth_error=RATE_LIMITED&user_code=ABCD"},
 				{"/auth/github/callback?code=c&state=unknown", 2, "/login?oauth_error=EXPIRED", "/login?oauth_error=RATE_LIMITED"},
-				{"/api/v1/auth/email/verify?token=guess", 2, "/settings?email_verified=false&error=invalid_or_expired", "/settings?email_verified=false&error=rate_limited"},
+				{"/api/mddb/v1/auth/email/verify?token=guess", 2, "/settings?email_verified=false&error=invalid_or_expired", "/settings?email_verified=false&error=rate_limited"},
 			} {
 				get := func() *httptest.ResponseRecorder {
 					req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, http.NoBody)

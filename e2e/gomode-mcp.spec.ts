@@ -22,10 +22,10 @@ test("Go Mode discovers mddb, reads its workspace, and updates the page open in 
   expect(settings.service).toBe("mddb");
   expect(settings.webShell.bridgeVersion).toBe(3);
   expect(settings.webShell.toolGroups).toEqual([
-    expect.objectContaining({ endpoint: "/api/v1/gomode/mcp", authRequired: true, protocolVersion }),
+    expect.objectContaining({ endpoint: "/api/mddb/v1/gomode/mcp", authRequired: true, protocolVersion }),
   ]);
 
-  const unauthenticated = await request.post("/api/v1/gomode/mcp", {
+  const unauthenticated = await request.post("/api/mddb/v1/gomode/mcp", {
     data: { jsonrpc: "2.0", id: "1", method: "server/discover", params: {} },
   });
   expect(unauthenticated.status()).toBe(401);
@@ -50,7 +50,7 @@ test("Go Mode discovers mddb, reads its workspace, and updates the page open in 
         return { status: response.status, body: await response.json() };
       },
       {
-        endpoint: `/api/v1/gomode/mcp?workspaceId=${wsID}`,
+        endpoint: `/api/mddb/v1/gomode/mcp?workspaceId=${wsID}`,
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",

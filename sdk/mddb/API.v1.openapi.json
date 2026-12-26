@@ -3,10 +3,10 @@
   "info": {
     "title": "mddb API Reference",
     "version": "v1",
-    "description": "RESTful JSON API for mddb at `/api/v1/`."
+    "description": "RESTful JSON API for mddb at `/api/mddb/v1/`."
   },
   "paths": {
-    "/api/v1/admin/server": {
+    "/api/mddb/v1/admin/server": {
       "get": {
         "operationId": "getServerDetail",
         "responses": {
@@ -36,7 +36,7 @@
         }
       }
     },
-    "/api/v1/auth/browser/login": {
+    "/api/mddb/v1/auth/browser/login": {
       "post": {
         "operationId": "browserLogin",
         "requestBody": {
@@ -86,7 +86,7 @@
         }
       }
     },
-    "/api/v1/auth/browser/logout": {
+    "/api/mddb/v1/auth/browser/logout": {
       "post": {
         "operationId": "browserLogout",
         "responses": {
@@ -116,7 +116,7 @@
         }
       }
     },
-    "/api/v1/auth/browser/register": {
+    "/api/mddb/v1/auth/browser/register": {
       "post": {
         "operationId": "browserRegister",
         "requestBody": {
@@ -166,7 +166,7 @@
         }
       }
     },
-    "/api/v1/auth/email": {
+    "/api/mddb/v1/auth/email": {
       "post": {
         "operationId": "changeEmail",
         "requestBody": {
@@ -216,7 +216,7 @@
         }
       }
     },
-    "/api/v1/auth/email/send-verification": {
+    "/api/mddb/v1/auth/email/send-verification": {
       "post": {
         "operationId": "sendVerificationEmail",
         "responses": {
@@ -246,7 +246,7 @@
         }
       }
     },
-    "/api/v1/auth/invitations/org": {
+    "/api/mddb/v1/auth/invitations/org": {
       "get": {
         "operationId": "getOrgInvitationInfo",
         "parameters": [
@@ -286,7 +286,7 @@
         }
       }
     },
-    "/api/v1/auth/invitations/org/accept": {
+    "/api/mddb/v1/auth/invitations/org/accept": {
       "post": {
         "operationId": "acceptOrgInvitation",
         "requestBody": {
@@ -336,7 +336,7 @@
         }
       }
     },
-    "/api/v1/auth/invitations/ws": {
+    "/api/mddb/v1/auth/invitations/ws": {
       "get": {
         "operationId": "getWSInvitationInfo",
         "parameters": [
@@ -376,7 +376,7 @@
         }
       }
     },
-    "/api/v1/auth/invitations/ws/accept": {
+    "/api/mddb/v1/auth/invitations/ws/accept": {
       "post": {
         "operationId": "acceptWSInvitation",
         "requestBody": {
@@ -426,7 +426,7 @@
         }
       }
     },
-    "/api/v1/auth/login": {
+    "/api/mddb/v1/auth/login": {
       "post": {
         "operationId": "login",
         "requestBody": {
@@ -476,7 +476,7 @@
         }
       }
     },
-    "/api/v1/auth/logout": {
+    "/api/mddb/v1/auth/logout": {
       "post": {
         "operationId": "logout",
         "responses": {
@@ -506,7 +506,7 @@
         }
       }
     },
-    "/api/v1/auth/me": {
+    "/api/mddb/v1/auth/me": {
       "get": {
         "operationId": "getMe",
         "responses": {
@@ -536,7 +536,7 @@
         }
       }
     },
-    "/api/v1/auth/oauth/link": {
+    "/api/mddb/v1/auth/oauth/link": {
       "post": {
         "operationId": "linkOAuth",
         "requestBody": {
@@ -566,7 +566,7 @@
         }
       }
     },
-    "/api/v1/auth/oauth/unlink": {
+    "/api/mddb/v1/auth/oauth/unlink": {
       "post": {
         "operationId": "unlinkOAuth",
         "requestBody": {
@@ -616,7 +616,7 @@
         }
       }
     },
-    "/api/v1/auth/password": {
+    "/api/mddb/v1/auth/password": {
       "post": {
         "operationId": "setPassword",
         "requestBody": {
@@ -666,7 +666,7 @@
         }
       }
     },
-    "/api/v1/auth/providers": {
+    "/api/mddb/v1/auth/providers": {
       "get": {
         "operationId": "listProviders",
         "responses": {
@@ -696,7 +696,7 @@
         }
       }
     },
-    "/api/v1/auth/register": {
+    "/api/mddb/v1/auth/register": {
       "post": {
         "operationId": "register",
         "requestBody": {
@@ -746,7 +746,7 @@
         }
       }
     },
-    "/api/v1/auth/session": {
+    "/api/mddb/v1/auth/session": {
       "get": {
         "operationId": "getSession",
         "responses": {
@@ -776,7 +776,7 @@
         }
       }
     },
-    "/api/v1/auth/sessions": {
+    "/api/mddb/v1/auth/sessions": {
       "get": {
         "operationId": "listSessions",
         "responses": {
@@ -806,7 +806,7 @@
         }
       }
     },
-    "/api/v1/auth/sessions/revoke": {
+    "/api/mddb/v1/auth/sessions/revoke": {
       "post": {
         "operationId": "revokeSession",
         "requestBody": {
@@ -856,7 +856,7 @@
         }
       }
     },
-    "/api/v1/auth/sessions/revoke-all": {
+    "/api/mddb/v1/auth/sessions/revoke-all": {
       "post": {
         "operationId": "revokeAllSessions",
         "responses": {
@@ -886,7 +886,7 @@
         }
       }
     },
-    "/api/v1/auth/settings": {
+    "/api/mddb/v1/auth/settings": {
       "post": {
         "operationId": "updateUserSettings",
         "requestBody": {
@@ -936,7 +936,7 @@
         }
       }
     },
-    "/api/v1/auth/switch-workspace": {
+    "/api/mddb/v1/auth/switch-workspace": {
       "post": {
         "operationId": "switchWorkspace",
         "requestBody": {
@@ -986,7 +986,7 @@
         }
       }
     },
-    "/api/v1/github-app/available": {
+    "/api/mddb/v1/github-app/available": {
       "get": {
         "operationId": "isGitHubAppAvailable",
         "responses": {
@@ -1016,7 +1016,7 @@
         }
       }
     },
-    "/api/v1/github-app/installations": {
+    "/api/mddb/v1/github-app/installations": {
       "get": {
         "operationId": "listGitHubAppInstallations",
         "responses": {
@@ -1046,7 +1046,7 @@
         }
       }
     },
-    "/api/v1/github-app/repos": {
+    "/api/mddb/v1/github-app/repos": {
       "post": {
         "operationId": "listGitHubAppRepos",
         "requestBody": {
@@ -1096,7 +1096,7 @@
         }
       }
     },
-    "/api/v1/health": {
+    "/api/mddb/v1/health": {
       "get": {
         "operationId": "getHealth",
         "responses": {
@@ -1126,7 +1126,7 @@
         }
       }
     },
-    "/api/v1/notifications": {
+    "/api/mddb/v1/notifications": {
       "get": {
         "operationId": "listNotifications",
         "parameters": [
@@ -1184,7 +1184,7 @@
         }
       }
     },
-    "/api/v1/notifications/preferences": {
+    "/api/mddb/v1/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPrefs",
         "responses": {
@@ -1262,7 +1262,7 @@
         }
       }
     },
-    "/api/v1/notifications/read-all": {
+    "/api/mddb/v1/notifications/read-all": {
       "post": {
         "operationId": "markAllNotificationsRead",
         "responses": {
@@ -1292,7 +1292,7 @@
         }
       }
     },
-    "/api/v1/notifications/subscribe": {
+    "/api/mddb/v1/notifications/subscribe": {
       "post": {
         "operationId": "subscribePush",
         "requestBody": {
@@ -1342,7 +1342,7 @@
         }
       }
     },
-    "/api/v1/notifications/unread-count": {
+    "/api/mddb/v1/notifications/unread-count": {
       "get": {
         "operationId": "getUnreadCount",
         "responses": {
@@ -1372,7 +1372,7 @@
         }
       }
     },
-    "/api/v1/notifications/unsubscribe": {
+    "/api/mddb/v1/notifications/unsubscribe": {
       "post": {
         "operationId": "unsubscribePush",
         "requestBody": {
@@ -1422,7 +1422,7 @@
         }
       }
     },
-    "/api/v1/notifications/vapid-key": {
+    "/api/mddb/v1/notifications/vapid-key": {
       "get": {
         "operationId": "getVAPIDPublicKey",
         "responses": {
@@ -1452,7 +1452,7 @@
         }
       }
     },
-    "/api/v1/notifications/{id}/delete": {
+    "/api/mddb/v1/notifications/{id}/delete": {
       "post": {
         "operationId": "deleteNotification",
         "parameters": [
@@ -1492,7 +1492,7 @@
         }
       }
     },
-    "/api/v1/notifications/{id}/read": {
+    "/api/mddb/v1/notifications/{id}/read": {
       "post": {
         "operationId": "markNotificationRead",
         "parameters": [
@@ -1532,7 +1532,7 @@
         }
       }
     },
-    "/api/v1/organizations": {
+    "/api/mddb/v1/organizations": {
       "post": {
         "operationId": "createOrganization",
         "requestBody": {
@@ -1582,7 +1582,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}": {
+    "/api/mddb/v1/organizations/{orgID}": {
       "get": {
         "operationId": "getOrganization",
         "parameters": [
@@ -1680,7 +1680,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/invitations": {
+    "/api/mddb/v1/organizations/{orgID}/invitations": {
       "get": {
         "operationId": "listOrgInvitations",
         "parameters": [
@@ -1778,7 +1778,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/invitations/{invitationID}/delete": {
+    "/api/mddb/v1/organizations/{orgID}/invitations/{invitationID}/delete": {
       "post": {
         "operationId": "deleteOrgInvitation",
         "parameters": [
@@ -1826,7 +1826,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/notion/import": {
+    "/api/mddb/v1/organizations/{orgID}/notion/import": {
       "post": {
         "operationId": "startImport",
         "parameters": [
@@ -1886,7 +1886,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/notion/import/{importWsID}/status": {
+    "/api/mddb/v1/organizations/{orgID}/notion/import/{importWsID}/status": {
       "get": {
         "operationId": "getStatus",
         "parameters": [
@@ -1934,7 +1934,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/settings": {
+    "/api/mddb/v1/organizations/{orgID}/settings": {
       "post": {
         "operationId": "updateOrgPreferences",
         "parameters": [
@@ -1994,7 +1994,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/users": {
+    "/api/mddb/v1/organizations/{orgID}/users": {
       "get": {
         "operationId": "listUsers",
         "parameters": [
@@ -2034,7 +2034,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/users/remove": {
+    "/api/mddb/v1/organizations/{orgID}/users/remove": {
       "post": {
         "operationId": "removeOrgMember",
         "parameters": [
@@ -2094,7 +2094,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/users/role": {
+    "/api/mddb/v1/organizations/{orgID}/users/role": {
       "post": {
         "operationId": "updateOrgMemberRole",
         "parameters": [
@@ -2154,7 +2154,7 @@
         }
       }
     },
-    "/api/v1/organizations/{orgID}/workspaces": {
+    "/api/mddb/v1/organizations/{orgID}/workspaces": {
       "post": {
         "operationId": "createWorkspace",
         "parameters": [
@@ -2214,7 +2214,7 @@
         }
       }
     },
-    "/api/v1/server/config": {
+    "/api/mddb/v1/server/config": {
       "get": {
         "operationId": "getConfig",
         "responses": {
@@ -2292,7 +2292,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}": {
+    "/api/mddb/v1/workspaces/{wsID}": {
       "get": {
         "operationId": "getWorkspace",
         "parameters": [
@@ -2390,7 +2390,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/events": {
+    "/api/mddb/v1/workspaces/{wsID}/events": {
       "get": {
         "operationId": "workspaceEvents",
         "description": "Streams workspace changes. The server event opens every stream, announces the heartbeat period, and reports whether the stream resumed after the cursor of the Last-Event-ID header or the cursor query; refresh over REST when it did not. Heartbeat repeats at that period, and access ends a stream whose login, membership or role changed; re-read the identity and reconnect without a cursor.",
@@ -2516,7 +2516,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/gomode/focus": {
+    "/api/mddb/v1/workspaces/{wsID}/gomode/focus": {
       "post": {
         "operationId": "updateVoiceFocus",
         "parameters": [
@@ -2576,7 +2576,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/invitations": {
+    "/api/mddb/v1/workspaces/{wsID}/invitations": {
       "get": {
         "operationId": "listWSInvitations",
         "parameters": [
@@ -2674,7 +2674,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/invitations/{invitationID}/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/invitations/{invitationID}/delete": {
       "post": {
         "operationId": "deleteWSInvitation",
         "parameters": [
@@ -2722,7 +2722,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/members": {
+    "/api/mddb/v1/workspaces/{wsID}/members": {
       "get": {
         "operationId": "listWorkspaceMembers",
         "parameters": [
@@ -2762,7 +2762,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/titles": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/titles": {
       "get": {
         "operationId": "getNodeTitles",
         "parameters": [
@@ -2811,7 +2811,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}": {
       "get": {
         "operationId": "getNode",
         "parameters": [
@@ -2859,7 +2859,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/assets": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/assets": {
       "get": {
         "operationId": "listNodeAssets",
         "parameters": [
@@ -2907,7 +2907,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete": {
       "post": {
         "operationId": "deleteNodeAsset",
         "parameters": [
@@ -2963,7 +2963,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/children": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/children": {
       "get": {
         "operationId": "listNodeChildren",
         "parameters": [
@@ -3011,7 +3011,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/delete": {
       "post": {
         "operationId": "deleteNode",
         "parameters": [
@@ -3059,7 +3059,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/history": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/history": {
       "get": {
         "operationId": "listNodeVersions",
         "parameters": [
@@ -3117,7 +3117,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/history/{hash}": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/history/{hash}": {
       "get": {
         "operationId": "getNodeVersion",
         "parameters": [
@@ -3173,7 +3173,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/move": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/move": {
       "post": {
         "operationId": "moveNode",
         "parameters": [
@@ -3241,7 +3241,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/page": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/page": {
       "get": {
         "operationId": "getPage",
         "parameters": [
@@ -3355,7 +3355,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/page/append": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/append": {
       "post": {
         "operationId": "appendPage",
         "parameters": [
@@ -3423,7 +3423,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/page/create": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/create": {
       "post": {
         "operationId": "createPage",
         "parameters": [
@@ -3491,7 +3491,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/page/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/delete": {
       "post": {
         "operationId": "deletePage",
         "parameters": [
@@ -3539,7 +3539,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/page/frontmatter": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/frontmatter": {
       "post": {
         "operationId": "updatePageFrontmatter",
         "parameters": [
@@ -3607,7 +3607,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table": {
       "get": {
         "operationId": "getTable",
         "parameters": [
@@ -3721,7 +3721,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/create": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/create": {
       "post": {
         "operationId": "createTable",
         "parameters": [
@@ -3789,7 +3789,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/delete": {
       "post": {
         "operationId": "deleteTable",
         "parameters": [
@@ -3837,7 +3837,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/records": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records": {
       "get": {
         "operationId": "listRecords",
         "parameters": [
@@ -3930,7 +3930,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/records/create": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/create": {
       "post": {
         "operationId": "createRecord",
         "parameters": [
@@ -3998,7 +3998,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}": {
       "get": {
         "operationId": "getRecord",
         "parameters": [
@@ -4128,7 +4128,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}/delete": {
       "post": {
         "operationId": "deleteRecord",
         "parameters": [
@@ -4204,7 +4204,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/views/create": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/create": {
       "post": {
         "operationId": "createView",
         "parameters": [
@@ -4272,7 +4272,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}": {
       "post": {
         "operationId": "updateView",
         "parameters": [
@@ -4348,7 +4348,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}/delete": {
       "post": {
         "operationId": "deleteView",
         "parameters": [
@@ -4424,7 +4424,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/notion/import/cancel": {
+    "/api/mddb/v1/workspaces/{wsID}/notion/import/cancel": {
       "post": {
         "operationId": "cancelImport",
         "parameters": [
@@ -4464,7 +4464,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/search": {
+    "/api/mddb/v1/workspaces/{wsID}/search": {
       "post": {
         "operationId": "search",
         "parameters": [
@@ -4524,7 +4524,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git": {
       "get": {
         "operationId": "getGitRemote",
         "parameters": [
@@ -4622,7 +4622,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git/delete": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git/delete": {
       "post": {
         "operationId": "deleteGitRemote",
         "parameters": [
@@ -4662,7 +4662,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git/github-app": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git/github-app": {
       "post": {
         "operationId": "setupGitHubAppRemote",
         "parameters": [
@@ -4722,7 +4722,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git/pull": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git/pull": {
       "post": {
         "operationId": "pullGit",
         "parameters": [
@@ -4762,7 +4762,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git/push": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git/push": {
       "post": {
         "operationId": "pushGit",
         "parameters": [
@@ -4802,7 +4802,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/git/status": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/git/status": {
       "get": {
         "operationId": "getSyncStatus",
         "parameters": [
@@ -4842,7 +4842,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/settings/membership": {
+    "/api/mddb/v1/workspaces/{wsID}/settings/membership": {
       "post": {
         "operationId": "updateWSMembershipSettings",
         "parameters": [
@@ -4902,7 +4902,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/users/resolve": {
+    "/api/mddb/v1/workspaces/{wsID}/users/resolve": {
       "post": {
         "operationId": "resolveUsers",
         "parameters": [
@@ -4962,7 +4962,7 @@
         }
       }
     },
-    "/api/v1/workspaces/{wsID}/users/role": {
+    "/api/mddb/v1/workspaces/{wsID}/users/role": {
       "post": {
         "operationId": "updateWSMemberRole",
         "parameters": [

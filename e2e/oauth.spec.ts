@@ -2,8 +2,8 @@
 import { waitForWorkspace, test, expect, registerUser, gotoWithSession } from "./helpers";
 
 test.describe("API routing", () => {
-  test("unknown /api/v1/ routes return 404, not SPA", async ({ request }) => {
-    const response = await request.get("/api/v1/nonexistent/route");
+  test("unknown /api/mddb/v1/ routes return 404, not SPA", async ({ request }) => {
+    const response = await request.get("/api/mddb/v1/nonexistent/route");
     expect(response.status()).toBe(404);
 
     // A JSON error with the echoed request ID, not the SPA's HTML.
@@ -27,7 +27,7 @@ test.describe("OAuth Login", () => {
   });
 
   test("providers endpoint returns configured providers", async ({ request }) => {
-    const response = await request.get("/api/v1/auth/providers");
+    const response = await request.get("/api/mddb/v1/auth/providers");
     expect(response.ok()).toBe(true);
 
     const { providers } = await response.json();

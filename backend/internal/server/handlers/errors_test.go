@@ -175,7 +175,7 @@ func TestWriteError(t *testing.T) {
 
 // newErrorRequest returns a request whose ID RequestIDHandler kept as id.
 func newErrorRequest(t *testing.T, id string) *http.Request {
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/test", http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/test", http.NoBody)
 	r.Header.Set("X-Request-ID", id)
 	return r
 }

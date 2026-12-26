@@ -185,7 +185,7 @@ test("closing approval leaves the display signed out and approval requires sign 
     await expect(approver.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
     await approver.close();
     await expect(display.getByRole("status")).toHaveText("Waiting for approval…");
-    expect((await display.request.get("/api/v1/auth/me")).status()).toBe(401);
+    expect((await display.request.get("/api/mddb/v1/auth/me")).status()).toBe(401);
     expect(await display.evaluate(() => localStorage.getItem("mddb_token"))).toBeNull();
   } finally {
     await approverContext.close();
@@ -243,7 +243,7 @@ for (const replacement of ["same account", "another account"] as const) {
         if (!cookie) throw new Error("Missing approver cookie");
         await context.addCookies([{ ...cookie, value: token }]);
         const refusal = approver.waitForResponse((r) => r.url().endsWith(`/api/devicelogin/v1/${refused}`));
-        const reread = approver.waitForResponse((r) => r.url().endsWith("/api/v1/auth/session"));
+        const reread = approver.waitForResponse((r) => r.url().endsWith("/api/mddb/v1/auth/session"));
         if (refused === "approve") await approve.click();
         else await input.fill(started.user_code);
         const response = await refusal;

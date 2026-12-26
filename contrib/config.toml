@@ -83,7 +83,7 @@
 #id = 0
 # PEM private key file. A relative path resolves against the config directory.
 #private_key_file = ""  # e.g. "github-app.pem"
-# Webhook secret for <base_url>/api/v1/webhooks/github; generate with
+# Webhook secret for <base_url>/api/mddb/v1/webhooks/github; generate with
 # openssl rand -hex 32. Empty accepts unverified webhook deliveries.
 #webhook_secret = ""
 

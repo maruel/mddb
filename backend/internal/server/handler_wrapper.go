@@ -115,7 +115,7 @@ var negotiatedJSONRoutes = func() map[string]bool {
 // Returns false if an error occurred and was written to the response.
 func readAndDecodeBody[In any](ctx context.Context, w http.ResponseWriter, r *http.Request, input *In, cfg *handlers.Config) bool {
 	pattern := r.Pattern
-	if pattern == "/api/v1/health" {
+	if pattern == "/api/mddb/v1/health" {
 		// The health route is registered with a methodless ServeMux pattern.
 		pattern = "GET " + pattern
 	}

@@ -126,7 +126,7 @@ test.describe("Responsive shell", () => {
     );
 
     let interceptedSession = false;
-    await page.route(/\/api\/v1\/auth\/session(?:\?.*)?$/, async (route) => {
+    await page.route(/\/api\/mddb\/v1\/auth\/session(?:\?.*)?$/, async (route) => {
       interceptedSession = true;
       await route.fulfill({
         contentType: "application/json",

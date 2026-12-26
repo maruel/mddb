@@ -209,7 +209,7 @@ func (e *oauthTestEnv) login(t *testing.T, p identityv1.OAuthProvider) *httptest
 // linkOAuth starts linking a provider to the caller's account.
 func (e *oauthTestEnv) linkOAuth(t *testing.T, body string) *httptest.ResponseRecorder {
 	ctx := reqctx.WithUser(t.Context(), e.caller)
-	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/auth/oauth/link", strings.NewReader(body))
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/mddb/v1/auth/oauth/link", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	e.h.LinkOAuth(w, r)
 	return w

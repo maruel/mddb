@@ -23,13 +23,13 @@ test("switching workspace while viewing a node does not cause 404 loop", async (
   await expect(page.getByText("This page only exists in workspace 1", { exact: true })).toBeVisible({ timeout: 5000 });
 
   // Create a second workspace
-  const meResponse = await request.get("/api/v1/auth/me", {
+  const meResponse = await request.get("/api/mddb/v1/auth/me", {
     headers: { Authorization: `Bearer ${token}` },
   });
   const userData = await meResponse.json();
   const orgId = userData.organization_id;
 
-  const ws2Response = await request.post(`/api/v1/organizations/${orgId}/workspaces`, {
+  const ws2Response = await request.post(`/api/mddb/v1/organizations/${orgId}/workspaces`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { name: "Loop Test WS2" },
   });

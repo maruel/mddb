@@ -139,7 +139,7 @@ describe("UI write request IDs", () => {
       }),
     );
     await createApi().ws("workspace").getNode("node");
-    await createAuthFetch()("/api/v1/gomode/mcp", {
+    await createAuthFetch()("/api/mddb/v1/gomode/mcp", {
       method: "POST",
       headers: { "X-Request-ID": "gomode-operation" },
     });

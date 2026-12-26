@@ -45,11 +45,10 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `membership_roles_test.go`: Tests that role changes apply only to existing members, keep an organization owner, and bound guests.
 - `page_cas_test.go`: Tests conditional HTTP/MCP page and table mutations and rejected-write isolation.
 - `ratetier/config.go`: Defines rate limit tiers and routing rules.
-- `ratetier/config_benchmark_test.go`: Benchmarks authenticated route classification for read-only MCP POST requests.
-- `ratetier/config_test.go`: Tests rate limit tier configuration, request routing, and bucket keys.
+- `ratetier/config_test.go`: Tests and benchmarks rate limit tier configuration, request routing, and bucket keys.
 - `reqctx/context.go`: Carries validated identity, user-agent and parent-session metadata through request contexts.
 - `reqctx/context_test.go`: Tests for request context utilities.
-- `router.go`: HTTP router: /api/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
+- `router.go`: HTTP router: /api/mddb/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
 - `router_test.go`: Tests router request policies, live settings, metadata, bandwidth and worker ownership.
 - `sdk_test.go`: SDK route coverage tests compare the generated client specification with registered wrapped endpoints.
 - `session_assets_test.go`: Tests parent-session asset links across credential transports, revocation, expiry, and membership loss.

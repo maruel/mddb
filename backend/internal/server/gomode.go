@@ -40,7 +40,7 @@ import (
 
 // goModeMCPEndpoint serves the workspace MCP tool group that discovery
 // advertises. It accepts the web API's bearer token.
-const goModeMCPEndpoint = "/api/v1/gomode/mcp"
+const goModeMCPEndpoint = "/api/mddb/v1/gomode/mcp"
 
 const voiceItemsURI = "mddb://catalog"
 

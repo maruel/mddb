@@ -24,13 +24,13 @@ func TestMembershipRoles(t *testing.T) {
 		ownerToken := e.token(t, owner)
 		org := e.org(t, owner, func(*identityv1.OrganizationQuotas) {})
 		var ws dto.WorkspaceResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "W"}, &ws, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "W"}, &ws, ownerToken); status != http.StatusOK {
 			t.Fatalf("create workspace: %d", status)
 		}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: outsider.ID, Role: dto.OrgRoleMember}, nil, ownerToken); status != http.StatusNotFound {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: outsider.ID, Role: dto.OrgRoleMember}, nil, ownerToken); status != http.StatusNotFound {
 			t.Fatalf("organization role for an outsider: %d", status)
 		}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: outsider.ID, Role: dto.WSRoleEditor}, nil, ownerToken); status != http.StatusNotFound {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/users/role", dto.UpdateWSMemberRoleRequest{UserID: outsider.ID, Role: dto.WSRoleEditor}, nil, ownerToken); status != http.StatusNotFound {
 			t.Fatalf("workspace role for an outsider: %d", status)
 		}
 		if _, err := e.orgMemService.Get(outsider.ID, org.ID); err == nil {
@@ -50,14 +50,14 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatal(err)
 		}
 		demote := dto.UpdateOrgMemberRoleRequest{UserID: owner.ID, Role: dto.OrgRoleAdmin}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/role", demote, nil, ownerToken); status != http.StatusForbidden {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/users/role", demote, nil, ownerToken); status != http.StatusForbidden {
 			t.Fatalf("demotion of the last owner: %d", status)
 		}
 		promote := dto.UpdateOrgMemberRoleRequest{UserID: other.ID, Role: dto.OrgRoleOwner}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/role", promote, nil, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/users/role", promote, nil, ownerToken); status != http.StatusOK {
 			t.Fatalf("promotion to owner: %d", status)
 		}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/role", demote, nil, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/users/role", demote, nil, ownerToken); status != http.StatusOK {
 			t.Fatalf("demotion of one of two owners: %d", status)
 		}
 	})
@@ -70,7 +70,7 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatal(err)
 		}
 		adminToken := e.token(t, admin)
-		base := "/api/v1/organizations/" + org.ID.String()
+		base := "/api/mddb/v1/organizations/" + org.ID.String()
 		for _, c := range []struct {
 			name, path string
 			body       any
@@ -94,7 +94,7 @@ func TestMembershipRoles(t *testing.T) {
 	t.Run("a workspace invitation makes an outsider a guest", func(t *testing.T) {
 		t.Parallel()
 		g := newGuestFixture(t)
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleAdmin, g.ownerToken), nil, g.outsiderToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleAdmin, g.ownerToken), nil, g.outsiderToken); status != http.StatusForbidden {
 			t.Fatalf("outsider accepted an administrator invitation: %d", status)
 		}
 		if _, err := g.e.orgMemService.Get(g.outsider.ID, g.org.ID); err == nil {
@@ -105,18 +105,18 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatalf("outsider membership: %+v %v", m, err)
 		}
 		// A guest sees its workspace, not the organization.
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/workspaces/"+g.ws.String()+"/members", nil, nil, g.outsiderToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/workspaces/"+g.ws.String()+"/members", nil, nil, g.outsiderToken); status != http.StatusOK {
 			t.Fatalf("guest reads its workspace: %d", status)
 		}
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/organizations/"+g.org.ID.String(), nil, nil, g.outsiderToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/organizations/"+g.org.ID.String(), nil, nil, g.outsiderToken); status != http.StatusForbidden {
 			t.Fatalf("guest reads the organization: %d", status)
 		}
 		var org dto.OrganizationResponse
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/organizations/"+g.org.ID.String(), nil, &org, g.ownerToken); status != http.StatusOK || org.MemberCount != 1 || org.GuestCount != 1 {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/organizations/"+g.org.ID.String(), nil, &org, g.ownerToken); status != http.StatusOK || org.MemberCount != 1 || org.GuestCount != 1 {
 			t.Fatalf("organization counts: %d %d members %d guests", status, org.MemberCount, org.GuestCount)
 		}
 		var users dto.ListUsersResponse
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/organizations/"+g.org.ID.String()+"/users", nil, &users, g.ownerToken); status != http.StatusOK || len(users.Users) != 2 {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/users", nil, &users, g.ownerToken); status != http.StatusOK || len(users.Users) != 2 {
 			t.Fatalf("list organization members: %d %d", status, len(users.Users))
 		}
 		for _, u := range users.Users {
@@ -125,7 +125,7 @@ func TestMembershipRoles(t *testing.T) {
 			}
 		}
 		var members dto.ListWorkspaceMembersResponse
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/workspaces/"+g.ws.String()+"/members", nil, &members, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/workspaces/"+g.ws.String()+"/members", nil, &members, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("list members: %d", status)
 		}
 		for _, m := range members.Members {
@@ -134,22 +134,22 @@ func TestMembershipRoles(t *testing.T) {
 			}
 		}
 		// An existing guest gains no administrator role by invitation or role change.
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws2, dto.WSRoleAdmin, g.ownerToken), nil, g.outsiderToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws2, dto.WSRoleAdmin, g.ownerToken), nil, g.outsiderToken); status != http.StatusForbidden {
 			t.Fatalf("guest accepted an administrator invitation: %d", status)
 		}
 		promote := dto.UpdateWSMemberRoleRequest{UserID: g.outsider.ID, Role: dto.WSRoleAdmin}
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+g.ws.String()+"/users/role", promote, nil, g.ownerToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+g.ws.String()+"/users/role", promote, nil, g.ownerToken); status != http.StatusForbidden {
 			t.Fatalf("guest made workspace administrator: %d", status)
 		}
 		// Once a member, the same person can administer the workspace and
 		// cannot return to guest while it does.
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+g.org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: g.outsider.ID, Role: dto.OrgRoleMember}, nil, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: g.outsider.ID, Role: dto.OrgRoleMember}, nil, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("guest promoted to member: %d", status)
 		}
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+g.ws.String()+"/users/role", promote, nil, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+g.ws.String()+"/users/role", promote, nil, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("member made workspace administrator: %d", status)
 		}
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+g.org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: g.outsider.ID, Role: dto.OrgRoleGuest}, nil, g.ownerToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/users/role", dto.UpdateOrgMemberRoleRequest{UserID: g.outsider.ID, Role: dto.OrgRoleGuest}, nil, g.ownerToken); status != http.StatusForbidden {
 			t.Fatalf("workspace administrator made guest: %d", status)
 		}
 	})
@@ -160,7 +160,7 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatal(err)
 		}
 		var failure dto.ErrorResponse
-		status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleViewer, g.ownerToken), &failure, g.outsiderToken)
+		status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleViewer, g.ownerToken), &failure, g.outsiderToken)
 		refusedCount(t, "guest in an organization without guest seats", status, &failure, identity.QuotaResourceGuestsPerOrg, 0)
 	})
 	t.Run("an organization can reserve guest invitations to its administrators", func(t *testing.T) {
@@ -173,15 +173,15 @@ func TestMembershipRoles(t *testing.T) {
 		}
 		g.e.joinWorkspace(t, g.ws, dto.WSRoleAdmin, g.ownerToken, insiderToken)
 		var org dto.OrganizationResponse
-		if status := g.e.doJSON(t, http.MethodGet, "/api/v1/organizations/"+g.org.ID.String(), nil, &org, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodGet, "/api/mddb/v1/organizations/"+g.org.ID.String(), nil, &org, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("get organization: %d", status)
 		}
 		org.Settings.GuestInvitesByOrgAdminsOnly = true
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+g.org.ID.String()+"/settings", dto.UpdateOrgPreferencesRequest{Settings: &org.Settings}, nil, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/settings", dto.UpdateOrgPreferencesRequest{Settings: &org.Settings}, nil, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("restrict guest invitations: %d", status)
 		}
 		fromInsider := g.e.wsInvite(t, g.ws, dto.WSRoleEditor, insiderToken)
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", fromInsider, nil, g.outsiderToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", fromInsider, nil, g.outsiderToken); status != http.StatusForbidden {
 			t.Fatalf("workspace administrator brought in a guest: %d", status)
 		}
 		// An existing guest is still an outsider: the workspace administrator
@@ -189,7 +189,7 @@ func TestMembershipRoles(t *testing.T) {
 		guest := g.e.user(t, "guest@example.com")
 		guestToken := g.e.token(t, guest)
 		g.e.joinWorkspace(t, g.ws2, dto.WSRoleViewer, g.ownerToken, guestToken)
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleEditor, insiderToken), nil, guestToken); status != http.StatusForbidden {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", g.e.wsInvite(t, g.ws, dto.WSRoleEditor, insiderToken), nil, guestToken); status != http.StatusForbidden {
 			t.Fatalf("workspace administrator added a guest to another workspace: %d", status)
 		}
 		// The policy limits guests only: a member still joins through the
@@ -207,10 +207,10 @@ func TestMembershipRoles(t *testing.T) {
 		g := newGuestFixture(t)
 		g.e.joinWorkspace(t, g.ws, dto.WSRoleViewer, g.ownerToken, g.outsiderToken)
 		var inv dto.OrgInvitationResponse
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+g.org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: dto.OrgRoleMember}, &inv, g.ownerToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: dto.OrgRoleMember}, &inv, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("create invitation: %d", status)
 		}
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/org/accept", dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}, nil, g.outsiderToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/org/accept", dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}, nil, g.outsiderToken); status != http.StatusOK {
 			t.Fatalf("accept: %d", status)
 		}
 		if m, err := g.e.orgMemService.Get(g.outsider.ID, g.org.ID); err != nil || m.Role != identityv1.OrgRoleMember {
@@ -253,7 +253,7 @@ func TestMembershipRoles(t *testing.T) {
 			t.Fatal(err)
 		}
 		accept := g.e.wsInvite(t, g.ws, dto.WSRoleViewer, g.ownerToken)
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusTooManyRequests {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusTooManyRequests {
 			t.Fatalf("guest over the workspace limit: %d", status)
 		}
 		if _, err := g.e.orgMemService.Get(g.outsider.ID, g.org.ID); err != nil {
@@ -262,7 +262,7 @@ func TestMembershipRoles(t *testing.T) {
 		if _, err := g.e.orgService.Modify(g.org.ID, func(o *identityv1.Organization) error { o.Quotas.MaxMembersPerWorkspace = 10; return nil }); err != nil {
 			t.Fatal(err)
 		}
-		if status := g.e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusOK {
+		if status := g.e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", accept, nil, g.outsiderToken); status != http.StatusOK {
 			t.Fatalf("retry: %d", status)
 		}
 		// The owner administers the workspace explicitly and the organization
@@ -298,7 +298,7 @@ func newGuestFixture(t *testing.T) *guestFixture {
 	g.org = e.org(t, owner, func(*identityv1.OrganizationQuotas) {})
 	for _, id := range []*ksid.ID{&g.ws, &g.ws2} {
 		var ws dto.WorkspaceResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+g.org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "W"}, &ws, g.ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+g.org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "W"}, &ws, g.ownerToken); status != http.StatusOK {
 			t.Fatalf("create workspace: %d", status)
 		}
 		*id = ws.ID

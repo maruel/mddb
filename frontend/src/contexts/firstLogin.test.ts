@@ -88,14 +88,14 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
     const method = init?.method ?? "GET";
     requests.push(`${method} ${url}`);
     let body: unknown;
-    if (url === "/api/v1/auth/me") body = currentUser();
-    else if (url === "/api/v1/organizations" && method === "POST") {
+    if (url === "/api/mddb/v1/auth/me") body = currentUser();
+    else if (url === "/api/mddb/v1/organizations" && method === "POST") {
       organization = true;
       body = { id: "org-1" };
-    } else if (url === "/api/v1/organizations/org-1/workspaces" && method === "POST") {
+    } else if (url === "/api/mddb/v1/organizations/org-1/workspaces" && method === "POST") {
       workspace = true;
       body = { id: "ws-1" };
-    } else if (url === "/api/v1/auth/switch-workspace" && method === "POST") {
+    } else if (url === "/api/mddb/v1/auth/switch-workspace" && method === "POST") {
       activeWorkspaceId = (JSON.parse(String(init?.body)) as { ws_id: string }).ws_id;
       body = { user: currentUser() };
     } else throw new Error(`Unexpected request: ${method} ${url}`);
@@ -110,9 +110,9 @@ describe("provisionFirstWorkspace", () => {
     const result = await provisionFirstWorkspace(user, api, names, new AbortController().signal);
     expect(result.workspace_id).toBe("ws-1");
     expect(requests.filter((request) => request.startsWith("POST"))).toEqual([
-      "POST /api/v1/organizations",
-      "POST /api/v1/organizations/org-1/workspaces",
-      "POST /api/v1/auth/switch-workspace",
+      "POST /api/mddb/v1/organizations",
+      "POST /api/mddb/v1/organizations/org-1/workspaces",
+      "POST /api/mddb/v1/auth/switch-workspace",
     ]);
   });
 
@@ -139,6 +139,6 @@ describe("provisionFirstWorkspace", () => {
     });
     const result = await provisionFirstWorkspace(user, api, names, new AbortController().signal);
     expect(result.workspace_id).toBe("ws-2");
-    expect(requests).toEqual(["POST /api/v1/auth/switch-workspace"]);
+    expect(requests).toEqual(["POST /api/mddb/v1/auth/switch-workspace"]);
   });
 });

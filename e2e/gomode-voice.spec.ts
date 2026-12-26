@@ -32,10 +32,10 @@ for (const external of [true, false]) {
     await page.route("**/.well-known/gomode.json", async (route) => {
       const response = await route.fetch();
       const manifest = await response.json();
-      manifest.webShell.voiceGateway = { url: gateway, tokenEndpoint: "/api/v1/gomode/voice/token" };
+      manifest.webShell.voiceGateway = { url: gateway, tokenEndpoint: "/api/mddb/v1/gomode/voice/token" };
       await route.fulfill({ response, json: manifest });
     });
-    await page.route("**/api/v1/gomode/voice/token", async (route) => {
+    await page.route("**/api/mddb/v1/gomode/voice/token", async (route) => {
       expect(route.request().method()).toBe("POST");
       expect(await page.evaluate(() => localStorage.getItem("mddb_token"))).toBeNull();
       expect(route.request().headers().authorization).toBeUndefined();
@@ -282,10 +282,13 @@ test("voice token failure stops the offer without forwarding login credentials",
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();
-    manifest.webShell.voiceGateway = { url: "https://voice.example.com", tokenEndpoint: "/api/v1/gomode/voice/token" };
+    manifest.webShell.voiceGateway = {
+      url: "https://voice.example.com",
+      tokenEndpoint: "/api/mddb/v1/gomode/voice/token",
+    };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/v1/gomode/voice/token", (route) =>
+  await page.route("**/api/mddb/v1/gomode/voice/token", (route) =>
     route.fulfill({ status: 401, body: `Private details: ${token}` }),
   );
   let offers = 0;
@@ -339,7 +342,7 @@ test("a late retry of browser MCP work cannot use replacement-cookie authority",
     }),
   );
   const originating = page.waitForRequest(
-    (req) => new URL(req.url()).pathname === "/api/v1/gomode/mcp" && req.method() === "POST",
+    (req) => new URL(req.url()).pathname === "/api/mddb/v1/gomode/mcp" && req.method() === "POST",
   );
   await installBrowserTools(page);
   await gotoWithSession(page, token);

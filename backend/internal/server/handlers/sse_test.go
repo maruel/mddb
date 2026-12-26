@@ -40,7 +40,7 @@ func TestSSEHandler(t *testing.T) {
 			h := &SSEHandler{
 				Svc: &Services{Broker: sse.NewBroker()},
 			}
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/workspaces/abc/events", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/workspaces/abc/events", http.NoBody)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			if w.Code != http.StatusUnauthorized {
@@ -614,7 +614,7 @@ func newSSEFixture(t *testing.T) *sseFixture {
 // request builds the authenticated workspace stream request that the router's
 // raw wrapper hands to the handler.
 func (f *sseFixture) request(ctx context.Context) *http.Request {
-	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/workspaces/"+f.wsID.String()+"/events", http.NoBody)
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/mddb/v1/workspaces/"+f.wsID.String()+"/events", http.NoBody)
 	r.SetPathValue("wsID", f.wsID.String())
 	return r.WithContext(reqctx.WithSession(reqctx.WithUser(ctx, f.user), f.session))
 }

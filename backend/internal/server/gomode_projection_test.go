@@ -314,7 +314,7 @@ func TestWorkspaceRegistry(t *testing.T) {
 			t.Fatal(err)
 		}
 		var child dto.CreatePageResponse
-		base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+		base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 		if code := env.doJSON(t, "POST", base+active.String()+"/page/create", dto.CreatePageRequest{Title: "child", Content: "child"}, &child, token); code != 200 {
 			t.Fatal(code)
 		}

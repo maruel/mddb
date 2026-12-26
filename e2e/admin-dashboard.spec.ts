@@ -15,7 +15,7 @@ test("the admin dashboard shows pooled storage and the data directory size", asy
   // The pool learns a write at the workspace's next growth check.
   await client.ws(ws.id).createPage("0", { title: "Measured", content: "Measures the first page" });
 
-  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/admin/server") && r.ok());
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/mddb/v1/admin/server") && r.ok());
   await gotoWithSession(page, token, "/settings/server");
   const detail = (await (await loaded).json()) as AdminServerDetail;
   expect(detail.pooled_storage_bytes).toBeGreaterThan(0);

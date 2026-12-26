@@ -54,31 +54,31 @@ func TestSmokeVoiceGatewayGemini(t *testing.T) {
 	env := setupTestEnv(t)
 
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{
 		Email: "voice-smoke@example.com", Password: "Pass1234", Name: "Voice Smoke",
 	}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register status = %d", status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{
 		Name: "Voice Smoke Org",
 	}, &org, auth.Token); status != http.StatusOK {
 		t.Fatalf("create organization status = %d", status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
 		Name: "Voice Smoke Workspace",
 	}, &ws, auth.Token); status != http.StatusOK {
 		t.Fatalf("create workspace status = %d", status)
 	}
 	var page dto.CreatePageResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{
 		Title: "Voice Smoke Document",
 	}, &page, auth.Token); status != http.StatusOK {
 		t.Fatalf("create page status = %d", status)
 	}
 	var switched dto.SwitchWorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
 		WsID: ws.ID,
 	}, &switched, auth.Token); status != http.StatusOK {
 		t.Fatalf("switch workspace status = %d", status)

@@ -1,4 +1,4 @@
-// Tests rate limit tier configuration, request routing, and bucket keys.
+// Tests and benchmarks rate limit tier configuration, request routing, and bucket keys.
 
 package ratetier
 
@@ -54,13 +54,13 @@ func TestLimiters(t *testing.T) {
 			path     string
 			wantTier string
 		}{
-			{"GET", "/api/v1/health", ""},             // No rate limit for health check
-			{"POST", "/api/v1/auth/login", "auth"},    // Auth tier
-			{"POST", "/api/v1/auth/register", "auth"}, // Auth tier
-			{"POST", "/api/v1/auth/browser/login", "auth"},
-			{"POST", "/api/v1/auth/browser/register", "auth"},
-			{"GET", "/api/v1/something", "read"}, // Unauth read tier
-			{"GET", "/api/v1/pages/123", "read"}, // Unauth read tier
+			{"GET", "/api/mddb/v1/health", ""},             // No rate limit for health check
+			{"POST", "/api/mddb/v1/auth/login", "auth"},    // Auth tier
+			{"POST", "/api/mddb/v1/auth/register", "auth"}, // Auth tier
+			{"POST", "/api/mddb/v1/auth/browser/login", "auth"},
+			{"POST", "/api/mddb/v1/auth/browser/register", "auth"},
+			{"GET", "/api/mddb/v1/something", "read"}, // Unauth read tier
+			{"GET", "/api/mddb/v1/pages/123", "read"}, // Unauth read tier
 		}
 
 		for _, tt := range tests {
@@ -93,15 +93,15 @@ func TestLimiters(t *testing.T) {
 			path     string
 			wantTier string
 		}{
-			{"GET", "/api/v1/health", ""},                           // No rate limit for health check
-			{"GET", "/api/v1/pages", "read"},                        // Read tier
-			{"GET", "/api/v1/users", "read"},                        // Read tier
-			{"POST", "/api/v1/pages", "write"},                      // Write tier
-			{"POST", "/api/v1/tables", "write"},                     // Write tier
-			{"DELETE", "/api/v1/pages/123", "write"},                // Write tier (DELETE)
-			{"POST", "/api/v1/search", "read"},                      // Search is a read operation
-			{"POST", "/api/v1/gomode/mcp", "read"},                  // MCP read transport
-			{"POST", "/api/v1/workspaces/123/gomode/focus", "read"}, // Ephemeral conversation selection
+			{"GET", "/api/mddb/v1/health", ""},                           // No rate limit for health check
+			{"GET", "/api/mddb/v1/pages", "read"},                        // Read tier
+			{"GET", "/api/mddb/v1/users", "read"},                        // Read tier
+			{"POST", "/api/mddb/v1/pages", "write"},                      // Write tier
+			{"POST", "/api/mddb/v1/tables", "write"},                     // Write tier
+			{"DELETE", "/api/mddb/v1/pages/123", "write"},                // Write tier (DELETE)
+			{"POST", "/api/mddb/v1/search", "read"},                      // Search is a read operation
+			{"POST", "/api/mddb/v1/gomode/mcp", "read"},                  // MCP read transport
+			{"POST", "/api/mddb/v1/workspaces/123/gomode/focus", "read"}, // Ephemeral conversation selection
 			{"POST", "/api/voicegateway/v3/voice/session/ticket", "write"},
 		}
 
@@ -134,11 +134,11 @@ func TestIsAuthEndpoint(t *testing.T) {
 		path   string
 		want   bool
 	}{
-		{"POST", "/api/v1/auth/login", true},
-		{"POST", "/api/v1/auth/register", true},
-		{"GET", "/api/v1/auth/me", false},
-		{"POST", "/api/v1/pages", false},
-		{"GET", "/api/v1/pages", false},
+		{"POST", "/api/mddb/v1/auth/login", true},
+		{"POST", "/api/mddb/v1/auth/register", true},
+		{"GET", "/api/mddb/v1/auth/me", false},
+		{"POST", "/api/mddb/v1/pages", false},
+		{"GET", "/api/mddb/v1/pages", false},
 	}
 
 	for _, tt := range tests {
@@ -177,5 +177,16 @@ func TestBuildKey(t *testing.T) {
 				t.Errorf("BuildKey() = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+var benchmarkMatchAuthTier *Tier
+var benchmarkMatchAuthPath = "/api/mddb/v1/gomode/mcp"
+
+func BenchmarkMatchAuthMCP(b *testing.B) {
+	limiters := NewLimiters(storagev1.RateLimits{AuthRatePerMin: 5, WriteRatePerMin: 60, ReadAuthRatePerMin: 30000, ReadUnauthRatePerMin: 6000}, false)
+	b.ReportAllocs()
+	for b.Loop() {
+		benchmarkMatchAuthTier = limiters.MatchAuth("POST", benchmarkMatchAuthPath)
 	}
 }

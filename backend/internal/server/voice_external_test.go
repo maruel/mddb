@@ -35,7 +35,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 
 				env := setupTestEnv(t)
 				var auth dto.AuthResponse
-				if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "voice-external@example.com", Password: "Pass1234", Name: "Voice"}, &auth, ""); status != http.StatusOK {
+				if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "voice-external@example.com", Password: "Pass1234", Name: "Voice"}, &auth, ""); status != http.StatusOK {
 					t.Fatalf("register: %d", status)
 				}
 				var h *Router
@@ -92,7 +92,7 @@ func TestExternalVoiceGateway(t *testing.T) {
 				if err := json.UnmarshalRead(discovery.Body, &manifest); err != nil {
 					t.Fatal(err)
 				}
-				if v := manifest.WebShell.VoiceGateway; v.URL != "https://voice.example.com" || v.TokenEndpoint != "/api/v1/gomode/voice/token" || !v.AuthRequired {
+				if v := manifest.WebShell.VoiceGateway; v.URL != "https://voice.example.com" || v.TokenEndpoint != "/api/mddb/v1/gomode/voice/token" || !v.AuthRequired {
 					t.Fatalf("discovery: %+v", v)
 				}
 				anonymous := request(method, voiceTokenEndpoint, "")

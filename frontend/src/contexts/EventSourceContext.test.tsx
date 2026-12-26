@@ -431,7 +431,7 @@ describe("EventSourceProvider", () => {
     expect(MockEventSource.instances).toHaveLength(1);
     const eventSource = MockEventSource.instances[0]!;
     // The first stream of a page carries no cursor, so it cannot resume.
-    expect(eventSource.url).toBe("/api/v1/workspaces/workspace-1/events");
+    expect(eventSource.url).toBe("/api/mddb/v1/workspaces/workspace-1/events");
     expect(screen.getByTestId("connection-status")).toHaveTextContent("Reconnecting");
 
     eventSource.open();
@@ -511,7 +511,7 @@ describe("EventSourceProvider", () => {
     await Promise.resolve();
     await Promise.resolve();
     const next = MockEventSource.instances[1]!;
-    expect(next.url).toBe("/api/v1/workspaces/workspace-1/events");
+    expect(next.url).toBe("/api/mddb/v1/workspaces/workspace-1/events");
     next.open();
     next.server(fresh);
     expect(screen.getByTestId("latest-type")).toHaveTextContent("resync");

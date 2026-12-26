@@ -138,7 +138,7 @@ func TestChildrenResources(t *testing.T) {
 	if !current.Nodes[0].HasChildren || current.Revision == initial.Revision {
 		t.Fatalf("presence snapshot: %+v", current)
 	}
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/"+grandchild.String()+"/delete", nil, nil, token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/"+grandchild.String()+"/delete", nil, nil, token); status != http.StatusOK {
 		t.Fatalf("delete: %d", status)
 	}
 	if watched := state(t, initial.URI); watched.State != mcpschema.ResourceContextChanged {

@@ -24,7 +24,7 @@ func TestVoiceFocusHTTPAndConversationIsolation(t *testing.T) {
 	token, ws := setupGoModeWorkspace(t, env, "focus-context@example.com")
 	var a, b dto.CreatePageResponse
 	for title, out := range map[string]*dto.CreatePageResponse{"A": &a, "B": &b} {
-		if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: title, Content: title}, out, token); status != http.StatusOK {
+		if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: title, Content: title}, out, token); status != http.StatusOK {
 			t.Fatalf("create = %d", status)
 		}
 	}
@@ -33,7 +33,7 @@ func TestVoiceFocusHTTPAndConversationIsolation(t *testing.T) {
 		in := dto.UpdateVoiceFocusRequest{Session: session, NodeID: node, BrowserSelection: true}
 		var out dto.UpdateVoiceFocusResponse
 		for range 2 {
-			if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/gomode/focus", in, &out, token); status != http.StatusOK {
+			if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/gomode/focus", in, &out, token); status != http.StatusOK {
 				t.Fatalf("focus = %d", status)
 			}
 			if out.Applied {
@@ -84,7 +84,7 @@ func TestVoiceFocusHTTPAndConversationIsolation(t *testing.T) {
 		}
 	}
 	var out dto.UpdateVoiceFocusResponse
-	url := "/api/v1/workspaces/" + ws.String() + "/gomode/focus"
+	url := "/api/mddb/v1/workspaces/" + ws.String() + "/gomode/focus"
 	if status := env.doJSON(t, http.MethodPost, url, dto.UpdateVoiceFocusRequest{Session: "a", NodeID: b.ID, Version: 0}, &out, token); status != http.StatusOK || out.Applied {
 		t.Fatalf("stale publication = %d,%+v", status, out)
 	}
@@ -170,7 +170,7 @@ func TestVoiceWorkspaceExplicitRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	var second dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+ws.OrganizationID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Second workspace"}, &second, token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+ws.OrganizationID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Second workspace"}, &second, token); status != http.StatusOK {
 		t.Fatalf("create second workspace = %d", status)
 	}
 	user, err := env.userService.GetByEmail("focus-workspaces@example.com")
@@ -184,7 +184,7 @@ func TestVoiceWorkspaceExplicitRouting(t *testing.T) {
 	}
 	for session, id := range map[string]ksid.ID{"first-conversation": first, "second-conversation": second.ID} {
 		var page dto.CreatePageResponse
-		if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+id.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: session}, &page, token); status != http.StatusOK {
+		if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+id.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: session}, &page, token); status != http.StatusOK {
 			t.Fatalf("create scoped page = %d", status)
 		}
 		result := callMCPNamedAt(t, env, token, goModeMCPEndpoint, "tools/call", map[string]any{"name": "workspace_select", "arguments": map[string]string{"workspaceId": id.String()}, "_meta": map[string]any{"openai/session": session}}, "workspace_select")
@@ -327,10 +327,10 @@ func TestGoModeFocusCommittedWatchFailure(t *testing.T) {
 	env := setupTestEnv(t)
 	token, ws := setupGoModeWorkspace(t, env, "focus-advisory@example.com")
 	var page dto.CreatePageResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Focus"}, &page, token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Focus"}, &page, token); status != http.StatusOK {
 		t.Fatalf("create: %d", status)
 	}
-	url := "/api/v1/workspaces/" + ws.String() + "/gomode/focus"
+	url := "/api/mddb/v1/workspaces/" + ws.String() + "/gomode/focus"
 	var claim dto.UpdateVoiceFocusResponse
 	if status := env.doJSON(t, http.MethodPost, url, dto.UpdateVoiceFocusRequest{Session: "advisory", NodeID: page.ID, BrowserSelection: true}, &claim, token); status != http.StatusOK || claim.Applied {
 		t.Fatalf("claim: %d %+v", status, claim)

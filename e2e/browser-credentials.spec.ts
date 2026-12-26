@@ -43,11 +43,11 @@ test("browser credentials stay HttpOnly through registration, reload and logout"
   expect(messages.some((v) => typeof v === "object" && v !== null && "bearerToken" in v)).toBe(false);
   await page.reload();
   await expect(page.getByTestId("user-menu-button")).toBeVisible();
-  const rejected = await context.request.post("/api/v1/auth/browser/logout", {
+  const rejected = await context.request.post("/api/mddb/v1/auth/browser/logout", {
     headers: { Origin: "https://attacker.example", "Sec-Fetch-Site": "cross-site", Authorization: "Bearer forged" },
   });
   expect(rejected.status()).toBe(403);
-  expect((await context.request.get("/api/v1/auth/me")).ok()).toBe(true);
+  expect((await context.request.get("/api/mddb/v1/auth/me")).ok()).toBe(true);
   await page.getByTestId("user-menu-button").click();
   await page.getByRole("menuitem", { name: "Logout", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Login to mddb" })).toBeVisible();
@@ -71,7 +71,7 @@ test("same-site cross-origin forms and fetches cannot mutate a cookie session", 
   const server = createServer((_req, res) => {
     res.setHeader("Content-Type", "text/html");
     res.end(
-      `<iframe name="result"></iframe><form method="POST" action="${baseURL}/api/v1/auth/browser/logout" target="result"><button>Submit</button></form>`,
+      `<iframe name="result"></iframe><form method="POST" action="${baseURL}/api/mddb/v1/auth/browser/logout" target="result"><button>Submit</button></form>`,
     );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -84,7 +84,7 @@ test("same-site cross-origin forms and fetches cannot mutate a cookie session", 
     expect(Boolean((await form.request().allHeaders()).cookie)).toBe(true);
     const fetched = attacker.waitForResponse((r) => r.url().endsWith("/auth/browser/logout"));
     await attacker.evaluate(async (url) => {
-      await fetch(url + "/api/v1/auth/browser/logout", {
+      await fetch(url + "/api/mddb/v1/auth/browser/logout", {
         method: "POST",
         mode: "no-cors",
         credentials: "include",

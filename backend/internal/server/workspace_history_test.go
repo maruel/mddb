@@ -23,18 +23,18 @@ func TestWorkspaceHistory(t *testing.T) {
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "workspace-history@example.com", Password: "password123", Name: "History"}, &auth, ""); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "workspace-history@example.com", Password: "password123", Name: "History"}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register=%d", status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Org"}, &org, auth.Token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "Org"}, &org, auth.Token); status != http.StatusOK {
 		t.Fatalf("org=%d", status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Workspace"}, &ws, auth.Token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Workspace"}, &ws, auth.Token); status != http.StatusOK {
 		t.Fatalf("workspace=%d", status)
 	}
-	base := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/"
 	var target dto.CreatePageResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Target"}, &target, auth.Token); status != http.StatusOK {
 		t.Fatalf("target=%d", status)
@@ -100,7 +100,7 @@ func TestWorkspaceHistory(t *testing.T) {
 		t.Fatalf("saved read=%d %+v", status, read)
 	}
 	var failure dto.ErrorResponse
-	if status := env.doJSON(t, http.MethodGet, "/api/v1/health", nil, &failure, ""); status != http.StatusServiceUnavailable || failure.Error.Code != dto.ErrorCodeStorageError {
+	if status := env.doJSON(t, http.MethodGet, "/api/mddb/v1/health", nil, &failure, ""); status != http.StatusServiceUnavailable || failure.Error.Code != dto.ErrorCodeStorageError {
 		t.Fatalf("pending health=%d %+v", status, failure)
 	}
 	if failure.Error.Message != "Storage history is pending recovery" {
@@ -136,7 +136,7 @@ func TestWorkspaceHistory(t *testing.T) {
 	}
 
 	var health dto.HealthResponse
-	if status := env.doJSON(t, http.MethodGet, "/api/v1/health", nil, &health, ""); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodGet, "/api/mddb/v1/health", nil, &health, ""); status != http.StatusOK {
 		t.Fatalf("recovered health=%d", status)
 	}
 	select {

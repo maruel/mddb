@@ -49,7 +49,7 @@ func TestDeviceLogin(t *testing.T) {
 		env := setupTestEnv(t)
 		dir := t.TempDir()
 		var auth dto.AuthResponse
-		if status := env.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: "pair@example.com", Password: "Password123", Name: "Pair"}, &auth, ""); status != 200 {
+		if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "pair@example.com", Password: "Password123", Name: "Pair"}, &auth, ""); status != 200 {
 			t.Fatalf("register = %d", status)
 		}
 		cfg := &Config{ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{JWTSecret: testJWTSecret, Quotas: storage.DefaultServerQuotas(false), RateLimits: storage.DefaultRateLimits()}), ConfigDir: dir, BaseURL: "https://mddb.example", FastRateLimits: true, VoiceBridge: &testVoiceBridge{}, OAuth: OAuthConfig{GoogleClientID: "client", GoogleClientSecret: "secret"}}
@@ -281,20 +281,20 @@ func TestDeviceLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if status := env.doJSON(t, "GET", "/api/v1/auth/me", nil, &dto.UserResponse{}, display.Token); status != 200 {
+			if status := env.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, &dto.UserResponse{}, display.Token); status != 200 {
 				t.Fatalf("normal me %d", status)
 			}
 
 			var org dto.OrganizationResponse
-			if status := env.doJSON(t, "POST", "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Pair org"}, &org, auth.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "Pair org"}, &org, auth.Token); status != 200 {
 				t.Fatalf("create org %d", status)
 			}
 			var ws dto.WorkspaceResponse
-			if status := env.doJSON(t, "POST", "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Pair workspace"}, &ws, auth.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Pair workspace"}, &ws, auth.Token); status != 200 {
 				t.Fatalf("create workspace %d", status)
 			}
 			var switched dto.SwitchWorkspaceResponse
-			if status := env.doJSON(t, "POST", "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: ws.ID}, &switched, display.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: ws.ID}, &switched, display.Token); status != 200 {
 				t.Fatalf("switch workspace %d", status)
 			}
 			if switched.User.WorkspaceID != ws.ID || switched.User.WorkspaceRole != dto.WSRoleAdmin {
@@ -303,7 +303,7 @@ func TestDeviceLogin(t *testing.T) {
 			// Pairing issues the same credential: writes, MCP, push, voice, OAuth linking
 			// and approving another device use the account's ordinary permissions.
 			var page dto.CreatePageResponse
-			if status := env.doJSON(t, "POST", "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Device write", Content: "Original"}, &page, display.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Device write", Content: "Original"}, &page, display.Token); status != 200 {
 				t.Fatal("device write", status)
 			}
 			outcome := callMCPTool(t, env, display.Token, "node_update", map[string]any{"nodeId": page.ID.String(), "expectedRevision": callMCPTool(t, env, display.Token, "node_read", map[string]any{"nodeId": page.ID.String()}).StructuredContent.Node.Revision, "title": "Device MCP", "content": "Updated by device MCP"})
@@ -311,7 +311,7 @@ func TestDeviceLogin(t *testing.T) {
 				t.Fatalf("device MCP write: %+v", outcome)
 			}
 			var node dto.NodeResponse
-			if status := env.doJSON(t, "GET", "/api/v1/workspaces/"+ws.ID.String()+"/nodes/"+page.ID.String(), nil, &node, display.Token); status != 200 || node.Content != "Updated by device MCP" {
+			if status := env.doJSON(t, "GET", "/api/mddb/v1/workspaces/"+ws.ID.String()+"/nodes/"+page.ID.String(), nil, &node, display.Token); status != 200 || node.Content != "Updated by device MCP" {
 				t.Fatalf("device MCP persistence %d %+v", status, node)
 			}
 			push, err := identity.NewPushSubscriptionService(filepath.Join(t.TempDir(), "push.jsonl"), nil)
@@ -319,12 +319,12 @@ func TestDeviceLogin(t *testing.T) {
 				t.Fatal(err)
 			}
 			env.services.PushSubscription = push
-			if status := env.doJSON(t, "POST", "/api/v1/notifications/subscribe", dto.PushSubscribeRequest{Endpoint: "https://push.example.test/device", P256dh: "key", Auth: "auth"}, nil, display.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/notifications/subscribe", dto.PushSubscribeRequest{Endpoint: "https://push.example.test/device", P256dh: "key", Auth: "auth"}, nil, display.Token); status != 200 {
 				t.Fatal("device push", status)
 			}
 			for _, action := range []struct{ path, body string }{
 				{"/api/voicegateway/v3/voice/session/ticket", `{"transport":"webrtc"}`},
-				{"/api/v1/auth/oauth/link", `{"provider":"google"}`},
+				{"/api/mddb/v1/auth/oauth/link", `{"provider":"google"}`},
 			} {
 				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, action.path, strings.NewReader(action.body))
 				r.Header.Set("Content-Type", "application/json")
@@ -341,22 +341,22 @@ func TestDeviceLogin(t *testing.T) {
 				t.Fatalf("device delegation %d %s", response.Code, response.Body)
 			}
 			var other dto.AuthResponse
-			if status := env.doJSON(t, "POST", "/api/v1/auth/login", dto.LoginRequest{Email: "pair@example.com", Password: "Password123"}, &other, ""); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/login", dto.LoginRequest{Email: "pair@example.com", Password: "Password123"}, &other, ""); status != 200 {
 				t.Fatal("normal login", status)
 			}
-			if status := env.doJSON(t, "POST", "/api/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: other.User.SessionID}, nil, display.Token); status != 200 {
+			if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/sessions/revoke", dto.RevokeSessionRequest{SessionID: other.User.SessionID}, nil, display.Token); status != 200 {
 				t.Fatal("device revocation of another owned session", status)
 			}
-			if status := env.doJSON(t, "GET", "/api/v1/auth/me", nil, nil, other.Token); status != 401 {
+			if status := env.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, nil, other.Token); status != 401 {
 				t.Fatal("other session survived revocation", status)
 			}
 			if err := env.services.Session.Revoke(sid); err != nil {
 				t.Fatal(err)
 			}
-			if status := env.doJSON(t, "GET", "/api/v1/auth/me", nil, nil, display.Token); status != 401 {
+			if status := env.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, nil, display.Token); status != 401 {
 				t.Fatalf("revoked me %d", status)
 			}
-			if status := env.doJSON(t, "GET", "/api/v1/auth/me", nil, &dto.UserResponse{}, auth.Token); status != 200 {
+			if status := env.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, &dto.UserResponse{}, auth.Token); status != 200 {
 				t.Fatalf("approver revoked %d", status)
 			}
 			if w := post(h, "poll", `{"device_code":"`+code.DeviceCode+`"}`, "", ""); w.Code == 200 {
@@ -383,7 +383,7 @@ func TestDeviceLogin(t *testing.T) {
 		code := start(t, h)
 		detail := lookup(t, h, code.UserCode, auth.Token)
 		var replacement dto.AuthResponse
-		if status := env.doJSON(t, "POST", "/api/v1/auth/login", dto.LoginRequest{Email: "pair@example.com", Password: "Password123"}, &replacement, ""); status != 200 {
+		if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/login", dto.LoginRequest{Email: "pair@example.com", Password: "Password123"}, &replacement, ""); status != 200 {
 			t.Fatalf("replacement login = %d", status)
 		}
 		body := `{"user_code":"` + code.UserCode + `","approve":true}`

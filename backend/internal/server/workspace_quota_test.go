@@ -22,19 +22,19 @@ import (
 func quotaWorkspace(t testing.TB) (*testEnv, string, dto.WorkspaceResponse, dto.CreatePageResponse) {
 	e := setupTestEnv(t)
 	var login dto.AuthResponse
-	if code := e.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: "quota@example.com", Password: "password123", Name: "Quota"}, &login, ""); code != 200 {
+	if code := e.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "quota@example.com", Password: "password123", Name: "Quota"}, &login, ""); code != 200 {
 		t.Fatal(code)
 	}
 	var org dto.OrganizationResponse
-	if code := e.doJSON(t, "POST", "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Quota"}, &org, login.Token); code != 200 {
+	if code := e.doJSON(t, "POST", "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "Quota"}, &org, login.Token); code != 200 {
 		t.Fatal(code)
 	}
 	var ws dto.WorkspaceResponse
-	if code := e.doJSON(t, "POST", "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Quota"}, &ws, login.Token); code != 200 {
+	if code := e.doJSON(t, "POST", "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Quota"}, &ws, login.Token); code != 200 {
 		t.Fatal(code)
 	}
 	var page dto.CreatePageResponse
-	if code := e.doJSON(t, "POST", "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Quota"}, &page, login.Token); code != 200 {
+	if code := e.doJSON(t, "POST", "/api/mddb/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "Quota"}, &page, login.Token); code != 200 {
 		t.Fatal(code)
 	}
 	return e, login.Token, ws, page
@@ -68,7 +68,7 @@ func TestWorkspaceQuotas(t *testing.T) {
 		t.Parallel()
 
 		e, token, ws, _ := quotaWorkspace(t)
-		base := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/"
+		base := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/"
 		var created dto.CreateTableUnderParentResponse
 		if status := e.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Original table with plenty of space to shrink for serialization changes", Properties: []dto.Property{{Name: "key", Type: "text"}}}, &created, token); status != http.StatusOK {
 			t.Fatal(status)
@@ -116,7 +116,7 @@ func TestWorkspaceQuotas(t *testing.T) {
 				t.Parallel()
 
 				e, token, ws, page := quotaWorkspace(t)
-				path := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/assets"
+				path := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/assets"
 				upload := func(data string) int {
 					var body bytes.Buffer
 					w := multipart.NewWriter(&body)
@@ -158,11 +158,11 @@ func TestWorkspaceQuotas(t *testing.T) {
 		}
 		e.fileStore.InvalidateWorkspaceStore(ws.ID)
 		var failure dto.ErrorResponse
-		path := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/page/frontmatter"
+		path := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/page/frontmatter"
 		if code := e.doJSON(t, "POST", path, dto.UpdatePageFrontmatterRequest{Icon: "icon"}, &failure, token); code != 429 || failure.Error.Code != dto.ErrorCodeQuotaExceeded {
 			t.Fatalf("frontmatter response %d: %+v", code, failure)
 		}
-		missing := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + ksid.NewID().String() + "/page/frontmatter"
+		missing := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/" + ksid.NewID().String() + "/page/frontmatter"
 		if code := e.doJSON(t, "POST", missing, dto.UpdatePageFrontmatterRequest{Icon: "icon"}, nil, token); code != 404 {
 			t.Fatalf("missing page status: %d", code)
 		}
@@ -231,7 +231,7 @@ func BenchmarkWorkspaceUploads(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			path := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/assets"
+			path := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/" + page.ID.String() + "/assets"
 			b.ReportAllocs()
 			b.SetBytes(size)
 			b.ResetTimer()

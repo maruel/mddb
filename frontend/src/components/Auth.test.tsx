@@ -37,7 +37,7 @@ describe("Auth", () => {
     historyPushStateSpy.mockClear();
     // Default mock for providers endpoint (called on component mount)
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
@@ -95,10 +95,10 @@ describe("Auth", () => {
     };
 
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
-      if (url === "/api/v1/auth/browser/login") {
+      if (url === "/api/mddb/v1/auth/browser/login") {
         return wireResponse(mockUser);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
@@ -123,7 +123,7 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/v1/auth/browser/login", {
+      expect(mockFetch).toHaveBeenCalledWith("/api/mddb/v1/auth/browser/login", {
         method: "POST",
         headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
         body: JSON.stringify({ email: "test@example.com", password: "password123" }),
@@ -145,10 +145,10 @@ describe("Auth", () => {
     };
 
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
-      if (url === "/api/v1/auth/browser/login") {
+      if (url === "/api/mddb/v1/auth/browser/login") {
         return wireResponse(errorResponse, { status: 401 });
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
@@ -179,7 +179,7 @@ describe("Auth", () => {
 
   it("handles network error", async () => {
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
       throw new Error("Network error");
@@ -229,8 +229,8 @@ describe("Auth", () => {
     for (const tc of cases) {
       it(tc.name, async () => {
         mockFetch.mockImplementation(async (url) => {
-          if (url === "/api/v1/auth/providers") return wireResponse(providers);
-          if (url === "/api/v1/auth/browser/register") {
+          if (url === "/api/mddb/v1/auth/providers") return wireResponse(providers);
+          if (url === "/api/mddb/v1/auth/browser/register") {
             return wireResponse(tc.body, { status: tc.status });
           }
           throw new Error(`Unexpected fetch to ${String(url)}`);
@@ -267,10 +267,10 @@ describe("Auth", () => {
     };
 
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
-      if (url === "/api/v1/auth/browser/register") {
+      if (url === "/api/mddb/v1/auth/browser/register") {
         return wireResponse(mockUser);
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);
@@ -314,7 +314,7 @@ describe("Auth", () => {
     }
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/v1/auth/browser/register", {
+      expect(mockFetch).toHaveBeenCalledWith("/api/mddb/v1/auth/browser/register", {
         method: "POST",
         headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
         body: JSON.stringify({
@@ -394,7 +394,7 @@ describe("Auth", () => {
     it("clears the explanation on the next attempt", async () => {
       window.history.replaceState(null, "", "/login?oauth_error=OAUTH_ERROR");
       mockFetch.mockImplementation(async (url) => {
-        if (url === "/api/v1/auth/providers") {
+        if (url === "/api/mddb/v1/auth/providers") {
           return wireResponse(providers);
         }
         return new Promise(() => {});
@@ -430,7 +430,7 @@ describe("Auth", () => {
   it("disables submit button while loading", async () => {
     // Make login fetch hang
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
       // Make login request hang
@@ -460,10 +460,10 @@ describe("Auth", () => {
 
   it("handles response without token or user", async () => {
     mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/v1/auth/providers") {
+      if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
-      if (url === "/api/v1/auth/browser/login") {
+      if (url === "/api/mddb/v1/auth/browser/login") {
         return wireResponse({});
       }
       throw new Error(`Unexpected fetch to ${String(url)}`);

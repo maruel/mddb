@@ -67,7 +67,7 @@ func TestBrowserSessions(t *testing.T) {
 		return res.StatusCode, res.Header, out
 	}
 	body := dto.RegisterRequest{Email: "cookie@example.com", Password: "password123", Name: "Browser"}
-	status, headers, out := request("POST", "/api/v1/auth/browser/register", body, nil, "", "", "")
+	status, headers, out := request("POST", "/api/mddb/v1/auth/browser/register", body, nil, "", "", "")
 	if status != 200 {
 		t.Fatalf("register: %d", status)
 	}
@@ -86,24 +86,24 @@ func TestBrowserSessions(t *testing.T) {
 		t.Fatal("unsafe cookie attributes")
 	}
 	token := cookie.Value
-	if got, _, _ := request("GET", "/api/v1/auth/me", nil, cookie, "", "", ""); got != 200 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, cookie, "", "", ""); got != 200 {
 		t.Fatalf("cookie /me: %d", got)
 	}
 	var org dto.OrganizationResponse
-	if got := e.doJSON(t, "POST", "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Cookie organization"}, &org, token); got != 200 {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "Cookie organization"}, &org, token); got != 200 {
 		t.Fatal("create org failed")
 	}
 	var ws dto.WorkspaceResponse
-	if got := e.doJSON(t, "POST", "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Cookie workspace"}, &ws, token); got != 200 {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Cookie workspace"}, &ws, token); got != 200 {
 		t.Fatal("create workspace failed")
 	}
-	if got, _, response := request("POST", "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: ws.ID}, cookie, "", "", ""); got != 200 {
+	if got, _, response := request("POST", "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: ws.ID}, cookie, "", "", ""); got != 200 {
 		t.Fatal("switch failed")
 	} else if _, ok := response["token"]; ok {
 		t.Fatal("workspace response exposed HttpOnly credential")
 	}
 	// Native requests have no browser Origin, fetch metadata or JS nonce.
-	focusPath := "/api/v1/workspaces/" + ws.ID.String() + "/gomode/focus"
+	focusPath := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/gomode/focus"
 	focus := dto.UpdateVoiceFocusRequest{Session: "browser-conversation"}
 	if got, _, _ := request("POST", focusPath, focus, cookie, "", "https://attacker.example", "cross-site"); got != 403 {
 		t.Fatalf("cross-site focus: %d", got)
@@ -115,15 +115,15 @@ func TestBrowserSessions(t *testing.T) {
 	if got, _, _ := request("POST", goModeMCPEndpoint, native, cookie, "", "", ""); got != 200 {
 		t.Fatalf("native cookie MCP: %d", got)
 	}
-	if got, _, _ := request("GET", "/api/v1/auth/me", nil, cookie, token, "", ""); got != 200 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, cookie, token, "", ""); got != 200 {
 		t.Fatalf("same credential rejected: %d", got)
 	}
 	var login dto.AuthResponse
-	if got := e.doJSON(t, "POST", "/api/v1/auth/login", dto.LoginRequest{Email: body.Email, Password: body.Password}, &login, ""); got != 200 {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/login", dto.LoginRequest{Email: body.Email, Password: body.Password}, &login, ""); got != 200 {
 		t.Fatal("API login failed")
 	}
 	for _, bearer := range []string{login.Token, "forged"} {
-		if got, _, _ := request("GET", "/api/v1/auth/me", nil, cookie, bearer, "", ""); got != 401 {
+		if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, cookie, bearer, "", ""); got != 401 {
 			t.Fatalf("conflicting credential: %d", got)
 		}
 	}
@@ -137,16 +137,16 @@ func TestBrowserSessions(t *testing.T) {
 		t.Fatal("normal logins did not receive independent session identities")
 	}
 	for _, pin := range []string{current.SessionID.String(), "invalid"} {
-		if got, _, _ := request("POST", "/api/v1/auth/browser/logout?session_id="+pin, nil, nil, login.Token, "", ""); got != 401 {
+		if got, _, _ := request("POST", "/api/mddb/v1/auth/browser/logout?session_id="+pin, nil, nil, login.Token, "", ""); got != 401 {
 			t.Fatalf("stale session pin accepted: %d", got)
 		}
 	}
-	if got, _, _ := request("GET", "/api/v1/auth/me?session_id="+login.User.SessionID.String(), nil, nil, login.Token, "", ""); got != 200 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me?session_id="+login.User.SessionID.String(), nil, nil, login.Token, "", ""); got != 200 {
 		t.Fatalf("matching session pin rejected: %d", got)
 	}
 	for _, bearer := range []string{"", token, "forged"} {
 		for _, site := range []string{"", "cross-site"} {
-			if got, _, _ := request("POST", "/api/v1/auth/browser/logout", nil, cookie, bearer, "https://attacker.example", site); got != 403 {
+			if got, _, _ := request("POST", "/api/mddb/v1/auth/browser/logout", nil, cookie, bearer, "https://attacker.example", site); got != 403 {
 				t.Fatalf("cross-site mutation: %d", got)
 			}
 		}
@@ -154,16 +154,16 @@ func TestBrowserSessions(t *testing.T) {
 	if got, _, _ := request("POST", devicelogin.StartPath, map[string]any{}, nil, "", "https://attacker.example", "cross-site"); got != 403 {
 		t.Fatalf("new unauth endpoint bypasses CSRF classifier: %d", got)
 	}
-	if got, _, _ := request("POST", "/api/v1/auth/browser/logout", nil, cookie, "", e.server.URL, "same-origin"); got != 200 {
+	if got, _, _ := request("POST", "/api/mddb/v1/auth/browser/logout", nil, cookie, "", e.server.URL, "same-origin"); got != 200 {
 		t.Fatalf("logout: %d", got)
 	}
-	if got, _, _ := request("GET", "/api/v1/auth/me", nil, cookie, "", "", ""); got != 401 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, cookie, "", "", ""); got != 401 {
 		t.Fatalf("revoked cookie accepted: %d", got)
 	}
-	if got, _, _ := request("GET", "/api/v1/auth/me", nil, nil, token, "", ""); got != 401 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, nil, token, "", ""); got != 401 {
 		t.Fatalf("revoked bearer accepted: %d", got)
 	}
-	if got, _, _ := request("GET", "/api/v1/auth/me", nil, nil, login.Token, "", ""); got != 200 {
+	if got, _, _ := request("GET", "/api/mddb/v1/auth/me", nil, nil, login.Token, "", ""); got != 200 {
 		t.Fatalf("independent API session revoked: %d", got)
 	}
 }
@@ -173,20 +173,20 @@ func TestBrowserAuthenticationRateLimit(t *testing.T) {
 
 	e := setupTestEnv(t)
 	registration := dto.RegisterRequest{Email: "rate@example.com", Password: "password123", Name: "Rate"}
-	if got := e.doJSON(t, "POST", "/api/v1/auth/browser/register", registration, nil, ""); got != 200 {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/browser/register", registration, nil, ""); got != 200 {
 		t.Fatalf("register: %d", got)
 	}
 	for i := range 4 {
-		path := "/api/v1/auth/browser/login"
+		path := "/api/mddb/v1/auth/browser/login"
 		if i%2 == 0 {
-			path = "/api/v1/auth/login"
+			path = "/api/mddb/v1/auth/login"
 		}
 		if got := e.doJSON(t, "POST", path, dto.LoginRequest{Email: registration.Email, Password: "wrongpassword"}, nil, ""); got != 401 {
 			t.Fatalf("login attempt %d: %d", i, got)
 		}
 	}
 	// Both transports exhaust the same production five-attempt IP budget.
-	for _, path := range []string{"/api/v1/auth/browser/login", "/api/v1/auth/browser/register", "/api/v1/auth/login", "/api/v1/auth/register"} {
+	for _, path := range []string{"/api/mddb/v1/auth/browser/login", "/api/mddb/v1/auth/browser/register", "/api/mddb/v1/auth/login", "/api/mddb/v1/auth/register"} {
 		if got := e.doJSON(t, "POST", path, registration, nil, ""); got != 429 {
 			t.Fatalf("unlimited authentication route %s: %d", path, got)
 		}

@@ -8,7 +8,7 @@ single-module work: [backend](../backend/docs/PLAN_BACKEND.md) and
 ## Phase 1 — keyword-search: Find pages and records by keyword
 
 - **Scope:** The workspace search service behind
-  `POST /api/v1/workspaces/{wsID}/search`, which returns "search not
+  `POST /api/mddb/v1/workspaces/{wsID}/search`, which returns "search not
   implemented" today; a search UI; and an MCP search tool on the `workspace`
   skill.
 - **Preserve:** Results honor workspace membership and role, like every other

@@ -13,7 +13,7 @@ import {
 } from "./gomode-fixtures";
 
 async function focusedNodes(request: APIRequestContext, token: string, workspace: string, conversation: string) {
-  const response = await request.post(`/api/v1/gomode/mcp?workspaceId=${workspace}`, {
+  const response = await request.post(`/api/mddb/v1/gomode/mcp?workspaceId=${workspace}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       "Mcp-Method": "resources/read",

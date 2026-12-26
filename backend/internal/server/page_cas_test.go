@@ -28,7 +28,7 @@ func TestTableRevisionPreventsStaleSchemaReplacement(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	token, wsID := setupGoModeWorkspace(t, env, "table-revision@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Original"}, &table, token); status != http.StatusOK {
 		t.Fatal(status)
@@ -68,7 +68,7 @@ func TestRecordRevisionPreventsStaleReplacement(t *testing.T) {
 	t.Run("large integer returned revision survives read and immediate undo", func(t *testing.T) {
 		env := setupTestEnv(t)
 		token, wsID := setupGoModeWorkspace(t, env, "large-record-revision@example.com")
-		base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+		base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 		var table dto.CreateTableUnderParentResponse
 		if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Numbers", Properties: []dto.Property{{Name: "number", Type: "number"}}}, &table, token); status != http.StatusOK {
 			t.Fatal(status)
@@ -103,7 +103,7 @@ func TestRecordRevisionPreventsStaleReplacement(t *testing.T) {
 	})
 	env := setupTestEnv(t)
 	token, wsID := setupGoModeWorkspace(t, env, "record-revision@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Table"}, &table, token); status != http.StatusOK {
 		t.Fatal(status)
@@ -153,7 +153,7 @@ func TestRecordRevisionPreventsStaleDeletion(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	token, wsID := setupGoModeWorkspace(t, env, "record-delete-revision@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Table"}, &table, token); status != http.StatusOK {
 		t.Fatal(status)
@@ -193,7 +193,7 @@ func TestRecordRevisionAfterCoercion(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	token, wsID := setupGoModeWorkspace(t, env, "record-normalization@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	request := dto.CreateTableRequest{Title: "Table", Properties: []dto.Property{{Name: "amount", Type: "number"}}}
 	if code := env.doJSON(t, http.MethodPost, base+"0/table/create", request, &table, token); code != http.StatusOK {
@@ -228,7 +228,7 @@ func TestConcurrentRecordReplacements(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	token, wsID := setupGoModeWorkspace(t, env, "record-race@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Table"}, &table, token); status != http.StatusOK {
 		t.Fatal(status)
@@ -272,7 +272,7 @@ func TestWorkspaceInvalidationAspects(t *testing.T) {
 	env := setupTestEnv(t)
 	env.services.Broker = sse.NewBroker()
 	token, wsID := setupGoModeWorkspace(t, env, "invalidation-aspects@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var created dto.CreatePageResponse
 	if code := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Original", Content: "body"}, &created, token); code != http.StatusOK {
 		t.Fatal(code)
@@ -369,7 +369,7 @@ func TestWatchedResourceEffects(t *testing.T) {
 	}
 	reg := &workspaceRegistry{svc: env.services, user: user, wsID: wsID, access: workspaceAdmission(t, env.services, user, wsID), focus: newVoiceFocusState(), nodeH: &handlers.NodeHandler{Svc: env.services}}
 
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var parent, child dto.CreatePageResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "parent", Content: "body"}, &parent, token); status != http.StatusOK {
 		t.Fatalf("create parent: status=%d", status)
@@ -467,7 +467,7 @@ func TestConditionalPageWrites(t *testing.T) {
 	token, wsID := setupGoModeWorkspace(t, env, "conditional@example.com")
 	// The HTTP and MCP writes below exceed one user's write burst.
 	env.publishWriteRate(t, token, 0)
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var created dto.CreatePageResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Original", Content: "body"}, &created, token); status != http.StatusOK {
 		t.Fatal(status)

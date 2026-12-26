@@ -7,7 +7,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const { token } = await registerUser(request, "startup-retry");
     let attempts = 0;
-    await page.route("**/api/v1/organizations/*/workspaces", async (route) => {
+    await page.route("**/api/mddb/v1/organizations/*/workspaces", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       if (++attempts === 1) {
         await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Preparation failed" } } });
@@ -16,7 +16,7 @@ for (const width of [390, 1280]) {
     const requested = gate();
     const release = gate();
     let held = false;
-    await page.route("**/api/v1/workspaces/*/nodes/0/children", async (route) => {
+    await page.route("**/api/mddb/v1/workspaces/*/nodes/0/children", async (route) => {
       if (held) return route.continue();
       held = true;
       const response = await route.fetch();
@@ -56,7 +56,7 @@ test("first-workspace provisioning waits for the account's translated input", as
   const release = gate();
   let organizations = 0;
   page.on("request", (outgoing) => {
-    if (outgoing.method() === "POST" && outgoing.url().endsWith("/api/v1/organizations")) organizations++;
+    if (outgoing.method() === "POST" && outgoing.url().endsWith("/api/mddb/v1/organizations")) organizations++;
   });
   await page.route(/\/assets\/fr-[^/]+\.js$/, async (route) => {
     requested.resolve();
@@ -84,19 +84,19 @@ for (const failure of ["welcome", "final-read"] as const) {
     await page.clock.install();
     const { token } = await registerUser(request, `startup-${failure}`);
     const stream = gate();
-    await page.route("**/api/v1/workspaces/*/events**", async (route) => {
+    await page.route("**/api/mddb/v1/workspaces/*/events**", async (route) => {
       await stream.promise;
       await route.continue();
     });
     let welcomeAttempts = 0;
     let rootReads = 0;
-    await page.route("**/api/v1/workspaces/*/nodes/0/page/create", async (route) => {
+    await page.route("**/api/mddb/v1/workspaces/*/nodes/0/page/create", async (route) => {
       welcomeAttempts++;
       if (failure === "welcome" && welcomeAttempts === 1) {
         await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Welcome unavailable" } } });
       } else await route.continue();
     });
-    await page.route("**/api/v1/workspaces/*/nodes/0/children", async (route) => {
+    await page.route("**/api/mddb/v1/workspaces/*/nodes/0/children", async (route) => {
       rootReads++;
       if (failure === "final-read" && rootReads === 2) {
         await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Roots unavailable" } } });
@@ -146,11 +146,11 @@ test("a successful deep-linked node cannot erase failed preparation or its user 
   // then reads again. Hold the stream until the injected failure settles so it
   // stays the canonical outcome that only the user's retry replaces.
   const stream = gate();
-  await page.route(`**/api/v1/workspaces/${workspace.id}/events**`, async (route) => {
+  await page.route(`**/api/mddb/v1/workspaces/${workspace.id}/events**`, async (route) => {
     await stream.promise;
     await route.continue();
   });
-  await page.route(`**/api/v1/workspaces/${workspace.id}/nodes/${node.id}`, async (route) => {
+  await page.route(`**/api/mddb/v1/workspaces/${workspace.id}/nodes/${node.id}`, async (route) => {
     const response = await route.fetch();
     requested.resolve();
     await release.promise;
@@ -158,7 +158,7 @@ test("a successful deep-linked node cannot erase failed preparation or its user 
   });
   let rootReads = 0;
   let allowRecovery = false;
-  await page.route("**/api/v1/workspaces/*/nodes/0/children", async (route) => {
+  await page.route("**/api/mddb/v1/workspaces/*/nodes/0/children", async (route) => {
     rootReads++;
     if (!allowRecovery) {
       await route.fulfill({

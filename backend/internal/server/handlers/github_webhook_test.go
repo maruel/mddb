@@ -79,7 +79,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			t.Parallel()
 
 			h := &GitHubWebhookHandler{}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/webhooks/github", http.NoBody)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/webhooks/github", http.NoBody)
 			w := httptest.NewRecorder()
 
 			h.HandleWebhook(w, req)
@@ -94,7 +94,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 
 			h := &GitHubWebhookHandler{WebhookSecret: "secret"}
 			body := `{"repository":{"full_name":"org/repo"}}`
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(body))
 			req.Header.Set("X-Hub-Signature-256", "sha256=invalid")
 			req.Header.Set("X-Github-Event", "push")
 			w := httptest.NewRecorder()
@@ -110,7 +110,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			t.Parallel()
 
 			h := &GitHubWebhookHandler{}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(`{}`))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(`{}`))
 			req.Header.Set("X-Github-Event", "ping")
 			w := httptest.NewRecorder()
 
@@ -128,7 +128,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			t.Parallel()
 
 			h := &GitHubWebhookHandler{}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(`not json`))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(`not json`))
 			req.Header.Set("X-Github-Event", "push")
 			w := httptest.NewRecorder()
 
@@ -143,7 +143,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			t.Parallel()
 
 			h := &GitHubWebhookHandler{}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(`{"repository":{}}`))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(`{"repository":{}}`))
 			req.Header.Set("X-Github-Event", "push")
 			w := httptest.NewRecorder()
 
@@ -161,7 +161,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			h, _ := setupWebhookHandler(t, tmpDir, "")
 
 			body := `{"repository":{"full_name":"other/repo"}}`
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(body))
 			req.Header.Set("X-Github-Event", "push")
 			w := httptest.NewRecorder()
 
@@ -187,7 +187,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			mac.Write(body)
 			sig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(string(body)))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(string(body)))
 			req.Header.Set("X-Github-Event", "push")
 			req.Header.Set("X-Hub-Signature-256", sig)
 			w := httptest.NewRecorder()
@@ -217,7 +217,7 @@ func TestGitHubWebhookHandler(t *testing.T) {
 			if err := h.Services.StopBackground(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/webhooks/github", strings.NewReader(`{"repository":{"full_name":"org/repo"}}`))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mddb/v1/webhooks/github", strings.NewReader(`{"repository":{"full_name":"org/repo"}}`))
 			req.Header.Set("X-Github-Event", "push")
 			w := httptest.NewRecorder()
 			h.HandleWebhook(w, req)

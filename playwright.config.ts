@@ -50,7 +50,7 @@ export default defineConfig({
   // to data-e2e/server.log (copied to report by make e2e).
   webServer: {
     command: `uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --http :${port} --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
-    url: `${baseURL}/api/v1/health`,
+    url: `${baseURL}/api/mddb/v1/health`,
     reuseExistingServer: false, // Always start fresh so the server uses this config's settings
     timeout: 30000,
     // Playwright kills the process group with SIGKILL by default, which skips

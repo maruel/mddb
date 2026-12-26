@@ -213,7 +213,7 @@ persisted session, its token hash, account, expiry and revocation state.
   redirects contain no credential. Production deployments require HTTPS; Chromium also accepts Secure
   cookies on localhost for desktop development. Android WebView requires HTTPS even on localhost;
   use a trusted TLS endpoint for the shell. Plain HTTP outside desktop localhost cannot maintain login.
-- **API flow**: `/api/v1/auth/login` and `/api/v1/auth/register` return the normal tracked bearer credential.
+- **API flow**: `/api/mddb/v1/auth/login` and `/api/mddb/v1/auth/register` return the normal tracked bearer credential.
   API clients keep it in the Authorization header. Exact matching cookie and bearer credentials are
   accepted together; conflicting credentials are rejected, even for the same account.
 - **Request protection**: CrossOriginProtection runs before credential selection. Cross-origin browser
@@ -243,7 +243,7 @@ Supports Google, Microsoft, and GitHub sign-in.
   ID-token `email` with `xms_edov` true. Otherwise the login fails with `EMAIL_NOT_VERIFIED`. A returning identity
   signs in by provider ID and refreshes primary-address verification only from fresh provider proof of the
   current exact primary address.
-- **Explicit linking**: `POST /api/v1/auth/oauth/link` starts a flow bound to the signed-in user. Independent
+- **Explicit linking**: `POST /api/mddb/v1/auth/oauth/link` starts a flow bound to the signed-in user. Independent
   provider proof verifies the current exact primary address without merging accounts. Its optional `next`
   preserves an invitation landing route and token through the signed OAuth state.
 - **CSRF protection**: The flow start sets an HttpOnly, SameSite=Lax cookie with the HMAC-signed state. The
@@ -358,7 +358,7 @@ only an existing account that independently verified the named address.
 Native subscriptions keep their request's conversation-selected workspace. Released
 Streamable HTTP clients carry conversation metadata independently on each POST;
 their GET notification stream has no conversation metadata. Use the same explicit
-`/api/v1/gomode/mcp?workspaceId=<workspace ID>` endpoint for released initialize,
+`/api/mddb/v1/gomode/mcp?workspaceId=<workspace ID>` endpoint for released initialize,
 subscribe, GET, and DELETE when subscribing to documents or conversation context.
 The transport session is bound to that workspace and persisted login session.
 Changing the account's active workspace does not retarget it. Unscoped GET remains

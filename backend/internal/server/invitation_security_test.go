@@ -26,7 +26,7 @@ func TestInvitationEmailOwnership(t *testing.T) {
 			e := setupTestEnv(t)
 			register := func(email string) dto.AuthResponse {
 				var out dto.AuthResponse
-				if got := e.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: email, Password: "password123", Name: email}, &out, ""); got != http.StatusOK {
+				if got := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: email, Password: "password123", Name: email}, &out, ""); got != http.StatusOK {
 					t.Fatalf("register: %d", got)
 				}
 				return out
@@ -54,14 +54,14 @@ func TestInvitationEmailOwnership(t *testing.T) {
 			e.services.Notification = notifications
 			var token string
 			if kind == "org" {
-				if got := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Email: recipient.User.Email, Role: dto.OrgRoleMember}, nil, owner.Token); got != http.StatusOK {
+				if got := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Email: recipient.User.Email, Role: dto.OrgRoleMember}, nil, owner.Token); got != http.StatusOK {
 					t.Fatalf("invite: %d", got)
 				}
 				for inv := range e.orgInvService.IterByOrg(org.ID) {
 					token = inv.Token
 				}
 			} else {
-				if got := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Email: recipient.User.Email, Role: dto.WSRoleEditor}, nil, owner.Token); got != http.StatusOK {
+				if got := e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Email: recipient.User.Email, Role: dto.WSRoleEditor}, nil, owner.Token); got != http.StatusOK {
 					t.Fatalf("invite: %d", got)
 				}
 				for inv := range e.wsInvService.IterByWorkspace(ws.ID) {
@@ -74,7 +74,7 @@ func TestInvitationEmailOwnership(t *testing.T) {
 			if got := notifications.CountByUser(recipient.User.ID); got != 0 {
 				t.Fatalf("unverified account received %d invitation notifications", got)
 			}
-			path := "/api/v1/auth/invitations/" + kind + "/accept"
+			path := "/api/mddb/v1/auth/invitations/" + kind + "/accept"
 			body := dto.AcceptInvitationRequest{Token: token}
 			before := e.services.Session.CountActive()
 			for _, tc := range []struct {
@@ -144,7 +144,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 			e := setupTestEnv(t)
 			register := func(address string) dto.AuthResponse {
 				var out dto.AuthResponse
-				if status := e.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: address, Password: "password123", Name: address}, &out, ""); status != http.StatusOK {
+				if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: address, Password: "password123", Name: address}, &out, ""); status != http.StatusOK {
 					t.Fatalf("register: %d", status)
 				}
 				return out
@@ -178,7 +178,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 						role = dto.OrgRoleAdmin
 					}
 					var out dto.OrgInvitationResponse
-					if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: role}, &out, owner.Token); status != http.StatusOK {
+					if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: role}, &out, owner.Token); status != http.StatusOK {
 						t.Fatalf("create org link: %d", status)
 					}
 					link, id = out.InviteURL, out.ID
@@ -188,7 +188,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 						role = dto.WSRoleEditor
 					}
 					var out dto.WSInvitationResponse
-					if status := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Role: role}, &out, owner.Token); status != http.StatusOK {
+					if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Role: role}, &out, owner.Token); status != http.StatusOK {
 						t.Fatalf("create workspace link: %d", status)
 					}
 					link, id = out.InviteURL, out.ID
@@ -202,7 +202,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 			token, _ := create(false)
 			sessions := e.services.Session.CountActive()
 			var preview map[string]any
-			if status := e.doJSON(t, http.MethodGet, "/api/v1/auth/invitations/"+kind+"?token="+token, nil, &preview, ""); status != http.StatusOK {
+			if status := e.doJSON(t, http.MethodGet, "/api/mddb/v1/auth/invitations/"+kind+"?token="+token, nil, &preview, ""); status != http.StatusOK {
 				t.Fatalf("preview: %d", status)
 			}
 			if preview["email"] != "" || preview["organization_id"] != org.ID.String() {
@@ -211,7 +211,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 			if _, err := e.orgMemService.Get(recipient.User.ID, org.ID); err == nil {
 				t.Fatal("preview created membership")
 			}
-			acceptPath := "/api/v1/auth/invitations/" + kind + "/accept"
+			acceptPath := "/api/mddb/v1/auth/invitations/" + kind + "/accept"
 			if status := e.doJSON(t, http.MethodPost, acceptPath, dto.AcceptInvitationRequest{Token: token}, nil, ""); status != http.StatusUnauthorized {
 				t.Fatalf("anonymous claim: %d", status)
 			}
@@ -309,7 +309,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 					t.Fatal("invitation changed an existing workspace role")
 				}
 				var members dto.ListWorkspaceMembersResponse
-				if status := e.doJSON(t, http.MethodGet, "/api/v1/workspaces/"+ws.ID.String()+"/members", nil, &members, recipient.Token); status != http.StatusOK {
+				if status := e.doJSON(t, http.MethodGet, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/members", nil, &members, recipient.Token); status != http.StatusOK {
 					t.Fatalf("workspace-scoped members: %d", status)
 				}
 				found := false
@@ -328,9 +328,9 @@ func TestBearerInvitationLinks(t *testing.T) {
 			token, id := create(false)
 			var revokePath string
 			if kind == "org" {
-				revokePath = "/api/v1/organizations/" + org.ID.String() + "/invitations/" + id.String() + "/delete"
+				revokePath = "/api/mddb/v1/organizations/" + org.ID.String() + "/invitations/" + id.String() + "/delete"
 			} else {
-				revokePath = "/api/v1/workspaces/" + ws.ID.String() + "/invitations/" + id.String() + "/delete"
+				revokePath = "/api/mddb/v1/workspaces/" + ws.ID.String() + "/invitations/" + id.String() + "/delete"
 			}
 			if status := e.doJSON(t, http.MethodPost, revokePath, nil, nil, other.Token); status != http.StatusForbidden {
 				t.Fatalf("foreign revocation: %d", status)
@@ -338,7 +338,7 @@ func TestBearerInvitationLinks(t *testing.T) {
 			if status := e.doJSON(t, http.MethodPost, revokePath, nil, nil, owner.Token); status != http.StatusOK {
 				t.Fatalf("revoke link: %d", status)
 			}
-			if status := e.doJSON(t, http.MethodGet, "/api/v1/auth/invitations/"+kind+"?token="+token, nil, nil, ""); status != http.StatusNotFound {
+			if status := e.doJSON(t, http.MethodGet, "/api/mddb/v1/auth/invitations/"+kind+"?token="+token, nil, nil, ""); status != http.StatusNotFound {
 				t.Fatalf("revoked preview: %d", status)
 			}
 			if status := e.doJSON(t, http.MethodPost, acceptPath, dto.AcceptInvitationRequest{Token: token}, nil, other.Token); status != http.StatusNotFound {

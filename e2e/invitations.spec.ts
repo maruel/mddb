@@ -37,7 +37,7 @@ test("organization bearer links can be copied, claimed once, and revoked", async
   try {
     const recipientPage = await recipientContext.newPage();
     await recipientPage.route(
-      "**/api/v1/auth/invitations/org?token=*",
+      "**/api/mddb/v1/auth/invitations/org?token=*",
       async (route) => {
         await route.abort("connectionfailed");
       },

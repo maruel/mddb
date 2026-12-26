@@ -18,8 +18,17 @@
 
 ## Upgrading
 
-- OAuth sign-in moved out of the versioned API to the same layout as caic: a browser starts at `/auth/{provider}/start` and the provider returns to `/auth/{provider}/callback`. `/api/v1/auth/oauth/{provider}` and `/api/v1/auth/oauth/{provider}/callback` are gone, with no redirect. Before upgrading, add the new redirect address to each OAuth app, where `<base_url>` is `server.base_url`: Google, `<base_url>/auth/google/callback`, under Authorized redirect URIs of the OAuth 2.0 Client ID; Microsoft, `<base_url>/auth/microsoft/callback`, under the app registration's Web redirect URIs; GitHub, `<base_url>/auth/github/callback`, as an Authorization callback URL of the OAuth App. Remove the old `/api/v1/auth/oauth/{provider}/callback` address after the upgrade. A sign-in started before the upgrade fails; sign in again. `POST /api/v1/auth/oauth/link` and `/unlink` are unchanged.
+- OAuth sign-in moved out of the versioned API to the same layout as caic: a browser starts at `/auth/{provider}/start` and the provider returns to `/auth/{provider}/callback`. `/api/v1/auth/oauth/{provider}` and `/api/v1/auth/oauth/{provider}/callback` are gone, with no redirect. Before upgrading, add the new redirect address to each OAuth app, where `<base_url>` is `server.base_url`: Google, `<base_url>/auth/google/callback`, under Authorized redirect URIs of the OAuth 2.0 Client ID; Microsoft, `<base_url>/auth/microsoft/callback`, under the app registration's Web redirect URIs; GitHub, `<base_url>/auth/github/callback`, as an Authorization callback URL of the OAuth App. Remove the old `/api/v1/auth/oauth/{provider}/callback` address after the upgrade. A sign-in started before the upgrade fails; sign in again. `POST /api/mddb/v1/auth/oauth/link` and `/unlink` keep their behavior under the new API prefix.
 - Device sign-in moved to Go Mode's `/api/devicelogin/v1/` routes: `start`, `poll`, `lookup`, and `approve`. `/api/v1/auth/device/*` and `/api/v1/auth/browser/device/poll` are gone, and `poll` returns the user and sets the HttpOnly session cookie; no route returns the session token in the body. A browser still showing a device sign-in or approval page from before the upgrade fails until it reloads.
+- mddb serves its API under `/api/mddb/v1/` in place of `/api/v1/`, matching caic's `/api/caic/v2/`. The old prefix
+  is gone, with no redirect. OAuth `/auth/{provider}/start` and `/callback`, `/assets/`, and `/.well-known/gomode.json`
+  stay where they are, so OAuth apps keep their redirect addresses, and Go Mode finds the MCP and voice token
+  endpoints through discovery. Session cookies use `Path=/` and stay valid. Before upgrading:
+  - Change each GitHub webhook's payload URL to `<base_url>/api/mddb/v1/webhooks/github`.
+  - Point reverse proxy health checks at `/api/mddb/v1/health`, as `contrib/mddb.caddyfile` does.
+  - Move scripts and API clients to the new prefix; the TypeScript SDK under `sdk/mddb/ts/v1` already uses it.
+  - Expect email verification links sent before the upgrade to return 404; request a new one with
+    `POST /api/mddb/v1/auth/email/send-verification`. A browser tab opened before the upgrade fails until it reloads.
 - Building mddb now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
   `gpt-live`, `gemini-live-1`, `gemini-live-duplex`, and `qwen-audio-live` (and `media = "provider"` for direct provider media).
@@ -48,7 +57,7 @@
 - A voice request to a model provider fails at once when the provider's `Retry-After` exceeds the 60-second retry
   budget or the request deadline, instead of sleeping first.
 - OAuth sign-in and email verification links now count against the per-IP rate limits.
-  `/auth/{provider}/callback` and `/api/v1/auth/email/verify` each cost one authentication attempt, as a password
+  `/auth/{provider}/callback` and `/api/mddb/v1/auth/email/verify` each cost one authentication attempt, as a password
   login does, and `/auth/{provider}/start` costs one unauthenticated read. Over the limit, they redirect back into
   the app as their other failures do, with `Retry-After`: the page that started a sign-in or link shows "Too many
   sign-in attempts from this network. Wait a minute and try again.", and a verification link lands on
@@ -56,4 +65,6 @@
 
 ## Documentation updates
 
+- Every guide page: replace the `/api/v1/` prefix of each API path with `/api/mddb/v1/`, such as the GitHub
+  webhook address `<base_url>/api/mddb/v1/webhooks/github` and the health check `/api/mddb/v1/health`.
 - Configuration guide: show each OAuth provider's redirect address as `<base_url>/auth/{provider}/callback`, such as `<base_url>/auth/google/callback`, wherever it lists `/api/v1/auth/oauth/{provider}/callback`.

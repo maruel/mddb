@@ -71,9 +71,9 @@ describe("AuthContext", () => {
     };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url === "/api/v1/auth/browser/logout") return nextResponse(logoutResponses);
-      if (url === "/api/v1/auth/session") return sessionFromMe(nextResponse(responses));
-      expect(url).toBe("/api/v1/auth/me");
+      if (url === "/api/mddb/v1/auth/browser/logout") return nextResponse(logoutResponses);
+      if (url === "/api/mddb/v1/auth/session") return sessionFromMe(nextResponse(responses));
+      expect(url).toBe("/api/mddb/v1/auth/me");
       return nextResponse(responses);
     });
   });

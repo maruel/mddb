@@ -69,7 +69,7 @@ const appFetch = ((request: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
   fetchCalls.push({ url, init });
   // The startup session probe reports the account that the /auth/me routes describe.
-  if (url === "/api/v1/auth/session") return routeResponse("/api/v1/auth/me", init).then(sessionFromMe);
+  if (url === "/api/mddb/v1/auth/session") return routeResponse("/api/mddb/v1/auth/me", init).then(sessionFromMe);
   return routeResponse(url, init);
 }) as typeof fetch;
 
@@ -166,7 +166,7 @@ const mockNodes = [
 
 // Routes serving a logged-in workspace: current user, the root node, and its children.
 function stubWorkspace(user: UserResponse = mockUser, nodes = mockNodes): void {
-  apiGet("/api/v1/auth/me", () => user);
+  apiGet("/api/mddb/v1/auth/me", () => user);
   apiGet(/\/nodes\/0$/, () => ({
     id: "0",
     title: "Root",
@@ -198,7 +198,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", appFetch);
     fetchCalls.length = 0;
     fetchRoutes = [];
-    apiGet("/api/v1/auth/providers", () => ({ providers: [] }));
+    apiGet("/api/mddb/v1/auth/providers", () => ({ providers: [] }));
     localStorage.clear();
     delete window.goModeHost;
     delete window.gomodeAuth;
@@ -235,7 +235,7 @@ describe("App", () => {
       const vapid = new Promise<unknown>((resolve) => {
         resolveVapid = resolve;
       });
-      apiGet("/api/v1/notifications/vapid-key", () => vapid);
+      apiGet("/api/mddb/v1/notifications/vapid-key", () => vapid);
       let client = createApi(undefined, "session-A");
       render(() => (
         <Router
@@ -266,7 +266,7 @@ describe("App", () => {
         configurable: true,
         value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => subscription } }) },
       });
-      api("POST", "/api/v1/notifications/subscribe", () => ({ ok: true }));
+      api("POST", "/api/mddb/v1/notifications/subscribe", () => ({ ok: true }));
       let context!: ReturnType<typeof useNotifications>;
       function Probe() {
         context = useNotifications();
@@ -308,11 +308,11 @@ describe("App", () => {
       window.goModeHost = {};
       const postMessage = nativeAuthSpy();
       let meCalls = 0;
-      apiGet("/api/v1/auth/me", () => {
+      apiGet("/api/mddb/v1/auth/me", () => {
         if (meCalls++ === 0) return mockUser;
         throw new Error("recovery offline");
       });
-      api("POST", "/api/v1/auth/browser/logout", () => {
+      api("POST", "/api/mddb/v1/auth/browser/logout", () => {
         throw new Error("logout offline");
       });
       stubWorkspace();
@@ -339,7 +339,7 @@ describe("App", () => {
           return null;
         }
         const initial = { ...mockUser, session_id: "session-A" };
-        apiGet("/api/v1/auth/me", () => initial);
+        apiGet("/api/mddb/v1/auth/me", () => initial);
         stubWorkspace();
         let resolveOperation!: (value: unknown) => void;
         const delayed = new Promise<unknown>((resolve) => {
@@ -347,10 +347,10 @@ describe("App", () => {
         });
         const path =
           operation === "switch"
-            ? "/api/v1/auth/switch-workspace"
+            ? "/api/mddb/v1/auth/switch-workspace"
             : operation === "organization"
-              ? "/api/v1/organizations"
-              : "/api/v1/organizations/org-1/workspaces";
+              ? "/api/mddb/v1/organizations"
+              : "/api/mddb/v1/organizations/org-1/workspaces";
         api("POST", path, () => delayed);
         renderWithI18n(() => (
           <Router
@@ -392,7 +392,7 @@ describe("App", () => {
         expect(
           fetchCalls
             .slice(count)
-            .filter(({ url }) => url === "/api/v1/auth/me" || url === "/api/v1/auth/switch-workspace"),
+            .filter(({ url }) => url === "/api/mddb/v1/auth/me" || url === "/api/mddb/v1/auth/switch-workspace"),
         ).toHaveLength(0);
         expect(
           new Headers(fetchCalls.find(({ url, init }) => url === path && init?.method === "POST")?.init?.headers).get(
@@ -426,7 +426,7 @@ describe("App", () => {
         workspace_name: "Other Workspace",
       };
       let currentUser = mockUser;
-      api("GET", "/api/v1/auth/me", () => currentUser);
+      api("GET", "/api/mddb/v1/auth/me", () => currentUser);
       stubWorkspace();
       renderWithI18n(() => <App />);
       await waitFor(() => expect(screen.getByTestId("user-menu-button")).toBeTruthy());
@@ -443,7 +443,7 @@ describe("App", () => {
       );
 
       await waitFor(() => {
-        const calls = fetchCalls.filter(({ url }) => url === "/api/v1/auth/session");
+        const calls = fetchCalls.filter(({ url }) => url === "/api/mddb/v1/auth/session");
         expect(calls.length).toBeGreaterThan(1);
       });
       await waitFor(() => expect(screen.getByTestId("user-menu-button")).toHaveAttribute("title", "Other User"));
@@ -462,7 +462,7 @@ describe("App", () => {
       });
       let calls = 0;
       let replacement = { ...mockUser, session_id: "session-2" };
-      apiGet("/api/v1/auth/me", () => (calls++ === 0 ? oldLookup : replacement));
+      apiGet("/api/mddb/v1/auth/me", () => (calls++ === 0 ? oldLookup : replacement));
       renderWithI18n(() => (
         <AuthProvider>
           <Probe />
@@ -501,9 +501,9 @@ describe("App", () => {
       const userResponse = new Promise<UserResponse>((resolve) => {
         resolveUser = resolve;
       });
-      apiGet("/api/v1/auth/me", () => userResponse);
+      apiGet("/api/mddb/v1/auth/me", () => userResponse);
       stubWorkspace();
-      api("POST", "/api/v1/auth/browser/logout", () => ({}));
+      api("POST", "/api/mddb/v1/auth/browser/logout", () => ({}));
 
       renderWithI18n(() => <App />);
       expect(postMessage).not.toHaveBeenCalledWith(JSON.stringify({ authChanged: true, nativeAccess: true }));
@@ -554,12 +554,12 @@ describe("App", () => {
         apiVersion: 1,
         service: "mddb",
         webShell: {
-          toolGroups: [{ name: "workspace", endpoint: "/api/v1/gomode/mcp" }],
+          toolGroups: [{ name: "workspace", endpoint: "/api/mddb/v1/gomode/mcp" }],
           voiceGateway: { url: "/", authRequired: true },
         },
       }));
       const subscriptionSignals: AbortSignal[] = [];
-      api("POST", /\/api\/v1\/gomode\/mcp\?/, (url, init) => {
+      api("POST", /\/api\/mddb\/v1\/gomode\/mcp\?/, (url, init) => {
         expect(new URL(url, "http://localhost").searchParams.get("workspaceId")).toBe(mockUser.workspace_id);
         expect(new Headers(init?.headers).get("Mcp-Method")).toBe("subscriptions/listen");
         const signal = init?.signal;
@@ -594,11 +594,11 @@ describe("App", () => {
 
     it("keeps credentials out of storage and shows the main app after the login form submits", async () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-      apiGet("/api/v1/auth/me", () => {
+      apiGet("/api/mddb/v1/auth/me", () => {
         throw new Error("not signed in");
       });
       stubWorkspace();
-      api("POST", "/api/v1/auth/browser/login", () => mockUser);
+      api("POST", "/api/mddb/v1/auth/browser/login", () => mockUser);
 
       renderWithI18n(() => <App />);
 
@@ -668,7 +668,7 @@ describe("App", () => {
         id: "other-node",
         title: "Other Workspace Page",
       }));
-      api("POST", "/api/v1/auth/switch-workspace", () => ({ user: secondUser }));
+      api("POST", "/api/mddb/v1/auth/switch-workspace", () => ({ user: secondUser }));
       stubWorkspace(firstUser);
 
       renderWithI18n(() => <App />);
@@ -725,18 +725,18 @@ describe("App", () => {
 
       let orgCreated = false;
       let workspaceCreated = false;
-      apiGet("/api/v1/auth/me", () =>
+      apiGet("/api/mddb/v1/auth/me", () =>
         workspaceCreated ? userAfterWorkspaceCreation : orgCreated ? userAfterOrgCreation : userWithNoMemberships,
       );
-      api("POST", "/api/v1/organizations", () => {
+      api("POST", "/api/mddb/v1/organizations", () => {
         orgCreated = true;
         return { id: "new-org-1", name: "Test's Organization" };
       });
-      api("POST", "/api/v1/organizations/new-org-1/workspaces", () => {
+      api("POST", "/api/mddb/v1/organizations/new-org-1/workspaces", () => {
         workspaceCreated = true;
         return { id: "new-ws-1", name: "Test's Workspace" };
       });
-      api("POST", "/api/v1/auth/switch-workspace", () => ({ user: userAfterWorkspaceCreation }));
+      api("POST", "/api/mddb/v1/auth/switch-workspace", () => ({ user: userAfterWorkspaceCreation }));
       apiGet(/\/nodes\/0\/children$/, () => ({ nodes: mockNodes }));
       for (const node of mockNodes) apiGet(new RegExp(`/nodes/${node.id}$`), () => node);
 
@@ -745,10 +745,12 @@ describe("App", () => {
       await waitFor(
         () => {
           const createOrgCalls = fetchCalls.filter(
-            ({ url, init }) => url === "/api/v1/organizations" && init?.method === "POST",
+            ({ url, init }) => url === "/api/mddb/v1/organizations" && init?.method === "POST",
           );
           expect(createOrgCalls).toHaveLength(1);
-          expect(fetchCalls.filter(({ url }) => url === "/api/v1/organizations/new-org-1/workspaces")).toHaveLength(1);
+          expect(
+            fetchCalls.filter(({ url }) => url === "/api/mddb/v1/organizations/new-org-1/workspaces"),
+          ).toHaveLength(1);
         },
         { timeout: 3000 },
       );

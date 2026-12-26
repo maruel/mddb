@@ -6,7 +6,7 @@ Target 95% coverage.
 
 ## HTTP API
 
-- `internal/server/dto/v1/` holds every request, response, and error type of the `/api/v1` routes; its package
+- `internal/server/dto/v1/` holds every request, response, and error type of the `/api/mddb/v1` routes; its package
   name stays `dto`. Handlers return a `*dto.Error` to choose the HTTP status, code, and details; the `dto`
   constructors, such as `dto.NotFound`, build the common ones. Handlers wrapped with `Wrap` have the signature
   `func(context.Context, *Request) (*Response, error)`.

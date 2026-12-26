@@ -222,23 +222,23 @@ func TestTrackedLoginEntrypoints(t *testing.T) {
 
 	e := setupTestEnv(t)
 	var registration, login dto.AuthResponse
-	if got := e.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: "tracked@example.com", Password: "password123", Name: "User"}, &registration, ""); got != http.StatusOK {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "tracked@example.com", Password: "password123", Name: "User"}, &registration, ""); got != http.StatusOK {
 		t.Fatalf("register: %d", got)
 	}
-	if got := e.doJSON(t, "POST", "/api/v1/auth/login", dto.LoginRequest{Email: "tracked@example.com", Password: "password123"}, &login, ""); got != http.StatusOK {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/login", dto.LoginRequest{Email: "tracked@example.com", Password: "password123"}, &login, ""); got != http.StatusOK {
 		t.Fatalf("login: %d", got)
 	}
 	var listed dto.ListSessionsResponse
-	if got := e.doJSON(t, "GET", "/api/v1/auth/sessions", nil, &listed, registration.Token); got != http.StatusOK || len(listed.Sessions) != 2 {
+	if got := e.doJSON(t, "GET", "/api/mddb/v1/auth/sessions", nil, &listed, registration.Token); got != http.StatusOK || len(listed.Sessions) != 2 {
 		t.Fatalf("sessions: %d %+v", got, listed)
 	}
-	if got := e.doJSON(t, "POST", "/api/v1/auth/logout", nil, nil, login.Token); got != http.StatusOK {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/logout", nil, nil, login.Token); got != http.StatusOK {
 		t.Fatalf("logout: %d", got)
 	}
-	if got := e.doJSON(t, "GET", "/api/v1/auth/me", nil, nil, login.Token); got != http.StatusUnauthorized {
+	if got := e.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, nil, login.Token); got != http.StatusUnauthorized {
 		t.Fatalf("logged-out credential accepted: %d", got)
 	}
-	if got := e.doJSON(t, "GET", "/api/v1/auth/me", nil, nil, registration.Token); got != http.StatusOK {
+	if got := e.doJSON(t, "GET", "/api/mddb/v1/auth/me", nil, nil, registration.Token); got != http.StatusOK {
 		t.Fatalf("other session revoked: %d", got)
 	}
 }
@@ -255,7 +255,7 @@ func TestAuthorizationErrors(t *testing.T) {
 		email string
 		resp  *dto.AuthResponse
 	}{{"admin@example.com", &admin}, {"authz@example.com", &reg}} {
-		if got := e.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: a.email, Password: "password123", Name: "User"}, a.resp, ""); got != http.StatusOK {
+		if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: a.email, Password: "password123", Name: "User"}, a.resp, ""); got != http.StatusOK {
 			t.Fatalf("register %s: %d", a.email, got)
 		}
 	}
@@ -265,16 +265,16 @@ func TestAuthorizationErrors(t *testing.T) {
 		status                    int
 		code                      dto.ErrorCode
 	}{
-		{"WrapAuth without credential", "GET", "/api/v1/auth/me", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
-		{"raw without credential", "POST", "/api/v1/auth/oauth/link", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
-		{"org without credential", "GET", "/api/v1/organizations/" + unknown, "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
-		{"org invalid ID", "GET", "/api/v1/organizations/bad!", reg.Token, http.StatusBadRequest, dto.ErrorCodeInvalidFormat},
-		{"org non-member", "GET", "/api/v1/organizations/" + unknown, reg.Token, http.StatusForbidden, dto.ErrorCodeForbidden},
-		{"workspace without credential", "GET", "/api/v1/workspaces/" + unknown, "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
-		{"workspace invalid ID", "GET", "/api/v1/workspaces/bad!", reg.Token, http.StatusBadRequest, dto.ErrorCodeInvalidFormat},
-		{"workspace unknown", "GET", "/api/v1/workspaces/" + unknown, reg.Token, http.StatusNotFound, dto.ErrorCodeNotFound},
-		{"global admin without credential", "GET", "/api/v1/server/config", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
-		{"global admin non-admin", "GET", "/api/v1/server/config", reg.Token, http.StatusForbidden, dto.ErrorCodeForbidden},
+		{"WrapAuth without credential", "GET", "/api/mddb/v1/auth/me", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"raw without credential", "POST", "/api/mddb/v1/auth/oauth/link", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"org without credential", "GET", "/api/mddb/v1/organizations/" + unknown, "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"org invalid ID", "GET", "/api/mddb/v1/organizations/bad!", reg.Token, http.StatusBadRequest, dto.ErrorCodeInvalidFormat},
+		{"org non-member", "GET", "/api/mddb/v1/organizations/" + unknown, reg.Token, http.StatusForbidden, dto.ErrorCodeForbidden},
+		{"workspace without credential", "GET", "/api/mddb/v1/workspaces/" + unknown, "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"workspace invalid ID", "GET", "/api/mddb/v1/workspaces/bad!", reg.Token, http.StatusBadRequest, dto.ErrorCodeInvalidFormat},
+		{"workspace unknown", "GET", "/api/mddb/v1/workspaces/" + unknown, reg.Token, http.StatusNotFound, dto.ErrorCodeNotFound},
+		{"global admin without credential", "GET", "/api/mddb/v1/server/config", "", http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
+		{"global admin non-admin", "GET", "/api/mddb/v1/server/config", reg.Token, http.StatusForbidden, dto.ErrorCodeForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -292,14 +292,14 @@ func TestGetSession(t *testing.T) {
 
 	e := setupTestEnv(t)
 	var reg dto.AuthResponse
-	if got := e.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: "session-probe@example.com", Password: "password123", Name: "User"}, &reg, ""); got != http.StatusOK {
+	if got := e.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "session-probe@example.com", Password: "password123", Name: "User"}, &reg, ""); got != http.StatusOK {
 		t.Fatalf("register: %d", got)
 	}
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 
 		var resp dto.SessionUserResponse
-		if got := e.doJSON(t, "GET", "/api/v1/auth/session", nil, &resp, reg.Token); got != http.StatusOK || resp.User == nil || resp.User.ID != reg.User.ID || resp.User.SessionID.IsZero() {
+		if got := e.doJSON(t, "GET", "/api/mddb/v1/auth/session", nil, &resp, reg.Token); got != http.StatusOK || resp.User == nil || resp.User.ID != reg.User.ID || resp.User.SessionID.IsZero() {
 			t.Fatalf("signed in: %d %+v", got, resp.User)
 		}
 	})
@@ -311,7 +311,7 @@ func TestGetSession(t *testing.T) {
 				t.Parallel()
 
 				var resp dto.SessionUserResponse
-				if got := e.doJSON(t, "GET", "/api/v1/auth/session", nil, &resp, token); got != http.StatusOK || resp.User != nil {
+				if got := e.doJSON(t, "GET", "/api/mddb/v1/auth/session", nil, &resp, token); got != http.StatusOK || resp.User != nil {
 					t.Fatalf("got %d %+v, want 200 and no user", got, resp.User)
 				}
 			})

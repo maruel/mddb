@@ -55,7 +55,7 @@ func TestGoModeVoiceGateway(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{
 		Email: "voice@example.com", Password: "Pass1234", Name: "Voice",
 	}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register status = %d", status)
@@ -147,25 +147,25 @@ func TestGoModeMCPUsesDefaultWorkspaceAfterLRUClear(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{
 		Email: "gomode-no-lru@example.com", Password: "Pass1234", Name: "No LRU",
 	}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register status = %d", status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{
 		Name: "No LRU Org",
 	}, &org, auth.Token); status != http.StatusOK {
 		t.Fatalf("create organization status = %d", status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
 		Name: "No LRU Workspace",
 	}, &ws, auth.Token); status != http.StatusOK {
 		t.Fatalf("create workspace status = %d", status)
 	}
 	var page dto.CreatePageResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "No LRU page"}, &page, auth.Token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/nodes/0/page/create", dto.CreatePageRequest{Title: "No LRU page"}, &page, auth.Token); status != http.StatusOK {
 		t.Fatalf("create page status = %d", status)
 	}
 
@@ -197,26 +197,26 @@ func TestGoModeMCP(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{
 		Email: "gomode@example.com", Password: "Pass1234", Name: "Go Mode",
 	}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register status = %d", status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{
 		Name: "Go Mode Org",
 	}, &org, auth.Token); status != http.StatusOK {
 		t.Fatalf("create organization status = %d", status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
 		Name: "Go Mode Workspace",
 	}, &ws, auth.Token); status != http.StatusOK {
 		t.Fatalf("create workspace status = %d", status)
 	}
 	createPage := func(parentID, title string) dto.CreatePageResponse {
 		var page dto.CreatePageResponse
-		path := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/" + parentID + "/page/create"
+		path := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/" + parentID + "/page/create"
 		if status := env.doJSON(t, http.MethodPost, path, dto.CreatePageRequest{Title: title}, &page, auth.Token); status != http.StatusOK {
 			t.Fatalf("create %q status = %d", title, status)
 		}
@@ -226,7 +226,7 @@ func TestGoModeMCP(t *testing.T) {
 	child := createPage(root.ID.String(), "Child")
 	grandchild := createPage(child.ID.String(), "Grandchild")
 	var switched dto.SwitchWorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
 		WsID: ws.ID,
 	}, &switched, auth.Token); status != http.StatusOK {
 		t.Fatalf("switch workspace status = %d", status)
@@ -442,25 +442,25 @@ type mcpToolOutcome struct {
 // workspace ID.
 func setupGoModeWorkspace(t testing.TB, env *testEnv, email string) (string, ksid.ID) {
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{
 		Email: email, Password: "Pass1234", Name: "Go Mode",
 	}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register status = %d", status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{
 		Name: "Go Mode Org",
 	}, &org, auth.Token); status != http.StatusOK {
 		t.Fatalf("create organization status = %d", status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{
 		Name: "Go Mode Workspace",
 	}, &ws, auth.Token); status != http.StatusOK {
 		t.Fatalf("create workspace status = %d", status)
 	}
 	var switched dto.SwitchWorkspaceResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{
 		WsID: ws.ID,
 	}, &switched, auth.Token); status != http.StatusOK {
 		t.Fatalf("switch workspace status = %d", status)
@@ -576,7 +576,7 @@ func TestGoModeMCPRefusalsMatchHTTP(t *testing.T) {
 	admin, _ := setupGoModeWorkspace(t, env, "gomode-refusals-admin@example.com")
 	env.publishWriteRate(t, admin, 0)
 	token, wsID := setupGoModeWorkspace(t, env, "gomode-quota@example.com")
-	base := "/api/v1/workspaces/" + wsID.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + wsID.String() + "/nodes/"
 	var page dto.CreatePageResponse
 	if code := env.doJSON(t, http.MethodPost, base+"0/page/create", dto.CreatePageRequest{Title: "Page", Content: "Body"}, &page, token); code != http.StatusOK {
 		t.Fatal(code)
@@ -703,7 +703,7 @@ func TestGoModeMCPWriteRate(t *testing.T) {
 	accounts := make([]account, len(cases))
 	for i := range cases {
 		token, ws := setupGoModeWorkspace(t, env, fmt.Sprintf("rate-%d@example.com", i))
-		accounts[i] = account{token, "/api/v1/workspaces/" + ws.String() + "/nodes/"}
+		accounts[i] = account{token, "/api/mddb/v1/workspaces/" + ws.String() + "/nodes/"}
 	}
 	// One write per minute leaves each user a single write in the bucket.
 	env.publishWriteRate(t, admin, 1)
@@ -889,7 +889,7 @@ func TestGoModeTextVoiceBrowser(t *testing.T) {
 	ts := httptest.NewServer(router)
 	t.Cleanup(ts.Close)
 	var auth dto.AuthResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "browser-voice@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "browser-voice@example.com", Password: "Pass1234", Name: "Browser voice"}, &auth, ""); status != http.StatusOK {
 		t.Fatalf("register: %d", status)
 	}
 	ticketRequest := func(token string) *http.Response {

@@ -24,15 +24,15 @@ func TestSessionAssets(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	var login dto.AuthResponse
-	if status := env.doJSON(t, "POST", "/api/v1/auth/register", dto.RegisterRequest{Email: "assets@example.com", Password: "Pass1234", Name: "Owner"}, &login, ""); status != 200 {
+	if status := env.doJSON(t, "POST", "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "assets@example.com", Password: "Pass1234", Name: "Owner"}, &login, ""); status != 200 {
 		t.Fatal(status)
 	}
 	var org dto.OrganizationResponse
-	if status := env.doJSON(t, "POST", "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "Assets"}, &org, login.Token); status != 200 {
+	if status := env.doJSON(t, "POST", "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "Assets"}, &org, login.Token); status != 200 {
 		t.Fatal(status)
 	}
 	var ws dto.WorkspaceResponse
-	if status := env.doJSON(t, "POST", "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Assets"}, &ws, login.Token); status != 200 {
+	if status := env.doJSON(t, "POST", "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Assets"}, &ws, login.Token); status != 200 {
 		t.Fatal(status)
 	}
 	user, err := env.services.User.Get(login.User.ID)
@@ -40,7 +40,7 @@ func TestSessionAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	var page dto.CreatePageResponse
-	prefix := "/api/v1/workspaces/" + ws.ID.String() + "/nodes/"
+	prefix := "/api/mddb/v1/workspaces/" + ws.ID.String() + "/nodes/"
 	if status := env.doJSON(t, "POST", prefix+"0/page/create", dto.CreatePageRequest{Title: "Photo", Content: "![Photo](photo.png)"}, &page, login.Token); status != 200 {
 		t.Fatal(status)
 	}
@@ -112,7 +112,7 @@ func TestSessionAssets(t *testing.T) {
 		t.Fatal("asset survived revocation", status)
 	}
 	for _, cookie := range []bool{false, true} {
-		if status, _, _ := request("GET", "/api/v1/auth/me", "", token, cookie); status != 401 {
+		if status, _, _ := request("GET", "/api/mddb/v1/auth/me", "", token, cookie); status != 401 {
 			t.Fatal("credential survived revoke", status)
 		}
 	}

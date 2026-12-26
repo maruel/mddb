@@ -53,7 +53,7 @@ func (e *countEnv) token(t *testing.T, u *identityv1.User) string {
 // request rate limits.
 func (e *countEnv) setServerQuotas(t *testing.T, edit func(*dto.QuotasConfigUpdate)) {
 	var current dto.ServerConfigResponse
-	if status := e.doJSON(t, http.MethodGet, "/api/v1/server/config", nil, &current, e.admin); status != http.StatusOK {
+	if status := e.doJSON(t, http.MethodGet, "/api/mddb/v1/server/config", nil, &current, e.admin); status != http.StatusOK {
 		t.Fatalf("read settings: %d", status)
 	}
 	data, err := json.Marshal(current.Quotas)
@@ -65,7 +65,7 @@ func (e *countEnv) setServerQuotas(t *testing.T, edit func(*dto.QuotasConfigUpda
 		t.Fatal(err)
 	}
 	edit(&quotas)
-	if status := e.doJSON(t, http.MethodPost, "/api/v1/server/config", dto.UpdateServerConfigRequest{Quotas: &quotas, RateLimits: &dto.RateLimitsConfigUpdate{}}, nil, e.admin); status != http.StatusOK {
+	if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/server/config", dto.UpdateServerConfigRequest{Quotas: &quotas, RateLimits: &dto.RateLimitsConfigUpdate{}}, nil, e.admin); status != http.StatusOK {
 		t.Fatalf("update settings: %d", status)
 	}
 }
@@ -110,7 +110,7 @@ func TestCountQuotas(t *testing.T) {
 		limit := e.userService.Count()
 		e.setServerQuotas(t, func(q *dto.QuotasConfigUpdate) { q.MaxUsers = limit })
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/auth/register", dto.RegisterRequest{Email: "new@example.com", Password: "password123", Name: "New"}, &failure, "")
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/register", dto.RegisterRequest{Email: "new@example.com", Password: "password123", Name: "New"}, &failure, "")
 		refusedCount(t, "registration", status, &failure, identity.QuotaResourceUsers, limit)
 	})
 	t.Run("organization creation over the server limit", func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestCountQuotas(t *testing.T) {
 		limit := e.orgService.Count()
 		e.setServerQuotas(t, func(q *dto.QuotasConfigUpdate) { q.MaxOrganizations = limit })
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "New"}, &failure, e.token(t, e.user(t, "new@example.com")))
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "New"}, &failure, e.token(t, e.user(t, "new@example.com")))
 		refusedCount(t, "organization", status, &failure, identity.QuotaResourceOrganizations, limit)
 	})
 	t.Run("a creator at their organization limit keeps no organization", func(t *testing.T) {
@@ -136,7 +136,7 @@ func TestCountQuotas(t *testing.T) {
 		}
 		before := e.orgService.Count()
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/organizations", dto.CreateOrganizationRequest{Name: "New"}, &failure, e.token(t, u))
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations", dto.CreateOrganizationRequest{Name: "New"}, &failure, e.token(t, u))
 		refusedCount(t, "organization", status, &failure, identity.QuotaResourceOrganizationsPerUser, 1)
 		if e.orgService.Count() != before {
 			t.Fatal("refused creation kept its organization")
@@ -151,7 +151,7 @@ func TestCountQuotas(t *testing.T) {
 			t.Fatal(err)
 		}
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "New"}, &failure, e.token(t, owner))
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "New"}, &failure, e.token(t, owner))
 		refusedCount(t, "workspace", status, &failure, identity.QuotaResourceWorkspacesPerOrg, 1)
 	})
 	t.Run("workspace creation over the server limit", func(t *testing.T) {
@@ -165,7 +165,7 @@ func TestCountQuotas(t *testing.T) {
 		limit := e.wsService.Count()
 		e.setServerQuotas(t, func(q *dto.QuotasConfigUpdate) { q.MaxWorkspaces = limit })
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "New"}, &failure, e.token(t, owner))
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "New"}, &failure, e.token(t, owner))
 		refusedCount(t, "workspace", status, &failure, identity.QuotaResourceWorkspaces, limit)
 	})
 	t.Run("hosted import refuses a full organization before contacting Notion", func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestCountQuotas(t *testing.T) {
 		}
 		var failure dto.ErrorResponse
 		// The token is invalid; contacting Notion would report it instead.
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/notion/import", dto.NotionImportRequest{NotionToken: "invalid"}, &failure, e.token(t, owner)); status != http.StatusTooManyRequests ||
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/notion/import", dto.NotionImportRequest{NotionToken: "invalid"}, &failure, e.token(t, owner)); status != http.StatusTooManyRequests ||
 			failure.Details["resource"] != string(identity.QuotaResourceWorkspacesPerOrg) {
 			t.Fatalf("import into a full organization: %d %+v", status, failure)
 		}
@@ -196,24 +196,24 @@ func TestCountQuotas(t *testing.T) {
 			t.Fatal(err)
 		}
 		var inv dto.OrgInvitationResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: dto.OrgRoleMember}, &inv, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/invitations", dto.CreateOrgInvitationRequest{Role: dto.OrgRoleMember}, &inv, ownerToken); status != http.StatusOK {
 			t.Fatalf("create invitation: %d", status)
 		}
 		accept := dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}
 		recipientToken := e.token(t, recipient)
 		var failure dto.ErrorResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/org/accept", accept, &failure, recipientToken); status != http.StatusTooManyRequests ||
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/org/accept", accept, &failure, recipientToken); status != http.StatusTooManyRequests ||
 			failure.Details["resource"] != string(identity.QuotaResourceMembersPerOrg) {
 			t.Fatalf("claim of a full organization: %d %+v", status, failure)
 		}
 		// The persisted claim keeps the link for the claimant.
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/org/accept", accept, nil, e.token(t, other)); status != http.StatusConflict {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/org/accept", accept, nil, e.token(t, other)); status != http.StatusConflict {
 			t.Fatalf("another account reused the claim: %d", status)
 		}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/organizations/"+org.ID.String()+"/users/remove", dto.RemoveOrgMemberRequest{UserID: member.ID}, nil, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+org.ID.String()+"/users/remove", dto.RemoveOrgMemberRequest{UserID: member.ID}, nil, ownerToken); status != http.StatusOK {
 			t.Fatalf("remove member: %d", status)
 		}
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/org/accept", accept, nil, recipientToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/org/accept", accept, nil, recipientToken); status != http.StatusOK {
 			t.Fatalf("claim after a released seat: %d", status)
 		}
 	})
@@ -231,11 +231,11 @@ func TestCountQuotas(t *testing.T) {
 			t.Fatal(err)
 		}
 		var inv dto.WSInvitationResponse
-		if status := e.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Role: dto.WSRoleViewer}, &inv, ownerToken); status != http.StatusOK {
+		if status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.ID.String()+"/invitations", dto.CreateWSInvitationRequest{Role: dto.WSRoleViewer}, &inv, ownerToken); status != http.StatusOK {
 			t.Fatalf("create invitation: %d", status)
 		}
 		var failure dto.ErrorResponse
-		status := e.doJSON(t, http.MethodPost, "/api/v1/auth/invitations/ws/accept", dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}, &failure, e.token(t, e.user(t, "recipient@example.com")))
+		status := e.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/invitations/ws/accept", dto.AcceptInvitationRequest{Token: inviteToken(t, inv.InviteURL)}, &failure, e.token(t, e.user(t, "recipient@example.com")))
 		refusedCount(t, "claim", status, &failure, identity.QuotaResourceMembersPerWorkspace, 1)
 		if failure.Details["organization_membership_present"] != true || failure.Details["workspace_membership_present"] != false {
 			t.Fatalf("claim hid its partial grant: %+v", failure)

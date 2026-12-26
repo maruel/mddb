@@ -1,4 +1,4 @@
-// HTTP router: /api/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
+// HTTP router: /api/mddb/v1 route table, auth wrappers, OAuth providers, MCP and voice endpoints, security headers
 
 // Package server implements HTTP routing, middleware, and request handling.
 //
@@ -144,7 +144,7 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 
 	// Go Mode MCP: workspace-scoped reads for every member, writes for editors.
 	focus := newVoiceFocusState()
-	mux.Handle("POST /api/v1/workspaces/{wsID}/gomode/focus", WrapAuthReadRaw(goModeFocus(svc, hcfg, focus), svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/gomode/focus", WrapAuthReadRaw(goModeFocus(svc, hcfg, focus), svc, hcfg, identityv1.WSRoleViewer, limiters))
 	if err := (&workspaceRegistry{svc: svc}).validateTools(); err != nil {
 		log.Error("Go Mode MCP disabled: invalid tools", "err", err)
 	} else {
@@ -168,16 +168,16 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 
 	// Health check (public)
 	hh := &handlers.HealthHandler{Cfg: hcfg, RootRepo: svc.RootRepo, FileStore: svc.FileStore}
-	mux.Handle("/api/v1/health", Wrap(hh.GetHealth, hcfg, limiters))
+	mux.Handle("/api/mddb/v1/health", Wrap(hh.GetHealth, hcfg, limiters))
 
 	// Admin endpoints (requires IsGlobalAdmin)
 	adminh := &handlers.AdminHandler{Svc: svc, RateLimitCounts: limiters.Counts, ServerStartTime: limiters.StartTime}
-	mux.Handle("GET /api/v1/admin/server", WrapGlobalAdmin(adminh.GetServerDetail, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/admin/server", WrapGlobalAdmin(adminh.GetServerDetail, svc, hcfg, limiters))
 
 	// Server config endpoints (requires IsGlobalAdmin)
 	serverh := &handlers.ServerHandler{Settings: cfg.ServerSettings, ConfigDir: cfg.ConfigDir, BandwidthLimiter: bandwidthLim, RateLimiters: limiters}
-	mux.Handle("GET /api/v1/server/config", WrapGlobalAdmin(serverh.GetConfig, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/server/config", WrapGlobalAdmin(serverh.UpdateConfig, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/server/config", WrapGlobalAdmin(serverh.GetConfig, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/server/config", WrapGlobalAdmin(serverh.UpdateConfig, svc, hcfg, limiters))
 
 	// OAuth handler setup (needed before auth routes)
 	oh := handlers.NewOAuthHandler(svc, hcfg)
@@ -214,140 +214,140 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	mux.HandleFunc(handlers.OAuthStartPattern, rateLimitNavigation(&limiters.ReadUnauth, oh.RejectLoginRedirect, loginRedirect))
 	mux.HandleFunc(handlers.OAuthCallbackPattern, rateLimitNavigation(&limiters.Auth, oh.RejectCallback, oh.Callback))
 
-	// Auth endpoints - /api/v1/auth/*
+	// Auth endpoints - /api/mddb/v1/auth/*
 	// Public
-	mux.Handle("POST /api/v1/auth/login", WrapWithSvc(authh.Login, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/register", WrapWithSvc(authh.Register, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/browser/login", wrapBrowserLogin(authh.Login, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/browser/register", wrapBrowserLogin(authh.Register, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/browser/logout", wrapBrowserLogout(authh, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/auth/invitations/org", Wrap(ih.GetOrgInvitationInfo, hcfg, limiters))
-	mux.Handle("GET /api/v1/auth/invitations/ws", Wrap(ih.GetWSInvitationInfo, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/invitations/org/accept", WrapAuth(ih.AcceptOrgInvitation, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/invitations/ws/accept", WrapAuth(ih.AcceptWSInvitation, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/login", WrapWithSvc(authh.Login, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/register", WrapWithSvc(authh.Register, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/browser/login", wrapBrowserLogin(authh.Login, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/browser/register", wrapBrowserLogin(authh.Register, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/browser/logout", wrapBrowserLogout(authh, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/auth/invitations/org", Wrap(ih.GetOrgInvitationInfo, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/auth/invitations/ws", Wrap(ih.GetWSInvitationInfo, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/invitations/org/accept", WrapAuth(ih.AcceptOrgInvitation, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/invitations/ws/accept", WrapAuth(ih.AcceptWSInvitation, svc, hcfg, limiters))
 	// A browser navigation that consumes a token: guessing one costs an authentication attempt.
-	mux.HandleFunc("GET /api/v1/auth/email/verify", rateLimitNavigation(&limiters.Auth, authh.RejectVerifyEmail, authh.VerifyEmailRedirect))
-	mux.Handle("GET /api/v1/auth/providers", Wrap(oh.ListProviders, hcfg, limiters))
+	mux.HandleFunc("GET /api/mddb/v1/auth/email/verify", rateLimitNavigation(&limiters.Auth, authh.RejectVerifyEmail, authh.VerifyEmailRedirect))
+	mux.Handle("GET /api/mddb/v1/auth/providers", Wrap(oh.ListProviders, hcfg, limiters))
 	// Authenticated
-	mux.Handle("GET /api/v1/auth/me", WrapAuth(authh.GetMe, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/auth/session", WrapOptionalAuth(authh.GetSession, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/logout", WrapAuth(authh.Logout, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/auth/sessions", WrapAuth(authh.ListSessions, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/sessions/revoke", WrapAuth(authh.RevokeSession, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/sessions/revoke-all", WrapAuth(authh.RevokeAllSessions, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/email", WrapAuth(authh.ChangeEmail, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/email/send-verification", WrapAuth(authh.SendVerificationEmail, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/switch-workspace", WrapAuth(mh.SwitchWorkspace, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/settings", WrapAuth(uh.UpdateUserSettings, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/auth/me", WrapAuth(authh.GetMe, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/auth/session", WrapOptionalAuth(authh.GetSession, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/logout", WrapAuth(authh.Logout, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/auth/sessions", WrapAuth(authh.ListSessions, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/sessions/revoke", WrapAuth(authh.RevokeSession, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/sessions/revoke-all", WrapAuth(authh.RevokeAllSessions, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/email", WrapAuth(authh.ChangeEmail, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/email/send-verification", WrapAuth(authh.SendVerificationEmail, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/switch-workspace", WrapAuth(mh.SwitchWorkspace, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/settings", WrapAuth(uh.UpdateUserSettings, svc, hcfg, limiters))
 	// Raw: the response also sets the OAuth state cookie.
-	mux.Handle("POST /api/v1/auth/oauth/link", WrapAuthReadRaw(oh.LinkOAuth, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/auth/oauth/unlink", WrapAuth(oh.UnlinkOAuth, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/auth/password", WrapAuth(authh.SetPassword, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/oauth/link", WrapAuthReadRaw(oh.LinkOAuth, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/oauth/unlink", WrapAuth(oh.UnlinkOAuth, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/auth/password", WrapAuth(authh.SetPassword, svc, hcfg, limiters))
 
-	// Organization endpoints - /api/v1/organizations/*
-	mux.Handle("POST /api/v1/organizations", WrapAuth(authh.CreateOrganization, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/organizations/{orgID}", WrapOrgAuth(orgh.GetOrganization, svc, hcfg, identityv1.OrgRoleMember, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}", WrapOrgAuth(orgh.UpdateOrganization, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/settings", WrapOrgAuth(orgh.UpdateOrgPreferences, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("GET /api/v1/organizations/{orgID}/users", WrapOrgAuth(uh.ListUsers, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/users/role", WrapOrgAuth(uh.UpdateOrgMemberRole, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/users/remove", WrapOrgAuth(uh.RemoveOrgMember, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("GET /api/v1/organizations/{orgID}/invitations", WrapOrgAuth(ih.ListOrgInvitations, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/invitations", WrapOrgAuth(ih.CreateOrgInvitation, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/invitations/{invitationID}/delete", WrapOrgAuth(ih.DeleteOrgInvitation, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/organizations/{orgID}/workspaces", WrapOrgAuth(orgh.CreateWorkspace, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	// Organization endpoints - /api/mddb/v1/organizations/*
+	mux.Handle("POST /api/mddb/v1/organizations", WrapAuth(authh.CreateOrganization, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/organizations/{orgID}", WrapOrgAuth(orgh.GetOrganization, svc, hcfg, identityv1.OrgRoleMember, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}", WrapOrgAuth(orgh.UpdateOrganization, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/settings", WrapOrgAuth(orgh.UpdateOrgPreferences, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/organizations/{orgID}/users", WrapOrgAuth(uh.ListUsers, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/users/role", WrapOrgAuth(uh.UpdateOrgMemberRole, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/users/remove", WrapOrgAuth(uh.RemoveOrgMember, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/organizations/{orgID}/invitations", WrapOrgAuth(ih.ListOrgInvitations, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/invitations", WrapOrgAuth(ih.CreateOrgInvitation, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/invitations/{invitationID}/delete", WrapOrgAuth(ih.DeleteOrgInvitation, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/workspaces", WrapOrgAuth(orgh.CreateWorkspace, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
 
 	// Notion import endpoints
 	nih := handlers.NewNotionImportHandler(svc, hcfg)
-	mux.Handle("POST /api/v1/organizations/{orgID}/notion/import", WrapOrgAuth(nih.StartImport, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
-	mux.Handle("GET /api/v1/organizations/{orgID}/notion/import/{importWsID}/status", WrapOrgAuth(nih.GetStatus, svc, hcfg, identityv1.OrgRoleMember, limiters))
+	mux.Handle("POST /api/mddb/v1/organizations/{orgID}/notion/import", WrapOrgAuth(nih.StartImport, svc, hcfg, identityv1.OrgRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/organizations/{orgID}/notion/import/{importWsID}/status", WrapOrgAuth(nih.GetStatus, svc, hcfg, identityv1.OrgRoleMember, limiters))
 
-	// Workspace endpoints - /api/v1/workspaces/*
+	// Workspace endpoints - /api/mddb/v1/workspaces/*
 	// Details and settings
-	mux.Handle("GET /api/v1/workspaces/{wsID}", WrapWSAuth(orgh.GetWorkspace, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}", WrapWSAuth(orgh.UpdateWorkspace, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/membership", WrapWSAuth(mh.UpdateWSMembershipSettings, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/settings/git", WrapWSAuth(grh.GetGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/git", WrapWSAuth(grh.UpdateGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/git/push", WrapWSAuth(grh.PushGit, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/git/pull", WrapWSAuth(grh.PullGit, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/settings/git/status", WrapWSAuth(grh.GetSyncStatus, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/git/github-app", WrapWSAuth(grh.SetupGitHubAppRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/settings/git/delete", WrapWSAuth(grh.DeleteGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}", WrapWSAuth(orgh.GetWorkspace, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}", WrapWSAuth(orgh.UpdateWorkspace, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/membership", WrapWSAuth(mh.UpdateWSMembershipSettings, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/settings/git", WrapWSAuth(grh.GetGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/git", WrapWSAuth(grh.UpdateGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/git/push", WrapWSAuth(grh.PushGit, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/git/pull", WrapWSAuth(grh.PullGit, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/settings/git/status", WrapWSAuth(grh.GetSyncStatus, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/git/github-app", WrapWSAuth(grh.SetupGitHubAppRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/settings/git/delete", WrapWSAuth(grh.DeleteGitRemote, svc, hcfg, identityv1.WSRoleAdmin, limiters))
 
 	// GitHub App routes
-	mux.Handle("POST /api/v1/github-app/repos", WrapAuth(grh.ListGitHubAppRepos, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/github-app/installations", WrapAuth(grh.ListGitHubAppInstallations, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/github-app/available", Wrap(grh.IsGitHubAppAvailable, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/github-app/repos", WrapAuth(grh.ListGitHubAppRepos, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/github-app/installations", WrapAuth(grh.ListGitHubAppInstallations, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/github-app/available", Wrap(grh.IsGitHubAppAvailable, hcfg, limiters))
 	// Notion import cancel
-	mux.Handle("POST /api/v1/workspaces/{wsID}/notion/import/cancel", WrapWSAuth(nih.CancelImport, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/notion/import/cancel", WrapWSAuth(nih.CancelImport, svc, hcfg, identityv1.WSRoleAdmin, limiters))
 	// Users and invitations
-	mux.Handle("GET /api/v1/workspaces/{wsID}/members", WrapWSAuth(uh.ListWorkspaceMembers, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/users/resolve", WrapWSAuth(uh.ResolveUsers, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/users/role", WrapWSAuth(uh.UpdateWSMemberRole, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/invitations", WrapWSAuth(ih.ListWSInvitations, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/invitations", WrapWSAuth(ih.CreateWSInvitation, svc, hcfg, identityv1.WSRoleAdmin, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/invitations/{invitationID}/delete", WrapWSAuth(ih.DeleteWSInvitation, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/members", WrapWSAuth(uh.ListWorkspaceMembers, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/users/resolve", WrapWSAuth(uh.ResolveUsers, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/users/role", WrapWSAuth(uh.UpdateWSMemberRole, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/invitations", WrapWSAuth(ih.ListWSInvitations, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/invitations", WrapWSAuth(ih.CreateWSInvitation, svc, hcfg, identityv1.WSRoleAdmin, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/invitations/{invitationID}/delete", WrapWSAuth(ih.DeleteWSInvitation, svc, hcfg, identityv1.WSRoleAdmin, limiters))
 	// Nodes (id=0 is valid for root node)
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/titles", WrapWSAuth(nh.GetNodeTitles, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}", WrapWSAuth(nh.GetNode, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/children", WrapWSAuth(nh.ListNodeChildren, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/move", WrapWSAuth(nh.MoveNode, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/delete", WrapWSAuth(nh.DeleteNode, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/titles", WrapWSAuth(nh.GetNodeTitles, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}", WrapWSAuth(nh.GetNode, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/children", WrapWSAuth(nh.ListNodeChildren, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/move", WrapWSAuth(nh.MoveNode, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/delete", WrapWSAuth(nh.DeleteNode, svc, hcfg, identityv1.WSRoleEditor, limiters))
 	// Pages (under nodes)
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/page/create", WrapWSAuth(nh.CreatePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/page", WrapWSAuth(nh.GetPage, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/page", WrapWSAuth(nh.UpdatePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/page/append", WrapWSAuth(nh.AppendPage, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/page/delete", WrapWSAuth(nh.DeletePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/page/frontmatter", WrapWSAuth(nh.UpdatePageFrontmatter, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/create", WrapWSAuth(nh.CreatePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page", WrapWSAuth(nh.GetPage, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page", WrapWSAuth(nh.UpdatePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/append", WrapWSAuth(nh.AppendPage, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/delete", WrapWSAuth(nh.DeletePage, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/page/frontmatter", WrapWSAuth(nh.UpdatePageFrontmatter, svc, hcfg, identityv1.WSRoleEditor, limiters))
 	// Tables (under nodes)
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/create", WrapWSAuth(nh.CreateTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/table", WrapWSAuth(nh.GetTable, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table", WrapWSAuth(nh.UpdateTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/delete", WrapWSAuth(nh.DeleteTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/create", WrapWSAuth(nh.CreateTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table", WrapWSAuth(nh.GetTable, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table", WrapWSAuth(nh.UpdateTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/delete", WrapWSAuth(nh.DeleteTable, svc, hcfg, identityv1.WSRoleEditor, limiters))
 
 	// Views (under nodes/table)
 	vh := &handlers.ViewHandler{Svc: svc, Cfg: hcfg}
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/views/create", WrapWSAuth(vh.CreateView, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}", WrapWSAuth(vh.UpdateView, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}/delete", WrapWSAuth(vh.DeleteView, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/create", WrapWSAuth(vh.CreateView, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}", WrapWSAuth(vh.UpdateView, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/views/{viewID}/delete", WrapWSAuth(vh.DeleteView, svc, hcfg, identityv1.WSRoleEditor, limiters))
 
 	// Records (under nodes/table)
 	// TODO: no route updates or deletes several records at once, so a
 	// multi-row operation costs one request and one commit per record. Add
 	// batch update and delete routes that commit once.
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/table/records", WrapWSAuth(nh.ListRecords, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}", WrapWSAuth(nh.GetRecord, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/records/create", WrapWSAuth(nh.CreateRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}", WrapWSAuth(nh.UpdateRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}/delete", WrapWSAuth(nh.DeleteRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records", WrapWSAuth(nh.ListRecords, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}", WrapWSAuth(nh.GetRecord, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/create", WrapWSAuth(nh.CreateRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}", WrapWSAuth(nh.UpdateRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/table/records/{rid}/delete", WrapWSAuth(nh.DeleteRecord, svc, hcfg, identityv1.WSRoleEditor, limiters))
 	// History (under nodes)
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/history", WrapWSAuth(nh.ListNodeVersions, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/history/{hash}", WrapWSAuth(nh.GetNodeVersion, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/history", WrapWSAuth(nh.ListNodeVersions, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/history/{hash}", WrapWSAuth(nh.GetNodeVersion, svc, hcfg, identityv1.WSRoleViewer, limiters))
 	// Assets (under nodes)
-	mux.Handle("GET /api/v1/workspaces/{wsID}/nodes/{id}/assets", WrapWSAuth(nh.ListNodeAssets, svc, hcfg, identityv1.WSRoleViewer, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/assets", WrapAuthRaw(ah.UploadNodeAssetHandler, svc, hcfg, identityv1.WSRoleEditor, limiters))
-	mux.Handle("POST /api/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete", WrapWSAuth(nh.DeleteNodeAsset, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/nodes/{id}/assets", WrapWSAuth(nh.ListNodeAssets, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/assets", WrapAuthRaw(ah.UploadNodeAssetHandler, svc, hcfg, identityv1.WSRoleEditor, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/nodes/{id}/assets/{name}/delete", WrapWSAuth(nh.DeleteNodeAsset, svc, hcfg, identityv1.WSRoleEditor, limiters))
 	// Search
-	mux.Handle("POST /api/v1/workspaces/{wsID}/search", WrapWSAuth(sh.Search, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("POST /api/mddb/v1/workspaces/{wsID}/search", WrapWSAuth(sh.Search, svc, hcfg, identityv1.WSRoleViewer, limiters))
 
 	// Workspace event stream
 	sseH := &handlers.SSEHandler{Svc: svc, Cfg: hcfg}
-	mux.Handle("GET /api/v1/workspaces/{wsID}/events", WrapAuthRaw(sseH.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters))
+	mux.Handle("GET /api/mddb/v1/workspaces/{wsID}/events", WrapAuthRaw(sseH.ServeHTTP, svc, hcfg, identityv1.WSRoleViewer, limiters))
 
-	// Notification endpoints - /api/v1/notifications/*
+	// Notification endpoints - /api/mddb/v1/notifications/*
 	notifh := &handlers.NotificationHandler{Svc: svc, Cfg: hcfg}
-	mux.Handle("GET /api/v1/notifications", WrapAuth(notifh.ListNotifications, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/notifications/unread-count", WrapAuth(notifh.GetUnreadCount, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/{id}/read", WrapAuth(notifh.MarkNotificationRead, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/read-all", WrapAuth(notifh.MarkAllNotificationsRead, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/{id}/delete", WrapAuth(notifh.DeleteNotification, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/notifications/preferences", WrapAuth(notifh.GetNotificationPrefs, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/preferences", WrapAuth(notifh.UpdateNotificationPrefs, svc, hcfg, limiters))
-	mux.Handle("GET /api/v1/notifications/vapid-key", WrapAuth(notifh.GetVAPIDPublicKey, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/subscribe", WrapAuth(notifh.SubscribePush, svc, hcfg, limiters))
-	mux.Handle("POST /api/v1/notifications/unsubscribe", WrapAuth(notifh.UnsubscribePush, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/notifications", WrapAuth(notifh.ListNotifications, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/notifications/unread-count", WrapAuth(notifh.GetUnreadCount, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/{id}/read", WrapAuth(notifh.MarkNotificationRead, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/read-all", WrapAuth(notifh.MarkAllNotificationsRead, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/{id}/delete", WrapAuth(notifh.DeleteNotification, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/notifications/preferences", WrapAuth(notifh.GetNotificationPrefs, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/preferences", WrapAuth(notifh.UpdateNotificationPrefs, svc, hcfg, limiters))
+	mux.Handle("GET /api/mddb/v1/notifications/vapid-key", WrapAuth(notifh.GetVAPIDPublicKey, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/subscribe", WrapAuth(notifh.SubscribePush, svc, hcfg, limiters))
+	mux.Handle("POST /api/mddb/v1/notifications/unsubscribe", WrapAuth(notifh.UnsubscribePush, svc, hcfg, limiters))
 
 	// GitHub webhook (unauthenticated, signature-verified)
 	if cfg.GitHubApp.WebhookSecret != "" || cfg.GitHubApp.PrivateKey != nil {
@@ -357,7 +357,7 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 			WsSvc:         svc.Workspace,
 			Services:      svc,
 		}
-		mux.HandleFunc("POST /api/v1/webhooks/github", wh.HandleWebhook)
+		mux.HandleFunc("POST /api/mddb/v1/webhooks/github", wh.HandleWebhook)
 	}
 
 	// File serving (raw asset files) - requires signed URL (sig + exp query params)

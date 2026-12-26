@@ -418,7 +418,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		author := Author{Name: "User", Email: "user@example.com"}
-		if err := rr.CommitDBChanges(ctx, author, "POST /api/v1/auth/register"); err != nil {
+		if err := rr.CommitDBChanges(ctx, author, "POST /api/mddb/v1/auth/register"); err != nil {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
 		out, err := gitOutput(t.Context(), dir, "ls-tree", "--name-only", "-r", "HEAD", "db/")
@@ -434,7 +434,7 @@ func TestRootRepo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.TrimSpace(string(out)) != "POST /api/v1/auth/register" {
+		if strings.TrimSpace(string(out)) != "POST /api/mddb/v1/auth/register" {
 			t.Errorf("unexpected commit message: %s", string(out))
 		}
 
@@ -673,7 +673,7 @@ func TestRootRepo(t *testing.T) {
 		}
 
 		// Commit with empty author — should use defaults
-		if err := rr.CommitDBChanges(ctx, Author{}, "POST /api/v1/auth/login"); err != nil {
+		if err := rr.CommitDBChanges(ctx, Author{}, "POST /api/mddb/v1/auth/login"); err != nil {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
 
@@ -775,7 +775,7 @@ func TestRootRepo(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := rr.CommitDBChanges(ctx, Author{}, "POST /api/v1/server/config"); err != nil {
+		if err := rr.CommitDBChanges(ctx, Author{}, "POST /api/mddb/v1/server/config"); err != nil {
 			t.Fatalf("CommitDBChanges() failed: %v", err)
 		}
 

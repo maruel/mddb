@@ -24,7 +24,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/v1/auth/login", strings.NewReader(body))
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/mddb/v1/auth/login", strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +52,7 @@ func TestErrorRequestID(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/v1/auth/login", strings.NewReader("{"))
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/mddb/v1/auth/login", strings.NewReader("{"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +84,7 @@ func TestHTTPMediaNegotiation(t *testing.T) {
 	t.Parallel()
 
 	f := newEventsFixture(t)
-	workspace := "/api/v1/workspaces/" + f.ws2.String()
+	workspace := "/api/mddb/v1/workspaces/" + f.ws2.String()
 	create := workspace + "/nodes/0/page/create"
 	const page = `{"title":"Rejected"}`
 	cases := []struct {
@@ -97,7 +97,7 @@ func TestHTTPMediaNegotiation(t *testing.T) {
 		{"authentication first", http.MethodPost, create, "", "text/plain", "text/plain", page, http.StatusUnauthorized, dto.ErrorCodeUnauthorized},
 		{"workspace role first", http.MethodPost, create, f.b1.token, "text/plain", "text/plain", page, http.StatusForbidden, dto.ErrorCodeForbidden},
 		{"unacceptable stream", http.MethodGet, workspace + "/events", f.owner.token, "", "application/json", "", http.StatusNotAcceptable, dto.ErrorCodeBadRequest},
-		{"legacy health", http.MethodGet, "/api/v1/health", "", "text/plain", "", "", http.StatusOK, ""},
+		{"legacy health", http.MethodGet, "/api/mddb/v1/health", "", "text/plain", "", "", http.StatusOK, ""},
 	}
 	for _, tc := range cases {
 		req, err := http.NewRequestWithContext(t.Context(), tc.method, f.env.server.URL+tc.path, strings.NewReader(tc.body))
@@ -151,8 +151,8 @@ func TestAPICatchAll(t *testing.T) {
 
 	e := setupTestEnv(t)
 	for name, tc := range map[string]struct{ method, path string }{
-		"unknown path":   {http.MethodGet, "/api/v1/nonexistent/route"},
-		"unknown method": {http.MethodGet, "/api/v1/auth/login"},
+		"unknown path":   {http.MethodGet, "/api/mddb/v1/nonexistent/route"},
+		"unknown method": {http.MethodGet, "/api/mddb/v1/auth/login"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

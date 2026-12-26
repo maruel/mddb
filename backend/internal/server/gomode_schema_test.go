@@ -101,7 +101,7 @@ func TestGoModeMCPOutputSchemas(t *testing.T) {
 	call("node_show_on_glasses", map[string]any{"nodeId": page.ID}, map[string]any{"io.modelcontextprotocol/clientCapabilities": map[string]any{"extensions": map[string]any{gomode.DisplayExtension: display}}})
 	table := node(call("table_create", map[string]any{"title": "Dates", "properties": []map[string]any{{"name": "When", "type": "date"}, {"name": "Score", "type": "number"}}}, nil))
 	var record dto.CreateRecordResponse
-	if status := env.doJSON(t, http.MethodPost, "/api/v1/workspaces/"+ws.String()+"/nodes/"+table.ID+"/table/records/create", dto.CreateRecordRequest{Data: map[string]any{"When": "2026-01-02", "Score": 3}}, &record, token); status != http.StatusOK {
+	if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/workspaces/"+ws.String()+"/nodes/"+table.ID+"/table/records/create", dto.CreateRecordRequest{Data: map[string]any{"When": "2026-01-02", "Score": 3}}, &record, token); status != http.StatusOK {
 		t.Fatalf("create record: %d", status)
 	}
 	call("record_read", map[string]any{"nodeId": table.ID, "recordId": record.ID.String()}, nil)

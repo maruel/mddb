@@ -27,7 +27,7 @@ test("a deep-linked document survives delayed root preparation failure and retry
   page.on("request", (outgoing) => {
     if (outgoing.url().endsWith(`/nodes/${child.id}`)) documentReads++;
   });
-  await page.route(`**/api/v1/workspaces/${workspace.id}/nodes/0/children`, async (route) => {
+  await page.route(`**/api/mddb/v1/workspaces/${workspace.id}/nodes/0/children`, async (route) => {
     if (++rootReads !== 1) return route.continue();
     requested.resolve();
     await release.promise;

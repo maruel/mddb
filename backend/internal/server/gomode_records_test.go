@@ -18,7 +18,7 @@ func TestRecordResources(t *testing.T) {
 	t.Parallel()
 	env := setupTestEnv(t)
 	token, ws := setupGoModeWorkspace(t, env, "record-context@example.com")
-	base := "/api/v1/workspaces/" + ws.String() + "/nodes/"
+	base := "/api/mddb/v1/workspaces/" + ws.String() + "/nodes/"
 	var table dto.CreateTableUnderParentResponse
 	if status := env.doJSON(t, http.MethodPost, base+"0/table/create", dto.CreateTableRequest{Title: "Scores", Properties: []dto.Property{{Name: "Score", Type: dto.PropertyTypeNumber}, {Name: "Keep", Type: dto.PropertyTypeCheckbox}}}, &table, token); status != http.StatusOK {
 		t.Fatalf("create table: %d", status)

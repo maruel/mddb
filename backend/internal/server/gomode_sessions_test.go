@@ -74,11 +74,11 @@ func TestGoModeMCPSessions(t *testing.T) {
 				t.Fatal(err)
 			}
 			var otherWorkspace dto.WorkspaceResponse
-			if status := env.doJSON(t, http.MethodPost, "/api/v1/organizations/"+firstWorkspace.OrganizationID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Other workspace"}, &otherWorkspace, token); status != http.StatusOK {
+			if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/organizations/"+firstWorkspace.OrganizationID.String()+"/workspaces", dto.CreateWorkspaceRequest{Name: "Other workspace"}, &otherWorkspace, token); status != http.StatusOK {
 				t.Fatalf("create second workspace status=%d", status)
 			}
 			var switched dto.SwitchWorkspaceResponse
-			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: otherWorkspace.ID}, &switched, token); status != http.StatusOK {
+			if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/switch-workspace", dto.SwitchWorkspaceRequest{WsID: otherWorkspace.ID}, &switched, token); status != http.StatusOK {
 				t.Fatalf("switch global workspace status=%d", status)
 			}
 			scopedEndpoint := endpoint
@@ -96,7 +96,7 @@ func TestGoModeMCPSessions(t *testing.T) {
 				t.Fatalf("subscribe status=%d error=%v", status, out.Error)
 			}
 			var login dto.AuthResponse
-			if status := env.doJSON(t, http.MethodPost, "/api/v1/auth/login", dto.LoginRequest{Email: "owner@example.com", Password: "Pass1234"}, &login, ""); status != http.StatusOK {
+			if status := env.doJSON(t, http.MethodPost, "/api/mddb/v1/auth/login", dto.LoginRequest{Email: "owner@example.com", Password: "Pass1234"}, &login, ""); status != http.StatusOK {
 				t.Fatalf("second login status=%d", status)
 			}
 			ownerToken := token

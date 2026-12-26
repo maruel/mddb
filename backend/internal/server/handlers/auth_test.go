@@ -40,7 +40,7 @@ func TestAuthHandler(t *testing.T) {
 			t.Fatal(err)
 		}
 		h := NewAuthHandler(e.svc, e.h.cfg)
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/verify-email?token="+verification.Token, http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/verify-email?token="+verification.Token, http.NoBody)
 		w := httptest.NewRecorder()
 		h.VerifyEmailRedirect(w, r)
 		if w.Code != http.StatusFound || w.Header().Get("Location") != "http://localhost:8080/settings?email_verified=true" {
@@ -65,7 +65,7 @@ func TestAuthHandler(t *testing.T) {
 			{dto.RateLimited(12), "rate_limited"},
 			{errors.New("not a dto.Error"), "internal_error"},
 		} {
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/email/verify?token=guess", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/email/verify?token=guess", http.NoBody)
 			w := httptest.NewRecorder()
 			h.RejectVerifyEmail(w, r, tc.err)
 			if want := "http://localhost:8080/settings?email_verified=false&error=" + tc.want; w.Code != http.StatusFound || w.Header().Get("Location") != want {

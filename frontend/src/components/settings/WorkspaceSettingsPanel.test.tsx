@@ -164,7 +164,7 @@ describe("WorkspaceSettingsPanel", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: "Revoke invite link" }));
       await waitFor(() => expect(screen.queryByRole("textbox", { name: "Invite link" })).toBeNull());
-      expect(calls).toContain("POST /api/v1/workspaces/workspace-b/invitations/invitation-workspace-b/delete");
+      expect(calls).toContain("POST /api/mddb/v1/workspaces/workspace-b/invitations/invitation-workspace-b/delete");
       expect(calls.some((call) => call.includes("/organizations/") || call.includes("/workspace-a/"))).toBe(false);
     } finally {
       if (oldClipboard) Object.defineProperty(navigator, "clipboard", oldClipboard);
@@ -186,7 +186,7 @@ describe("WorkspaceSettingsPanel", () => {
     const create = await screen.findByRole("button", { name: "Create invite link" });
     await waitFor(() => expect(create).toBeEnabled());
     fireEvent.click(create);
-    await waitFor(() => expect(calls).toContain("POST /api/v1/workspaces/workspace-b/invitations"));
+    await waitFor(() => expect(calls).toContain("POST /api/mddb/v1/workspaces/workspace-b/invitations"));
     select("workspace-a");
     await waitFor(() => expect(screen.getByTestId("selected-workspace")).toHaveTextContent("workspace-a"));
     created.resolve(wireResponse(invitation("workspace-b")));
@@ -236,7 +236,7 @@ describe("WorkspaceSettingsPanel", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(writes).toHaveLength(1));
-      expect(writes[0]).toEqual({ url: "/api/v1/workspaces/workspace-a", body: { quotas: quotas(2222) } });
+      expect(writes[0]).toEqual({ url: "/api/mddb/v1/workspaces/workspace-a", body: { quotas: quotas(2222) } });
       expect(showsB()).toBe(false);
     });
 
