@@ -1,8 +1,7 @@
-// SMTP email: STARTTLS, verification and invitation messages, localized bodies
+// Email: localized verification and invitation messages sent through a Sender such as SMTP with STARTTLS
 
-// Package email provides SMTP email sending functionality.
-//
-// When configured, it uses STARTTLS and authentication.
+// Package email composes localized messages and sends them through a [Sender],
+// such as [SMTP].
 package email
 
 import (
@@ -19,40 +18,42 @@ import (
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
-// Service provides email sending functionality.
-type Service struct {
-	Config storagev1.SMTPConfig
+// Sender delivers one composed plain-text message to its recipients.
+type Sender interface {
+	Send(ctx context.Context, to []string, subject, body string) error
 }
 
-// Send sends an email.
-func (s *Service) Send(ctx context.Context, to, subject, body string) error {
-	return s.sendMail(ctx, []string{to}, subject, body)
+// Service composes localized messages and delivers them through its [Sender].
+type Service struct {
+	Sender Sender
 }
 
 // SendVerification sends an email verification email with a magic link.
 func (s *Service) SendVerification(ctx context.Context, to, name, verifyURL string, locale Locale) error {
 	subject, body := VerificationEmail(locale, name, verifyURL)
-	return s.Send(ctx, to, subject, body)
+	return s.Sender.Send(ctx, []string{to}, subject, body)
 }
 
 // SendOrgInvitation sends an organization invitation email.
 func (s *Service) SendOrgInvitation(ctx context.Context, to, orgName, inviterName, role, acceptURL string, locale Locale) error {
 	subject, body := OrgInvitationEmail(locale, orgName, inviterName, role, acceptURL)
-	return s.Send(ctx, to, subject, body)
+	return s.Sender.Send(ctx, []string{to}, subject, body)
 }
 
 // SendWSInvitation sends a workspace invitation email.
 func (s *Service) SendWSInvitation(ctx context.Context, to, wsName, orgName, inviterName, role, acceptURL string, locale Locale) error {
 	subject, body := WSInvitationEmail(locale, wsName, orgName, inviterName, role, acceptURL)
-	return s.Send(ctx, to, subject, body)
+	return s.Sender.Send(ctx, []string{to}, subject, body)
 }
 
-// SendMultiple sends an email to multiple recipients.
-func (s *Service) SendMultiple(ctx context.Context, to []string, subject, body string) error {
-	return s.sendMail(ctx, to, subject, body)
+// SMTP is a [Sender] that delivers through an SMTP server with STARTTLS and
+// PLAIN authentication.
+type SMTP struct {
+	Config storagev1.SMTPConfig
 }
 
-func (s *Service) sendMail(ctx context.Context, to []string, subject, body string) error {
+// Send delivers the message through one SMTP session.
+func (s *SMTP) Send(ctx context.Context, to []string, subject, body string) error {
 	addr := net.JoinHostPort(s.Config.Host, strconv.Itoa(int(s.Config.Port)))
 
 	// Connect with timeout

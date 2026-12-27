@@ -3,8 +3,8 @@
 
 Uses 'go run' to build and run the server, writing a temporary config.toml that
 holds the listen address and data directory. --fake builds with the e2e build
-tag, which selects the fake OAuth providers, the raised user quota, and the
-10000x rate-limit multiplier the e2e suite needs.
+tag, which selects the fake OAuth providers, the email outbox, the raised user
+quota, and the 10000x rate-limit multiplier the e2e suite needs.
 """
 
 import argparse
@@ -25,7 +25,10 @@ def main():
     parser.add_argument(
         "--fake",
         action="store_true",
-        help="Build with the e2e tag: fake OAuth providers, a raised user quota, and a 10000x rate-limit multiplier",
+        help=(
+            "Build with the e2e tag: fake OAuth providers, an email outbox, a raised user quota,"
+            " and a 10000x rate-limit multiplier"
+        ),
     )
     args = parser.parse_args()
 

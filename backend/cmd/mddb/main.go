@@ -297,13 +297,11 @@ Flags:
 		return fmt.Errorf("failed to initialize push subscription service: %w", err)
 	}
 
-	// Initialize email verification service and email service (nil if SMTP not configured)
+	// Initialize email verification service and email service (nil without a sender)
 	var emailVerificationService *identity.EmailVerificationService
 	var emailService *email.Service
-	if !serverCfg.SMTP.IsZero() {
-		emailService = &email.Service{Config: serverCfg.SMTP}
-		slog.InfoContext(ctx, "SMTP configured", "host", serverCfg.SMTP.Host, "port", serverCfg.SMTP.Port)
-
+	if sender := newEmailSender(ctx, serverCfg.SMTP, cfg.DataDir); sender != nil {
+		emailService = &email.Service{Sender: sender}
 		emailVerificationService, err = identity.NewEmailVerificationService(filepath.Join(dbDir, "email_verifications.jsonl"), rootRepo.MarkDBDirty)
 		if err != nil {
 			return fmt.Errorf("failed to initialize email verification service: %w", err)

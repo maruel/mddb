@@ -30,7 +30,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `gomode-mcp.spec.ts`: Verifies Go Mode discovery, resource reads, and browser MCP writes updating the open page.
 - `gomode-voice.spec.ts`: Exercises voice settings, microphone permissions, and scoped authorization across gateway origins.
 - `guest-access.spec.ts`: Verifies that an outsider joining through a workspace invitation is a guest: marked, kept below admin, kept out of organization settings.
-- `helpers.ts`: Shared e2e helpers for registration, workspace management, screenshots, and host auth bridges.
+- `helpers.ts`: Shared e2e helpers for registration, sent emails, workspace management, screenshots, and host auth bridges.
 - `inject-tag-colors.cjs`: Inject custom tag colors and server log link into Playwright HTML report.
 - `interaction-primitives.spec.ts`: End-to-end coverage for dialog-contained field dropdowns and import-dialog focus behavior.
 - `invitations.spec.ts`: Exercises manually shared recipient-bound and bearer invitation links without email delivery.
@@ -56,7 +56,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `slash-menu.spec.ts`: Keeps the slash command menu open across an autosave and closed once dismissed.
 - `table-operations.spec.ts`: E2E tests for table creation, record CRUD, view modes, and sort UI.
 - `task-cursor-position.spec.ts`: E2E test for task block cursor positioning when navigating with arrow keys.
-- `verify-email.spec.ts`: Follows email verification links from the server's redirect to the page that reports their outcome.
+- `verify-email.spec.ts`: Follows the links of sent verification emails, and failed links, to the page that reports their outcome.
 - `view-query-param.spec.ts`: E2E tests for navigating to a table with a specific ?view= query parameter.
 - `views-api.spec.ts`: E2E tests for table views UI concurrency and conflict recovery (pure API filter/sort coverage lives in handlers/views_test.go).
 - `voice-context-health.spec.ts`: Verifies advisory voice context recovery in browser/native hosts, mobile German, real zoom, and default-font preferences.

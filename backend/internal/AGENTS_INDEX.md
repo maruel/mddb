@@ -3,7 +3,7 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `cmd/gen-contracts/main.go`: Generator CLI: apisdkgen TypeScript SDK, API reference, storage schema.json files, -check mode
-- `email/email.go`: SMTP email: STARTTLS, verification and invitation messages, localized bodies
+- `email/email.go`: Email: localized verification and invitation messages sent through a Sender such as SMTP with STARTTLS
 - `email/templates.go`: Provides localized email templates.
 - `githubapp/client.go`: Manages GitHub App JWT generation and installation token caching.
 - `githubapp/client_test.go`: Tests for the GitHub App client.

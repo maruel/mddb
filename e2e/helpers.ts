@@ -1,4 +1,4 @@
-// Shared e2e helpers for registration, workspace management, screenshots, and host auth bridges.
+// Shared e2e helpers for registration, sent emails, workspace management, screenshots, and host auth bridges.
 
 import {
   test as base,
@@ -10,6 +10,8 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { DeviceLoginCode, DeviceLoginRequest } from "@gomodedev/gomode/web/DeviceLogin";
 import { APIError, createApiClient, type APIClient, type FetchFn } from "../sdk/mddb/ts/v1/api.gen";
 import type { WorkspaceRole } from "../sdk/mddb/ts/v1/types.gen";
@@ -179,6 +181,69 @@ function inviteToken(link: string): string {
 export async function joinWorkspace(admin: APIClient, recipient: APIClient, wsId: string, role: WorkspaceRole) {
   const invitation = await admin.ws(wsId).createWSInvitation({ email: "", role });
   await recipient.acceptWSInvitation({ token: inviteToken(invitation.invite_url) });
+}
+
+// The e2e server appends each email it would send to this file instead of
+// sending it; backend/cmd/mddb/e2e_enabled.go owns the format.
+const OUTBOX_PATH = join(import.meta.dirname, "..", "data-e2e", "outbox.jsonl");
+
+export interface SentEmail {
+  to: string[];
+  subject: string;
+  body: string;
+}
+
+function isSentEmail(v: unknown): v is SentEmail {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    "to" in v &&
+    Array.isArray(v.to) &&
+    v.to.every((r) => typeof r === "string") &&
+    "subject" in v &&
+    typeof v.subject === "string" &&
+    "body" in v &&
+    typeof v.body === "string"
+  );
+}
+
+async function readEmails(to: string): Promise<SentEmail[]> {
+  let raw: string;
+  try {
+    raw = await readFile(OUTBOX_PATH, "utf8");
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") return [];
+    throw err;
+  }
+  // The last segment is empty, or a line the server is still writing.
+  return raw
+    .split("\n")
+    .slice(0, -1)
+    .map((line) => {
+      const m: unknown = JSON.parse(line);
+      if (!isSentEmail(m)) throw new Error("The e2e outbox holds a malformed email");
+      return m;
+    })
+    .filter((m) => m.to.includes(to));
+}
+
+// Waits until exactly count emails were sent to the address and returns the latest.
+export async function waitForEmail(to: string, count: number): Promise<SentEmail> {
+  let emails: SentEmail[] = [];
+  await expect.poll(async () => (emails = await readEmails(to)).length).toBe(count);
+  const latest = emails.at(-1);
+  if (latest === undefined) throw new Error(`No email was sent to ${to}`);
+  return latest;
+}
+
+// Returns the only link in an email body.
+export function emailLink(email: SentEmail): string {
+  const links = email.body.match(/https?:\/\/\S+/g) ?? [];
+  const [link] = links;
+  if (links.length !== 1 || link === undefined) {
+    throw new Error(`Email "${email.subject}" has ${links.length} links, want 1`);
+  }
+  return link;
 }
 
 // Native device-login routes are owned by Go Mode and have no mddb SDK entry.

@@ -80,7 +80,7 @@ type Router struct {
 
 // NewRouter creates and configures the HTTP router.
 // Serves API endpoints at /api/* and static SolidJS frontend at /.
-// Services.Email and Services.EmailVerif may be nil if SMTP is not configured.
+// Services.Email and Services.EmailVerif may be nil when no email sender is configured.
 // log receives router setup and transport diagnostics.
 func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 	mux := &http.ServeMux{}

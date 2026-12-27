@@ -105,7 +105,7 @@ func (h *AuthHandler) Register(ctx context.Context, req *dto.RegisterRequest) (*
 		return nil, err
 	}
 
-	// Send verification email if SMTP is configured (use default locale for new users)
+	// Send verification email if email is configured (use default locale for new users)
 	if h.svc.Email != nil && h.svc.EmailVerif != nil {
 		h.sendVerificationEmailAsync(ctx, user.ID, user.Email, user.Name, email.DefaultLocale)
 	}
@@ -275,7 +275,7 @@ func (h *AuthHandler) ChangeEmail(ctx context.Context, user *identityv1.User, re
 		return nil, dto.InternalWithError("Failed to update email", err)
 	}
 
-	// Send verification email if SMTP is configured
+	// Send verification email if email is configured
 	if h.svc.Email != nil && h.svc.EmailVerif != nil {
 		locale := email.ParseLocale(user.Settings.Language)
 		h.sendVerificationEmailAsync(ctx, user.ID, req.NewEmail, user.Name, locale)
@@ -290,7 +290,7 @@ func (h *AuthHandler) ChangeEmail(ctx context.Context, user *identityv1.User, re
 
 // SendVerificationEmail sends a verification email to the current user.
 func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv1.User, _ *dto.SendVerificationEmailRequest) (*dto.SendVerificationEmailResponse, error) {
-	// Check if SMTP is configured
+	// Check if email is configured
 	if h.svc.Email == nil {
 		return nil, &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email service not configured"}
 	}

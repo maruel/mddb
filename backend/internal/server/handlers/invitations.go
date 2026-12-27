@@ -38,7 +38,7 @@ func (h *InvitationHandler) CreateOrgInvitation(ctx context.Context, orgID ksid.
 	}
 	resp := orgInvitationToResponse(invitation, h.Cfg.BaseURL)
 
-	// Email recipient-bound invitations when SMTP is configured; bearer links are only copied.
+	// Email recipient-bound invitations when email is configured; bearer links are only copied.
 	if req.Email != "" && h.Svc.Email != nil {
 		org, err := h.Svc.Organization.Get(orgID)
 		if err != nil {
@@ -90,7 +90,7 @@ func (h *InvitationHandler) CreateWSInvitation(ctx context.Context, wsID ksid.ID
 	}
 	resp := wsInvitationToResponse(invitation, h.Cfg.BaseURL)
 
-	// Email recipient-bound invitations when SMTP is configured; bearer links are only copied.
+	// Email recipient-bound invitations when email is configured; bearer links are only copied.
 	if req.Email != "" && h.Svc.Email != nil {
 		ws, err := h.Svc.Workspace.Get(wsID)
 		if err != nil {

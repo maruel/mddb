@@ -13,9 +13,10 @@ interactive UI mode. A bare `pnpm exec playwright test` refuses to start when th
 than its sources. The server listens on port 8080; set `MDDB_E2E_PORT` to run suites from several worktrees at
 once.
 
-The `e2e` build tag also swaps the OAuth providers for fakes that log in deterministic accounts and raises the
-server user quota so every spec can register its own user. A binary built without the tag has none of it, so
-`make build` and `make test` keep production behavior.
+The `e2e` build tag also swaps the OAuth providers for fakes that log in deterministic accounts, raises the
+server user quota so every spec can register its own user, and appends every email to `data-e2e/outbox.jsonl`
+instead of sending it, so specs follow the links of verification emails. A binary built without the tag has none
+of it, so `make build` and `make test` keep production behavior.
 
 ## Documentation captures
 
@@ -33,6 +34,8 @@ Import `test`, `expect`, and helpers from `./helpers`:
 
 - `registerUser(request, prefix)` creates an isolated user and returns `{ email, token }`. Every test registers
   its own user through it; it retries on 429.
+- `waitForEmail(address, count)` waits until `count` emails reached the address and returns the latest;
+  `emailLink(email)` returns its only link. Registration sends the first verification email.
 - `createClient(request, token)` returns the typed SDK client. Use it for all API calls instead of raw
   `request.get` or `request.post`, so tests share the backend's generated contracts.
 - `gotoWithSession(page, token, path?)` installs a normal API-issued credential as an HttpOnly Secure
