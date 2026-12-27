@@ -792,8 +792,6 @@ export const dict: Dictionary = {
   voice: {
     ...voiceMessages,
     transcriptPlaceholder: "La conversación aparecerá aquí",
-    authorizationFailed: "No se pudo autorizar la voz. Inténtalo de nuevo.",
-    setupFailed: "Asistente de voz no disponible.",
   },
   units: {
     bytes: "{{value}} B",

@@ -134,7 +134,7 @@ for (const external of [true, false]) {
     await page.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
     await ticket;
     await expect(page.getByRole("region", { name: "Voice assistant", exact: true }).getByRole("alert")).toHaveText(
-      "Voice gateway unavailable (HTTP 503).",
+      "Voice connection failed. The service is unavailable. Try again later.",
     );
   });
 }
@@ -312,7 +312,7 @@ test("voice token failure stops the offer without forwarding login credentials",
   await gotoWithSession(page, token);
   await waitForWorkspace(page);
   await page.getByRole("button", { name: "Connecter l’assistant vocal", exact: true }).click();
-  await expect(page.getByText("Impossible d’autoriser la voix. Réessayez.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /^Impossible d’autoriser la voix\. / })).toBeVisible();
   expect(offers).toBe(0);
   await expect(page.locator("body")).not.toContainText(token);
 });

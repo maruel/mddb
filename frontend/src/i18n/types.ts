@@ -707,10 +707,7 @@ export interface Dictionary {
     reconnecting: string;
   };
 
-  voice: VoiceMessages & {
-    authorizationFailed: string;
-    setupFailed: string;
-  };
+  voice: VoiceMessages;
 
   /** Sizes in binary multiples; {{value}} is the locale-formatted number. */
   units: {

@@ -48,7 +48,7 @@ async function exerciseRecovery(
   else await page.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
   const notice = page
     .getByRole("alert")
-    .filter({ hasText: german ? "Der Sprachkontext" : "Voice context could not update" });
+    .filter({ hasText: german ? "Der Sprachkontext" : "Voice context changed while it was updating" });
   await expect(notice).toHaveCount(1);
   await expect(notice).toBeVisible();
   if (native) {

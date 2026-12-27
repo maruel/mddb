@@ -788,8 +788,6 @@ export const dict: Dictionary = {
   },
   voice: {
     ...voiceMessages,
-    authorizationFailed: "Unable to authorize voice. Try again.",
-    setupFailed: "Voice assistant unavailable.",
     transcriptPlaceholder: "Conversation will appear here",
   },
   units: {

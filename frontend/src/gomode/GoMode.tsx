@@ -156,7 +156,6 @@ export const GoModeProvider: ParentComponent = (props) => {
                     fetchVoiceAuthorization(endpoint, {
                       service: "mddb",
                       method: "POST",
-                      failureMessage: t("voice.authorizationFailed"),
                       headers: session ? { "X-MDDB-Session": session } : undefined,
                     })
                   }
@@ -169,7 +168,6 @@ export const GoModeProvider: ParentComponent = (props) => {
                   gatewayHeaders={session ? { "X-MDDB-Session": session } : {}}
                   resourceEvents={workspaceEvents() ? resourceEvents : undefined}
                   messages={messages}
-                  setupFailed={t("voice.setupFailed") || ""}
                 />
               </div>
             );
