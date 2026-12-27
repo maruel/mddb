@@ -75,6 +75,7 @@
 
 ## Fixes
 
+- The slash command menu opens only when you type "/". A menu you closed, with Escape or by clicking elsewhere, stays closed when the cursor returns to its "/" text, so **Enter** starts a new line there instead of running a command, such as creating a subpage.
 - MCP clients see that mddb's tools reach only the workspace, and that only `node_update` can destroy content. Every tool now sends `openWorldHint: false`, and `page_create`, `table_create`, `node_append`, `workspace_select`, and `node_show_on_glasses` send `destructiveHint: false`; `node_update` sends `destructiveHint: true`. MCP reads a missing hint as `true`, so clients that confirm destructive or open-world calls stop asking for these tools.
 - Embedded voice on a native llama.cpp realtime or OpenAI Realtime choice connects when the client shows reasoning. Setup failed with `unsupported llama.cpp realtime option genai.ReasoningOutput`; the session now connects without reasoning, which these backends do not produce.
 - OpenAI Realtime voice lists no longer mark `alloy` as the default voice; the provider picks it.

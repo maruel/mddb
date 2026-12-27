@@ -44,7 +44,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `prosemirror-config.ts`: Configures flat block editing with plugins, keymaps, and code whitespace preservation.
 - `schema.test.ts`: Tests for the block editor schema.
 - `schema.ts`: Flat block schema for uniform drag-drop block editor.
-- `slashCommandPlugin.ts`: ProseMirror plugin for detecting "/" slash commands and tracking menu state.
+- `slashCommandPlugin.test.ts`: Tests that only a typed "/" opens the slash menu and that a dismissed trigger stays closed.
+- `slashCommandPlugin.ts`: ProseMirror plugin that opens the slash command menu when "/" is typed and tracks its query until dismissal.
 - `slashCommands.test.ts`: Unit tests for slash commands.
 - `slashCommands.ts`: Slash command registry defining available block types for the editor menu.
 - `useAssetUpload.test.tsx`: Tests that a refused asset upload throws the server's error for errorMessage.

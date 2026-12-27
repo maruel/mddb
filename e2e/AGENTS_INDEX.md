@@ -53,6 +53,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `select-options.spec.ts`: Browser journeys for select option persistence, dropdowns, table cells, and filters.
 - `selected-node.spec.ts`: Exercises selected-node cancellation, preparation recovery, resumable ancestry, moves, and collapsed-tree preservation.
 - `settings.spec.ts`: Exercises profile, appearance, and workspace settings through the browser.
+- `slash-menu.spec.ts`: Keeps the slash command menu open across an autosave and closed once dismissed.
 - `table-operations.spec.ts`: E2E tests for table creation, record CRUD, view modes, and sort UI.
 - `task-cursor-position.spec.ts`: E2E test for task block cursor positioning when navigating with arrow keys.
 - `verify-email.spec.ts`: Follows email verification links from the server's redirect to the page that reports their outcome.

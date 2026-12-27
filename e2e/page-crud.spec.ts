@@ -788,7 +788,9 @@ function hello() {
     await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
     await takeScreenshot("slash-menu-escaped");
 
-    // Test clicking outside to close menu
+    // Test clicking outside to close menu. A "/" typed right after the
+    // dismissed one is inside a word, so start a new line first.
+    await page.keyboard.press("Enter");
     await page.keyboard.type("/");
     await expect(slashMenu).toBeVisible({ timeout: 3000 });
     // Click on the title input to close menu

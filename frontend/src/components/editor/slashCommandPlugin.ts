@@ -1,6 +1,6 @@
-// ProseMirror plugin for detecting "/" slash commands and tracking menu state.
+// ProseMirror plugin that opens the slash command menu when "/" is typed and tracks its query until dismissal.
 
-import { Plugin, PluginKey } from "prosemirror-state";
+import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
 export interface SlashMenuState {
@@ -10,142 +10,97 @@ export interface SlashMenuState {
   position: { top: number; left: number };
 }
 
-export const slashMenuKey = new PluginKey<SlashMenuState>("slashMenu");
+type TriggerState = Pick<SlashMenuState, "active" | "query" | "triggerPos">;
 
-const initialState: SlashMenuState = {
-  active: false,
-  query: "",
-  triggerPos: 0,
-  position: { top: 0, left: 0 },
-};
+export const slashMenuKey = new PluginKey<TriggerState>("slashMenu");
+
+const closed: TriggerState = { active: false, query: "", triggerPos: 0 };
+
+type SlashMeta = { open: number } | { close: true };
+
+// A typed "/" opens the menu only at the start of a block or after whitespace.
+function opensAt(state: EditorState, pos: number): boolean {
+  const $pos = state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return false;
+  const before = $pos.parent.textBetween(0, $pos.parentOffset, "", "");
+  return before === "" || /\s$/.test(before);
+}
+
+// The query is the text from the trigger, at triggerPos in state, to the cursor
+// while both stay in one block and the text stays "/" followed by non-whitespace.
+function follow(triggerPos: number, state: EditorState): TriggerState {
+  const { selection } = state;
+  if (!selection.empty) return closed;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || triggerPos < $from.start() || triggerPos >= $from.pos) return closed;
+  const text = state.doc.textBetween(triggerPos, $from.pos, "", "");
+  return /^\/\S*$/.test(text) ? { active: true, query: text.slice(1), triggerPos } : closed;
+}
 
 /**
- * Creates a ProseMirror plugin that detects "/" at line start or after whitespace
- * and triggers the slash command menu.
+ * Creates the slash command plugin. Only a typed "/" opens the menu; moving the
+ * cursor back next to a dismissed "/query" leaves it closed, so Enter and the
+ * arrow keys keep their editing meaning there.
  */
-export function createSlashCommandPlugin(onStateChange: (state: SlashMenuState) => void): Plugin<SlashMenuState> {
-  return new Plugin<SlashMenuState>({
+export function createSlashCommandPlugin(onStateChange: (state: SlashMenuState) => void): Plugin<TriggerState> {
+  const notify = (view: EditorView, trigger: TriggerState) => {
+    if (!trigger.active) {
+      onStateChange({ ...trigger, position: { top: 0, left: 0 } });
+      return;
+    }
+    let position = { top: 0, left: 0 };
+    try {
+      const coords = view.coordsAtPos(trigger.triggerPos);
+      position = { top: coords.bottom + 4, left: coords.left };
+    } catch {
+      // The menu hides itself until it has a position.
+    }
+    onStateChange({ ...trigger, position });
+  };
+
+  return new Plugin<TriggerState>({
     key: slashMenuKey,
 
     state: {
-      init() {
-        return { ...initialState };
-      },
-
-      apply(tr, pluginState, _oldState, newState) {
-        // Check if there's a meta flag to close the menu
-        const meta = tr.getMeta(slashMenuKey) as { close?: boolean } | undefined;
-        if (meta?.close) {
-          if (pluginState.active) {
-            const newPluginState = { ...initialState };
-            // Schedule state change callback
-            setTimeout(() => onStateChange(newPluginState), 0);
-            return newPluginState;
-          }
-          return pluginState;
-        }
-
-        // Only process on document changes or selection changes
-        if (!tr.docChanged && !tr.selectionSet) {
-          return pluginState;
-        }
-
-        const { selection } = newState;
-        const { $from } = selection;
-
-        // Only trigger in empty selections (cursor position)
-        if (!selection.empty) {
-          if (pluginState.active) {
-            const newPluginState = { ...initialState };
-            setTimeout(() => onStateChange(newPluginState), 0);
-            return newPluginState;
-          }
-          return pluginState;
-        }
-
-        // Get text from start of text block to cursor
-        // In flat block schema, blocks are top-level and content is directly inside
-        const textBlockStart = $from.start($from.depth);
-
-        // Ensure we are inside a textblock (not identifying the doc or non-textblock)
-        if (!$from.parent.isTextblock) return pluginState;
-
-        const textToCursor = newState.doc.textBetween(textBlockStart, $from.pos, "", "");
-
-        // Match "/" at line start or after whitespace, followed by optional query
-        const slashMatch = textToCursor.match(/(^|\s)\/([^\s]*)$/);
-
-        if (slashMatch) {
-          const query = slashMatch[2] || "";
-          const slashOffset = textToCursor.length - slashMatch[0].length + (slashMatch[1] ? 1 : 0);
-          const triggerPos = textBlockStart + slashOffset;
-
-          const newPluginState: SlashMenuState = {
-            active: true,
-            query,
-            triggerPos,
-            position: pluginState.position, // Preserve position until view.update calculates it
-          };
-
-          // Only notify on query changes if already active (position update comes from view.update)
-          if (pluginState.active && query !== pluginState.query) {
-            setTimeout(() => onStateChange(newPluginState), 0);
-          }
-          // If becoming active, view.update will call onStateChange with correct position
-          return newPluginState;
-        }
-
-        // No match - close menu if it was open
-        if (pluginState.active) {
-          const newPluginState = { ...initialState };
-          setTimeout(() => onStateChange(newPluginState), 0);
-          return newPluginState;
-        }
-
-        return pluginState;
+      init: () => closed,
+      apply(tr, trigger, _oldState, newState) {
+        const meta = tr.getMeta(slashMenuKey) as SlashMeta | undefined;
+        if (meta && "close" in meta) return closed;
+        if (meta && "open" in meta) return follow(meta.open, newState);
+        if (!trigger.active || (!tr.docChanged && !tr.selectionSet)) return trigger;
+        const mapped = tr.mapping.mapResult(trigger.triggerPos, 1);
+        return mapped.deleted ? closed : follow(mapped.pos, newState);
       },
     },
 
-    view(_editorView: EditorView) {
+    view(editorView) {
+      // A replaced editor state recreates this view with a closed menu.
+      notify(editorView, slashMenuKey.getState(editorView.state) ?? closed);
       return {
-        update(view: EditorView) {
-          const pluginState = slashMenuKey.getState(view.state);
-          if (pluginState?.active) {
-            // Calculate menu position based on trigger position
-            try {
-              const coords = view.coordsAtPos(pluginState.triggerPos);
-              const newTop = coords.bottom + 4;
-              const newLeft = coords.left;
-
-              // Only update position if we get valid coordinates (not 0,0)
-              // This can happen during rapid typing or when position is off-screen
-              const hasValidPosition = newTop > 0 || newLeft > 0;
-              const position = hasValidPosition ? { top: newTop, left: newLeft } : pluginState.position; // Keep existing position if new one is invalid
-
-              const newState: SlashMenuState = {
-                ...pluginState,
-                position,
-              };
-              onStateChange(newState);
-            } catch {
-              // Position calculation may fail during rapid updates
-              // Still notify state change to update query filtering
-              onStateChange(pluginState);
-            }
-          }
+        update(view, prevState) {
+          const trigger = slashMenuKey.getState(view.state) ?? closed;
+          // An active menu follows its anchor through every update.
+          if (trigger.active || trigger !== slashMenuKey.getState(prevState)) notify(view, trigger);
         },
       };
     },
 
     props: {
-      handleKeyDown(view, event) {
-        const pluginState = slashMenuKey.getState(view.state);
-        if (!pluginState?.active) return false;
+      handleTextInput(view, from, to, text) {
+        if (text !== "/" || !opensAt(view.state, from)) return false;
+        // Replacing from..to leaves the typed "/" at from.
+        view.dispatch(view.state.tr.insertText(text, from, to).setMeta(slashMenuKey, { open: from }));
+        return true;
+      },
 
-        // Intercept these keys to prevent ProseMirror from handling them
-        // The menu component's document listener handles the actual navigation
-        if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === "Tab") {
-          return true; // Tell ProseMirror we handled it
+      handleKeyDown(view, event) {
+        if (!slashMenuKey.getState(view.state)?.active) return false;
+
+        // While the menu lists commands, its capture-phase listener takes the arrows, Enter and Tab before the
+        // editor sees them. With no match, the arrows and Tab do nothing while the menu stays open, and Enter keeps
+        // its editing meaning.
+        if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Tab") {
+          return true;
         }
 
         if (event.key === "Escape") {
