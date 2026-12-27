@@ -16,7 +16,6 @@ export const dict: Dictionary = {
     confirm: "Confirm",
     actions: "Actions",
     invite: "Invite",
-    push: "Push",
     remove: "Remove",
     creating: "Creating...",
     undo: "Undo",
@@ -73,6 +72,7 @@ export const dict: Dictionary = {
     signOutSession: "Sign out session",
     start: "Sign in with another device",
     approvalTitle: "Approve device sign-in",
+    thisDevice: "This device",
   },
 
   auth: {
@@ -329,6 +329,9 @@ export const dict: Dictionary = {
     accountUnlinked: "Account unlinked successfully",
     // Workspace tab
     workspaceSettings: "Workspace Settings",
+    organizationSettings: "Organization Settings",
+    pushToRemote: "Push to remote",
+    pullFromRemote: "Pull from remote",
     adminOnlyWorkspace: "Only admins can modify workspace settings.",
     organizationName: "Organization Name",
     workspaceName: "Workspace Name",
@@ -363,7 +366,6 @@ export const dict: Dictionary = {
     gitHubAppNotConfigured: "GitHub App not configured on this server",
     autoPush: "Auto-push",
     autoPushHint: "Automatically push changes to the remote after every edit.",
-    pull: "Pull",
     syncStatusIdle: "Idle",
     syncStatusSyncing: "Syncing...",
     syncStatusError: "Sync Error",

@@ -1,0 +1,68 @@
+/* Settings tab row and the select that replaces it when the row overflows its container. */
+
+.container {
+  position: relative;
+  margin-bottom: var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.row {
+  display: flex;
+  gap: var(--s-3);
+  overflow: hidden;
+}
+
+.tab {
+  flex: none;
+  padding: var(--s-3) var(--s-4);
+  font-weight: 500;
+  color: var(--c-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.tab:hover {
+  color: var(--c-text);
+}
+
+.tab[aria-current="true"] {
+  color: var(--c-text-accent);
+  border-bottom-color: var(--c-border-accent);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--c-border-focus);
+  outline-offset: -2px;
+}
+
+.select {
+  box-sizing: border-box;
+  display: none;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-3);
+  font: inherit;
+  font-weight: 500;
+  color: var(--c-text-accent);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-accent);
+  border-radius: var(--radius-md);
+}
+
+.collapsed .row {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+}
+
+.collapsed .select {
+  display: block;
+}

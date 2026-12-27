@@ -58,14 +58,25 @@ export default function SessionsSection() {
             : errorMessage(sessions.error, { action: "loadSessions" })}
         </Alert>
       </Show>
-      <ul>
+      <ul class={styles.list}>
         <For each={sessions()?.sessionID === auth.user()?.session_id ? sessions()?.response.sessions : []}>
           {(session) => (
-            <li data-testid={`session-${session.id}`}>
-              <strong>{session.device_info}</strong>
-              <p>{t("deviceLogin.expires", { time: session.expires_at.toLocaleString() })}</p>
+            <li class={styles.row} data-testid={`session-${session.id}`}>
+              <div class={styles.info}>
+                <span class={styles.device}>
+                  <strong class={styles.name} title={session.device_info}>
+                    {session.device_info}
+                  </strong>
+                  <Show when={session.is_current}>
+                    <span class={styles.current}>{t("deviceLogin.thisDevice")}</span>
+                  </Show>
+                </span>
+                <span class={styles.expiry}>
+                  {t("deviceLogin.expires", { time: session.expires_at.toLocaleString() })}
+                </span>
+              </div>
               <Button
-                class={styles.action}
+                size="touch"
                 type="button"
                 disabled={busy() !== ""}
                 onClick={() => void revoke(session.id, session.is_current)}

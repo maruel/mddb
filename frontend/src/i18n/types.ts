@@ -21,7 +21,6 @@ export interface Dictionary {
     confirm: string;
     actions: string;
     invite: string;
-    push: string;
     remove: string;
     creating: string;
     undo: string;
@@ -78,6 +77,7 @@ export interface Dictionary {
     signOutSession: string;
     start: string;
     approvalTitle: string;
+    thisDevice: string;
   };
 
   auth: {
@@ -320,6 +320,9 @@ export interface Dictionary {
     accountUnlinked: string;
     // Workspace tab
     workspaceSettings: string;
+    organizationSettings: string;
+    pushToRemote: string;
+    pullFromRemote: string;
     adminOnlyWorkspace: string;
     organizationName: string;
     workspaceName: string;
@@ -354,7 +357,6 @@ export interface Dictionary {
     gitHubAppNotConfigured: string;
     autoPush: string;
     autoPushHint: string;
-    pull: string;
     syncStatusIdle: string;
     syncStatusSyncing: string;
     syncStatusError: string;

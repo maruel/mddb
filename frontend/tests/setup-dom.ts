@@ -104,6 +104,15 @@ Object.defineProperty(globalTarget, "navigator", { value: dom.window.navigator, 
 globalTarget["scrollTo"] = () => {};
 dom.window.scrollTo = () => {};
 
+// jsdom has no layout, so nothing resizes; components that observe size get
+// an observer that never reports.
+class NoLayoutResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalTarget["ResizeObserver"] = NoLayoutResizeObserver;
+
 // Now that the DOM exists, register jest-dom matchers (imports @testing-library/dom, whose
 // `screen` binds document.body at module-evaluation time) and the testing-library cleanup hook.
 const { registerDomMatchers } = await import("@tests/expect");

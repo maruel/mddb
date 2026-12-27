@@ -8,6 +8,7 @@ import { useI18n } from "../../i18n";
 import type { UserResponse, OrgInvitationResponse, OrganizationRole, ResourceQuotas } from "@sdk/types.gen";
 import { OrgRoleOwner, OrgRoleAdmin, OrgRoleMember, OrgRoleGuest, type OrganizationSettings } from "@sdk/types.gen";
 import MembersTable from "./MembersTable";
+import SettingsTabs from "./SettingsTabs";
 import InviteForm from "./InviteForm";
 import ResourceQuotaForm from "./ResourceQuotaForm";
 import styles from "./OrgSettingsPanel.module.css";
@@ -279,17 +280,16 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
 
   return (
     <div class={styles.panel}>
-      <div class={styles.tabs}>
-        <button class={activeTab() === "members" ? styles.activeTab : ""} onClick={() => handleTabChange("members")}>
-          {t("settings.members")}
-        </button>
-        <button class={activeTab() === "settings" ? styles.activeTab : ""} onClick={() => handleTabChange("settings")}>
-          {t("settings.settings")}
-        </button>
-        <button class={activeTab() === "quotas" ? styles.activeTab : ""} onClick={() => handleTabChange("quotas")}>
-          {t("settings.quotas")}
-        </button>
-      </div>
+      <SettingsTabs
+        label={t("settings.organizationSettings")}
+        tabs={[
+          { id: "members", label: t("settings.members") },
+          { id: "settings", label: t("settings.settings") },
+          { id: "quotas", label: t("settings.quotas") },
+        ]}
+        active={activeTab()}
+        onChange={handleTabChange}
+      />
 
       <Show when={error()}>
         <Alert class={styles.alert}>{error()}</Alert>

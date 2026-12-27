@@ -208,7 +208,7 @@ test.screenshot("workspace Git sync settings", async ({ page, request, takeScree
   await page.goto(`/settings/workspace/${demo.workspaceId}`);
   const gitTab = page.getByRole("button", { name: "Git Sync", exact: true });
   await gitTab.click();
-  await expect(gitTab).toHaveClass(/active/i);
+  await expect(gitTab).toHaveAttribute("aria-current", "true");
   await settle(page);
   await capturePair(page, "settings-git-sync", takeScreenshot);
 });

@@ -4,33 +4,6 @@
   /* Container - max-width handled by parent */
 }
 
-.tabs {
-  display: flex;
-  gap: var(--s-3);
-  margin-bottom: var(--s-5);
-  border-bottom: 1px solid var(--c-border);
-}
-
-.tabs button {
-  padding: var(--s-3) var(--s-4);
-  font-weight: 500;
-  color: var(--c-text-muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  transition: all var(--transition-fast);
-}
-
-.tabs button:hover {
-  color: var(--c-text);
-}
-
-.tabs button.activeTab {
-  color: var(--c-text-accent);
-  border-bottom-color: var(--c-border-accent);
-}
-
 .section {
   margin-bottom: var(--s-5);
 }
@@ -123,36 +96,59 @@
   color: var(--c-text-muted);
 }
 
-.table {
+/* The remote table reflows into labeled rows when the settings pane narrows. */
+.remoteContainer {
+  min-width: 0;
+  max-width: 100%;
+  container-type: inline-size;
+}
+
+.label {
+  display: none;
+}
+
+.remoteTable {
   width: 100%;
   border-collapse: collapse;
 }
 
-.table th,
-.table td {
+.remoteTable th,
+.remoteTable td {
   padding: var(--s-3);
+  vertical-align: middle;
   text-align: left;
   border-bottom: 1px solid var(--c-border);
 }
 
-.table th {
+.remoteTable th {
   font-weight: 600;
   color: var(--c-text-muted);
   background: var(--c-surface-table-header);
 }
 
-.actions {
+.remoteURL {
+  overflow-wrap: anywhere;
+}
+
+.actionButtons {
   display: flex;
   gap: var(--s-2);
 }
 
-.smallButton {
-  padding: var(--s-3);
-  color: var(--c-text-on-accent);
+.smallButton,
+.deleteButtonSmall {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--s-2);
+  font-size: 1.25rem;
   cursor: pointer;
+  border-radius: var(--radius-md);
+}
+
+.smallButton {
+  color: var(--c-text-on-accent);
   background: var(--c-action-primary);
   border: none;
-  border-radius: var(--radius-md);
 }
 
 .smallButton:hover:not(:disabled) {
@@ -160,16 +156,56 @@
 }
 
 .deleteButtonSmall {
-  padding: var(--s-3);
   color: var(--c-text-danger);
-  cursor: pointer;
   background: var(--c-surface-danger);
   border: 1px solid var(--c-border-danger);
-  border-radius: var(--radius-md);
 }
 
 .deleteButtonSmall:hover:not(:disabled) {
   background: var(--c-surface-danger-strong);
+}
+
+@container (width < 36rem) {
+  .remoteTable,
+  .remoteTable tbody {
+    display: block;
+  }
+
+  .remoteTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .remoteTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--s-3);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .remoteTable td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .remoteURL,
+  .remoteActions {
+    grid-column: 1 / -1;
+  }
+
+  .label {
+    display: block;
+    margin-bottom: var(--s-1);
+    font-size: 0.75rem;
+    color: var(--c-text-muted);
+  }
 }
 
 .addRemoteSection {

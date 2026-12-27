@@ -1,15 +1,67 @@
-/* Session management layout and touchscreen actions. */
+/* Session rows whose sign-out action moves under the session details when the pane narrows. */
 .section {
-  overflow-wrap: anywhere;
+  margin-top: var(--s-4);
 }
 
-.section ul {
-  display: grid;
-  gap: var(--s-4);
-  padding-inline-start: var(--s-5);
+.section h3 {
+  margin-bottom: var(--s-3);
 }
 
-.action {
-  min-height: 2.75rem;
-  padding: var(--s-2) var(--s-4);
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-3) var(--s-4);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+}
+
+.info {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.device {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  min-width: 0;
+}
+
+/* A device name is a browser user agent of any length; one line keeps rows scannable. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.current {
+  flex: none;
+  padding: var(--s-05) var(--s-2);
+  font-size: 0.75rem;
+  color: var(--c-text-accent);
+  white-space: nowrap;
+  background: var(--c-surface-info);
+  border-radius: var(--radius-md);
+}
+
+.expiry {
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
 }

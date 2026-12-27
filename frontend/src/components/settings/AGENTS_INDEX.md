@@ -26,13 +26,15 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ResourceQuotaForm.tsx`: Shared resource quota form rendering the 6 ResourceQuotas fields for server, org, and workspace panels.
 - `ServerSettingsPanel.module.css`: Server settings panel styles.
 - `ServerSettingsPanel.tsx`: Server settings panel for global admins: dashboard, SMTP configuration, and quotas/rate limits.
-- `SessionsSection.module.css`: Session management layout and touchscreen actions.
+- `SessionsSection.module.css`: Session rows whose sign-out action moves under the session details when the pane narrows.
 - `SessionsSection.test.tsx`: Tests session-list ownership when revocation completes after an account-session change.
 - `SessionsSection.tsx`: Shows account sessions, expiry, and individual sign-out actions.
 - `SettingsNavItem.module.css`: Settings navigation item styles.
 - `SettingsNavItem.tsx`: Expandable navigation item for settings sidebar.
 - `SettingsSidebar.module.css`: Settings sidebar navigation styles.
 - `SettingsSidebar.tsx`: Settings sidebar navigation with expandable workspace and organization items.
+- `SettingsTabs.module.css`: Settings tab row and the select that replaces it when the row overflows its container.
+- `SettingsTabs.tsx`: Settings panel tabs that collapse into one select showing the current tab when the row no longer fits.
 - `SyncFailureAlert.module.css`: Styles for the list of conflicting pages and files in a failed sync's alert.
 - `SyncFailureAlert.tsx`: Reports a failed Git push or pull with its translated cause and, for a conflict, the pages it involves.
 - `WorkspaceSettingsPanel.module.css`: Workspace settings panel styles.

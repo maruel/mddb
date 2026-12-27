@@ -6,6 +6,7 @@ import { Alert, IconButton } from "../shared";
 import { useI18n } from "../../i18n";
 import type { ResourceQuotas, ServerConfigResponse } from "@sdk/types.gen";
 import ResourceQuotaForm from "./ResourceQuotaForm";
+import SettingsTabs from "./SettingsTabs";
 import styles from "./ServerSettingsPanel.module.css";
 
 const AdminDashboard = lazy(() => import("./AdminDashboard"));
@@ -164,17 +165,16 @@ export default function ServerSettingsPanel() {
     <div class={styles.panel}>
       <h2>{t("server.serverSettings")}</h2>
 
-      <div class={styles.tabs}>
-        <button class={activeTab() === "dashboard" ? styles.activeTab : ""} onClick={() => setActiveTab("dashboard")}>
-          {t("server.dashboard")}
-        </button>
-        <button class={activeTab() === "smtp" ? styles.activeTab : ""} onClick={() => setActiveTab("smtp")}>
-          {t("server.smtpConfiguration")}
-        </button>
-        <button class={activeTab() === "quotas" ? styles.activeTab : ""} onClick={() => setActiveTab("quotas")}>
-          {t("server.quotas")}
-        </button>
-      </div>
+      <SettingsTabs
+        label={t("server.serverSettings")}
+        tabs={[
+          { id: "dashboard", label: t("server.dashboard") },
+          { id: "smtp", label: t("server.smtpConfiguration") },
+          { id: "quotas", label: t("server.quotas") },
+        ]}
+        active={activeTab()}
+        onChange={setActiveTab}
+      />
 
       <Show when={error()}>
         <Alert class={styles.alert}>{error()}</Alert>

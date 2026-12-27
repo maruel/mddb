@@ -4,33 +4,6 @@
   /* Container - max-width handled by parent */
 }
 
-.tabs {
-  display: flex;
-  gap: var(--s-3);
-  margin-bottom: var(--s-5);
-  border-bottom: 1px solid var(--c-border);
-}
-
-.tabs button {
-  padding: var(--s-3) var(--s-4);
-  font-weight: 500;
-  color: var(--c-text-muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  transition: all var(--transition-fast);
-}
-
-.tabs button:hover {
-  color: var(--c-text);
-}
-
-.tabs button.activeTab {
-  color: var(--c-text-accent);
-  border-bottom-color: var(--c-border-accent);
-}
-
 .section {
   margin-bottom: var(--s-5);
 }

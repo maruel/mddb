@@ -541,14 +541,6 @@ describe("App", () => {
     });
 
     it("shows the browser voice overlay only when the host advertises a gateway", async () => {
-      vi.stubGlobal(
-        "ResizeObserver",
-        class {
-          observe() {}
-          unobserve() {}
-          disconnect() {}
-        },
-      );
       stubWorkspace();
       apiGet("/.well-known/gomode.json", () => ({
         apiVersion: 1,

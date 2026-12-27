@@ -16,7 +16,6 @@ export const dict: Dictionary = {
     confirm: "Confirmer",
     actions: "Actions",
     invite: "Inviter",
-    push: "Pousser",
     remove: "Retirer",
     creating: "Création...",
     undo: "Annuler",
@@ -73,6 +72,7 @@ export const dict: Dictionary = {
     signOutSession: "Déconnecter la session",
     start: "Se connecter avec un autre appareil",
     approvalTitle: "Autoriser la connexion de l’appareil",
+    thisDevice: "Cet appareil",
   },
 
   auth: {
@@ -331,6 +331,9 @@ export const dict: Dictionary = {
     accountUnlinked: "Compte dissocié avec succès",
     // Workspace tab
     workspaceSettings: "Paramètres de l'espace de travail",
+    organizationSettings: "Paramètres de l'organisation",
+    pushToRemote: "Pousser vers le dépôt distant",
+    pullFromRemote: "Récupérer depuis le dépôt distant",
     adminOnlyWorkspace: "Seuls les administrateurs peuvent modifier les paramètres de l'espace.",
     organizationName: "Nom de l'organisation",
     workspaceName: "Nom de l'espace de travail",
@@ -365,7 +368,6 @@ export const dict: Dictionary = {
     gitHubAppNotConfigured: "L'application GitHub n'est pas configurée sur ce serveur",
     autoPush: "Push automatique",
     autoPushHint: "Envoyer automatiquement les modifications vers le dépôt distant après chaque modification.",
-    pull: "Récupérer",
     syncStatusIdle: "Inactif",
     syncStatusSyncing: "Synchronisation...",
     syncStatusError: "Erreur de synchronisation",

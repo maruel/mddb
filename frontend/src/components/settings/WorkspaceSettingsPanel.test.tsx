@@ -269,7 +269,7 @@ describe("WorkspaceSettingsPanel", () => {
           { status: 409 },
         ),
       );
-      const pull = await screen.findByRole("button", { name: "Pull" });
+      const pull = await screen.findByRole("button", { name: "Pull from remote" });
       await waitFor(() => expect(pull).toBeEnabled());
       fireEvent.click(pull);
       expectConflict(await screen.findByRole("alert"));

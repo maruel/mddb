@@ -235,20 +235,20 @@ test.describe("Workspace Settings", () => {
     // Click Members tab (use exact match to avoid conflicts)
     const membersTab = page.getByRole("button", { name: "Members", exact: true });
     await membersTab.click();
-    await expect(membersTab).toHaveClass(/active/i, { timeout: 3000 });
+    await expect(membersTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
     await takeScreenshot("settings-members");
 
     // Click Workspace tab (use exact match)
     const workspaceTab = page.getByRole("button", { name: "Workspace", exact: true });
     await workspaceTab.click();
-    await expect(workspaceTab).toHaveClass(/active/i, { timeout: 3000 });
+    await expect(workspaceTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
     await takeScreenshot("settings-workspace");
 
     // Git Sync tab (only for admins)
     const gitTab = page.getByRole("button", { name: "Git Sync", exact: true });
     if (await gitTab.isVisible()) {
       await gitTab.click();
-      await expect(gitTab).toHaveClass(/active/i, { timeout: 3000 });
+      await expect(gitTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
       await takeScreenshot("settings-git-sync");
     }
   });
@@ -352,4 +352,38 @@ test("profile settings report the outcome of a provider link once", async ({ pag
   await page.goto("/settings/user?oauth_linked=true");
   await expect(page.getByText("Account linked successfully")).toBeVisible();
   await expect(page).toHaveURL("/settings/user");
+});
+
+test("workspace settings fit a phone: tabs collapse to a select and the Git remote reflows", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, "settings-narrow");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoWithSession(page, token);
+  const wsID = await waitForWorkspace(page);
+  await createClient(request, token).ws(wsID).updateGitRemote({
+    url: "https://github.com/example/a-long-repository-name.git",
+    type: "github",
+    auth_type: "token",
+  });
+  await page.goto(`/settings/workspace/${wsID}`);
+
+  const sections = page.getByRole("combobox", { name: "Workspace Settings", exact: true });
+  await expect(sections).toHaveValue("members");
+  await expect(page.getByRole("button", { name: "Git Sync", exact: true })).toHaveCount(0);
+  await sections.selectOption({ label: "Git Sync" });
+  await expect(page).toHaveURL(/#sync$/);
+  await expect(page.getByText("https://github.com/example/a-long-repository-name.git")).toBeVisible();
+  const push = page.getByRole("button", { name: "Push to remote", exact: true });
+  const pull = page.getByRole("button", { name: "Pull from remote", exact: true });
+  await expect(push).toBeInViewport({ ratio: 1 });
+  await expect(pull).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  // A wide pane shows every tab, with the current one marked.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const gitTab = page.getByRole("button", { name: "Git Sync", exact: true });
+  await expect(gitTab).toHaveAttribute("aria-current", "true");
+  await expect(sections).toBeHidden();
 });

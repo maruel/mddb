@@ -4,8 +4,8 @@ import { createSignal, createEffect, createMemo, on, Show, For } from "solid-js"
 import { useNavigate, useLocation } from "@solidjs/router";
 import { useAuth, useAuthScope } from "../../contexts";
 import AddIcon from "@material-symbols/svg-400/outlined/add.svg?solid";
-import UploadIcon from "@material-symbols/svg-400/outlined/cloud_upload.svg?solid";
-import DownloadIcon from "@material-symbols/svg-400/outlined/cloud_download.svg?solid";
+import PushIcon from "@material-symbols/svg-400/outlined/upload.svg?solid";
+import PullIcon from "@material-symbols/svg-400/outlined/download.svg?solid";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
 import { Alert, IconButton } from "../shared";
@@ -29,6 +29,7 @@ import MembersTable from "./MembersTable";
 import { SyncFailureAlert } from "./SyncFailureAlert";
 import InviteForm from "./InviteForm";
 import ResourceQuotaForm from "./ResourceQuotaForm";
+import SettingsTabs from "./SettingsTabs";
 import styles from "./WorkspaceSettingsPanel.module.css";
 
 interface WorkspaceSettingsPanelProps {
@@ -550,22 +551,17 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
   return (
     <div class={styles.panel}>
-      <div class={styles.tabs}>
-        <button class={activeTab() === "members" ? styles.activeTab : ""} onClick={() => handleTabChange("members")}>
-          {t("settings.members")}
-        </button>
-        <button class={activeTab() === "settings" ? styles.activeTab : ""} onClick={() => handleTabChange("settings")}>
-          {t("settings.workspace")}
-        </button>
-        <button class={activeTab() === "quotas" ? styles.activeTab : ""} onClick={() => handleTabChange("quotas")}>
-          {t("settings.quotas")}
-        </button>
-        <Show when={isAdmin()}>
-          <button class={activeTab() === "sync" ? styles.activeTab : ""} onClick={() => handleTabChange("sync")}>
-            {t("settings.gitSync")}
-          </button>
-        </Show>
-      </div>
+      <SettingsTabs
+        label={t("settings.workspaceSettings")}
+        tabs={[
+          { id: "members", label: t("settings.members") },
+          { id: "settings", label: t("settings.workspace") },
+          { id: "quotas", label: t("settings.quotas") },
+          ...(isAdmin() ? [{ id: "sync" as const, label: t("settings.gitSync") }] : []),
+        ]}
+        active={activeTab()}
+        onChange={handleTabChange}
+      />
 
       <Show when={error()}>
         <Alert class={styles.alert}>{error()}</Alert>
@@ -708,70 +704,97 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
           <Show when={gitRemote()}>
             {(remote) => (
               <>
-                <table class={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>{t("settings.urlColumn")}</th>
-                      <Show when={remote().branch}>
-                        <th>{t("settings.branchColumn")}</th>
-                      </Show>
-                      <th>{t("settings.statusColumn")}</th>
-                      <th>{t("settings.lastSyncColumn")}</th>
-                      <th>{t("common.actions")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>{remote().url}</td>
-                      <Show when={remote().branch}>
-                        <td>{remote().branch}</td>
-                      </Show>
-                      <td>
-                        <span class={styles.syncBadge} data-status={syncStatus() || "idle"}>
-                          {syncStatusLabel()}
-                        </span>
-                      </td>
-                      <td>
-                        {(() => {
-                          const ls = remote().last_sync;
-                          return ls ? ls.toLocaleString() : t("settings.never");
-                        })()}
-                      </td>
-                      <td class={styles.actions}>
-                        <IconButton
-                          variant="unstyled"
-                          onClick={handlePush}
-                          disabled={loading()}
-                          class={styles.smallButton}
-                          aria-label={t("common.push")}
-                          title={t("common.push")}
-                        >
-                          <UploadIcon aria-hidden="true" />
-                        </IconButton>
-                        <IconButton
-                          variant="unstyled"
-                          onClick={handlePull}
-                          disabled={loading()}
-                          class={styles.smallButton}
-                          aria-label={t("settings.pull")}
-                          title={t("settings.pull")}
-                        >
-                          <DownloadIcon aria-hidden="true" />
-                        </IconButton>
-                        <IconButton
-                          variant="unstyled"
-                          onClick={handleDeleteRemote}
-                          disabled={loading()}
-                          class={styles.deleteButtonSmall}
-                          aria-label={t("common.remove")}
-                          title={t("common.remove")}
-                        >
-                          <CloseIcon aria-hidden="true" />
-                        </IconButton>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div class={styles.remoteContainer}>
+                  <table class={styles.remoteTable} role="table">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col" role="columnheader">
+                          {t("settings.urlColumn")}
+                        </th>
+                        <Show when={remote().branch}>
+                          <th scope="col" role="columnheader">
+                            {t("settings.branchColumn")}
+                          </th>
+                        </Show>
+                        <th scope="col" role="columnheader">
+                          {t("settings.statusColumn")}
+                        </th>
+                        <th scope="col" role="columnheader">
+                          {t("settings.lastSyncColumn")}
+                        </th>
+                        <th scope="col" role="columnheader">
+                          {t("common.actions")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      <tr role="row">
+                        <td class={styles.remoteURL} role="cell">
+                          <span class={styles.label} aria-hidden="true">
+                            {t("settings.urlColumn")}
+                          </span>
+                          {remote().url}
+                        </td>
+                        <Show when={remote().branch}>
+                          <td role="cell">
+                            <span class={styles.label} aria-hidden="true">
+                              {t("settings.branchColumn")}
+                            </span>
+                            {remote().branch}
+                          </td>
+                        </Show>
+                        <td role="cell">
+                          <span class={styles.label} aria-hidden="true">
+                            {t("settings.statusColumn")}
+                          </span>
+                          <span class={styles.syncBadge} data-status={syncStatus() || "idle"}>
+                            {syncStatusLabel()}
+                          </span>
+                        </td>
+                        <td role="cell">
+                          <span class={styles.label} aria-hidden="true">
+                            {t("settings.lastSyncColumn")}
+                          </span>
+                          {remote().last_sync?.toLocaleString() ?? t("settings.never")}
+                        </td>
+                        <td class={styles.remoteActions} role="cell">
+                          <div class={styles.actionButtons}>
+                            <IconButton
+                              variant="unstyled"
+                              onClick={handlePush}
+                              disabled={loading()}
+                              class={styles.smallButton}
+                              aria-label={t("settings.pushToRemote")}
+                              title={t("settings.pushToRemote")}
+                            >
+                              <PushIcon aria-hidden="true" />
+                            </IconButton>
+                            <IconButton
+                              variant="unstyled"
+                              onClick={handlePull}
+                              disabled={loading()}
+                              class={styles.smallButton}
+                              aria-label={t("settings.pullFromRemote")}
+                              title={t("settings.pullFromRemote")}
+                            >
+                              <PullIcon aria-hidden="true" />
+                            </IconButton>
+                            <IconButton
+                              variant="unstyled"
+                              onClick={handleDeleteRemote}
+                              disabled={loading()}
+                              class={styles.deleteButtonSmall}
+                              aria-label={t("common.remove")}
+                              title={t("common.remove")}
+                            >
+                              <CloseIcon aria-hidden="true" />
+                            </IconButton>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
 
                 {/* Auto-push toggle */}
                 <div class={styles.autoPushRow}>
