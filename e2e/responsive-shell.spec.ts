@@ -1,6 +1,6 @@
 // End-to-end coverage for responsive workspace and settings sidebar behavior.
 
-import { createClient, expect, registerUser, test, gotoWithSession } from "./helpers";
+import { createClient, expect, registerUser, test, gotoWithSession, waitForAnimations } from "./helpers";
 import { OrgRoleMember } from "../sdk/mddb/ts/v1/types.gen";
 
 test.describe("Responsive shell", () => {
@@ -18,6 +18,7 @@ test.describe("Responsive shell", () => {
 
     await page.setViewportSize({ width: 375, height: 667 });
     await expect(sidebar).not.toHaveClass(/open/i);
+    await waitForAnimations(page);
     await menuButton.click();
     await expect(sidebar).toHaveClass(/open/i);
     await page.keyboard.press("Escape");

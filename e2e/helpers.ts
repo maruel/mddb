@@ -254,6 +254,14 @@ export async function waitForWorkspace(page: Page): Promise<string> {
   return workspaceId;
 }
 
+// Wait for every running transition to end. Call it before clicking a control
+// that an earlier action set in motion: Playwright's stability check compares
+// only two frames, so the control can still slide out from under the pointer
+// between mousedown and mouseup, and the browser then fires no click on it.
+export async function waitForAnimations(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+}
+
 // Convert text to a filesystem-safe slug
 function slugify(text: string): string {
   return text

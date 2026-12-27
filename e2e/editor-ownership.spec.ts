@@ -1,7 +1,15 @@
 // Exercises editor representation, undo, and refresh ownership while uploads or departure are pending.
 
 import type { Page } from "@playwright/test";
-import { test, expect, registerUser, createClient, waitForWorkspace, gotoWithSession } from "./helpers";
+import {
+  test,
+  expect,
+  registerUser,
+  createClient,
+  waitForAnimations,
+  waitForWorkspace,
+  gotoWithSession,
+} from "./helpers";
 import { gate } from "./gomode-fixtures";
 
 async function dropImage(page: Page) {
@@ -438,6 +446,8 @@ for (const held of ["create", "refresh"] as const) {
       await page.getByTestId("context-menu-create-subpage").click();
       await created.promise;
       if (held === "refresh") await refreshing.promise;
+      // Creating the page collapses the sidebar, which slides the toggle.
+      await waitForAnimations(page);
       await page.getByRole("button", { name: "Toggle menu", exact: true }).click();
       await page.getByTestId(`sidebar-node-${target.id}`).locator("> div").first().click();
       await expect(title).toHaveValue("Sidebar chosen target");

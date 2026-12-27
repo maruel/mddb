@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
-import { test, expect, createClient, gotoWithSession, waitForWorkspace } from "./helpers";
+import { test, expect, createClient, gotoWithSession, waitForAnimations, waitForWorkspace } from "./helpers";
 import type { APIClient } from "../sdk/mddb/ts/v1/api.gen";
 import { nodeUrl } from "../frontend/src/utils/urls";
 import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "@gomodedev/gomode/web/VoicePlaywright";
@@ -165,7 +165,7 @@ async function settleWorkspace(page: Page) {
 async function settle(page: Page) {
   await page.mouse.move(1279, 799);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await waitForAnimations(page);
 }
 
 // Switch the browser preference on the same page so both captures share the viewport and fixture.
