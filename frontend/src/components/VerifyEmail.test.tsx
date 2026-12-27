@@ -70,19 +70,30 @@ function mount(url: string, signedIn: UserResponse | null, client = createApi(un
 
 describe("VerifyEmail", () => {
   it("confirms a verified email to a signed-out browser and drops the outcome from the URL", async () => {
-    mount("/verify-email?email_verified=true", null);
+    mount("/verify-email?email_verified=user", null);
     await screen.findByRole("heading", { name: "Email verified" });
     expect(screen.getByRole("link", { name: "Login" }).getAttribute("href")).toBe("/login");
     await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/verify-email"));
   });
 
-  it("takes a signed-in account to profile settings to confirm the verification", async () => {
-    mount("/verify-email?email_verified=true", { ...account, email_verified: true });
+  it("takes the verified account to profile settings to confirm the verification", async () => {
+    mount("/verify-email?email_verified=user", { ...account, email_verified: true });
     await screen.findByText("Profile");
     // The router renders the destination before it commits the location.
     await waitFor(() =>
       expect(window.location.pathname + window.location.search).toBe("/settings/user?email_verified=true"),
     );
+  });
+
+  it("tells another signed-in account that the link verified a different account", async () => {
+    mount("/verify-email?email_verified=other", account);
+    await screen.findByRole("heading", { name: "Email verified" });
+    expect(screen.getByRole("status").textContent).toBe(
+      "This link verified the email of another account. You are signed in as user@example.test.",
+    );
+    expect(screen.getByRole("link", { name: "Continue" }).getAttribute("href")).toBe("/");
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/verify-email"));
+    expect(screen.queryByText("Profile")).toBeNull();
   });
 
   it("sends a signed-in account a new link after an expired one", async () => {

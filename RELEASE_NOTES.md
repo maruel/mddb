@@ -5,11 +5,12 @@
 - **Sign in with another device** shows a QR code. Scan it with a phone camera to open the approval page with the device code filled in and checked, then tap **Approve sign-in**. A signed-out phone keeps the code through sign-in. The approval warning now reads "Never approve a code or link sent by someone else."
 - The device approval page names the signed-in account, "Signed in as {name}.", or its email when the account has no name, and offers **Use another account**, which returns from sign-in with the entered or scanned code still filled in and checked for the new account. When this browser's session changed after the page loaded, the server refuses the code check or **Approve sign-in**. The page stays open: it clears the code, shows "Your account or request changed. Check the code again.", and names the current account, or shows sign-in when the browser is signed out. A sign-in or sign-out in another tab names the new account, or shows sign-in, at once; the server then refuses a code checked under the earlier account. A code from the QR address fills in once and is then removed from the address, so it is not filled in again.
 - Voice settings end the **Voice** section with **Voice gateway**: the gateway's URL and the Go Mode version it runs. The embedded voice gateway serves the new `GET /api/voicegateway/v3/voice/info`.
-- An email verification link reports its outcome. A signed-in browser opens profile settings with "Email
-  verified"; a signed-out one sees "Email verified" and **Login**. A failed link explains why, such as "This link
+- An email verification link reports its outcome. A browser signed in to the verified account opens profile
+  settings with "Email verified"; a signed-out one sees "Email verified" and **Login**; one signed in to another
+  account sees "This link verified the email of another account. You are signed in as {email}." and **Continue**. A failed link explains why, such as "This link
   expired. Links work for 24 hours." After an expired, used, incomplete, or outdated link, a signed-in account gets
   **Send verification email** beside **Continue**, and a signed-out browser signs in on the page to get it. Profile settings mark an unverified email and offer the same button. The server redirects a
-  link to `/verify-email?email_verified=true` or `/verify-email?error=<code>`, with an error code such as
+  link to `/verify-email?email_verified=<user ID>`, naming the verified account, or `/verify-email?error=<code>`, with an error code such as
   `EXPIRED`; links already sent use the new page.
 - Every error reads and looks the same way, in the account's language: what failed, then why, such as "Could not
   save. This workspace reached its storage limit: 1.0 GB." The app never shows the server's English message or a

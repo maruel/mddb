@@ -334,26 +334,26 @@ func (h *AuthHandler) SendVerificationEmail(ctx context.Context, user *identityv
 	}, nil
 }
 
-// VerifyEmail verifies the user's email via magic link token. It reports an
-// unknown or used token as [dto.ErrorCodeNotFound], an expired one as
-// [dto.ErrorCodeExpired], and an address that changed since the token was sent
-// as [dto.ErrorCodeConflict].
-func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailRequest) error {
+// VerifyEmail verifies the email of the user a magic link token was sent to
+// and returns that user's ID. It reports an unknown or used token as
+// [dto.ErrorCodeNotFound], an expired one as [dto.ErrorCodeExpired], and an
+// address that changed since the token was sent as [dto.ErrorCodeConflict].
+func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailRequest) (ksid.ID, error) {
 	if h.svc.EmailVerif == nil {
-		return &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email verification service not configured"}
+		return 0, &dto.Error{Status: http.StatusNotImplemented, Code: dto.ErrorCodeNotImplemented, Message: "Email verification service not configured"}
 	}
 
 	// Get verification by token
 	verification, err := h.svc.EmailVerif.GetByToken(req.Token)
 	if err != nil {
-		return dto.NotFound("verification token")
+		return 0, dto.NotFound("verification token")
 	}
 
 	// Check if expired
 	if h.svc.EmailVerif.IsExpired(verification) {
 		// Delete expired token
 		_ = h.svc.EmailVerif.Delete(verification.ID)
-		return dto.Expired("verification token")
+		return 0, dto.Expired("verification token")
 	}
 
 	// Update user's EmailVerified status
@@ -366,7 +366,7 @@ func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailReque
 		return nil
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	// Delete the used token
@@ -376,7 +376,7 @@ func (h *AuthHandler) VerifyEmail(ctx context.Context, req *dto.VerifyEmailReque
 
 	slog.InfoContext(ctx, "Email verified", "user_id", verification.UserID, "email", verification.Email)
 
-	return nil
+	return verification.UserID, nil
 }
 
 // SetPassword sets or changes the user's password.
@@ -395,7 +395,9 @@ const (
 	// verifyEmailPath is the public page that shows the outcome of a
 	// verification link, with or without a session.
 	verifyEmailPath = "/verify-email"
-	// emailVerifiedParam marks a verified address on verifyEmailPath.
+	// emailVerifiedParam holds the ID of the user whose address a link
+	// verified on verifyEmailPath. The page compares it with the session, which
+	// may belong to another account.
 	emailVerifiedParam = "email_verified"
 )
 
@@ -411,7 +413,8 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 	}
 
 	req := &dto.VerifyEmailRequest{Token: token}
-	if err := h.VerifyEmail(ctx, req); err != nil {
+	userID, err := h.VerifyEmail(ctx, req)
+	if err != nil {
 		h.RejectVerifyEmail(w, r, err)
 		return
 	}
@@ -420,7 +423,8 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 		slog.WarnContext(ctx, "Failed to commit email verification", "err", err)
 	}
 
-	http.Redirect(w, r, verifyEmailPath+"?"+emailVerifiedParam+"=true", http.StatusSeeOther)
+	q := url.Values{emailVerifiedParam: {userID.String()}}
+	http.Redirect(w, r, verifyEmailPath+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 // RejectVerifyEmail redirects a verification link that failed with err, such

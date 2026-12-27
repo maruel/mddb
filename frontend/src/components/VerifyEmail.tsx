@@ -13,7 +13,10 @@ import styles from "./VerifyEmail.module.css";
 
 /** Route the server's verification link redirects to. */
 export const VERIFY_EMAIL_PATH = "/verify-email";
-/** Query parameter that marks a verified address, here and on profile settings. */
+/**
+ * Query parameter that marks a verified address. Here it holds the ID of the account the link verified, which may
+ * not be the signed-in one; on profile settings it is "true" for the signed-in account.
+ */
 export const EMAIL_VERIFIED_PARAM = "email_verified";
 /**
  * Query parameter that marks a return from the embedded sign-in. The page then offers a new link, and the
@@ -33,9 +36,10 @@ export default function VerifyEmail() {
   const { t, errorMessage } = useI18n();
   const { user, ready, login } = useAuth();
 
-  // Show the outcome, and drop it from the URL so a reload does not repeat it. A
-  // session goes straight into the app instead; profile settings confirm the
-  // verified email there.
+  // Show the outcome, and drop it from the URL so a reload does not repeat it.
+  // The verified account's session goes straight into the app instead; profile
+  // settings confirm the verified email there. Another account's session stays
+  // here, since its own email is unchanged.
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams<{
     [EMAIL_VERIFIED_PARAM]?: string;
@@ -45,12 +49,18 @@ export default function VerifyEmail() {
   const resending = searchParams[RESEND_PARAM] === "1";
   // The link's code, absent on a return from the embedded sign-in.
   const failure = resending ? null : navigationError;
-  const verified = !resending && failure === null && searchParams[EMAIL_VERIFIED_PARAM] === "true";
+  // The ID of the account whose address the link verified.
+  const verifiedID = resending || failure !== null ? "" : (searchParams[EMAIL_VERIFIED_PARAM] ?? "");
+  const verified = verifiedID !== "";
+  const otherAccount = () => {
+    const u = user();
+    return u !== null && u.id !== verifiedID ? u : null;
+  };
   let settled = !verified;
   createEffect(() => {
     if (settled || !ready()) return;
     settled = true;
-    if (user()) navigate(`${PROFILE_SETTINGS_PATH}?${EMAIL_VERIFIED_PARAM}=true`, { replace: true });
+    if (user()?.id === verifiedID) navigate(`${PROFILE_SETTINGS_PATH}?${EMAIL_VERIFIED_PARAM}=true`, { replace: true });
     else setSearchParams({ [EMAIL_VERIFIED_PARAM]: undefined }, { replace: true });
   });
 
@@ -98,6 +108,17 @@ export default function VerifyEmail() {
                 {continueLink(false)}
               </section>
             </main>
+          </Match>
+          <Match when={ready() && otherAccount()}>
+            {(account) => (
+              <main class={styles.page}>
+                <section class={styles.outcome}>
+                  <h1>{t("verifyEmail.verifiedTitle")}</h1>
+                  <p role="status">{t("verifyEmail.otherAccount", { email: account().email })}</p>
+                  {continueLink(false)}
+                </section>
+              </main>
+            )}
           </Match>
         </Switch>
       </Match>

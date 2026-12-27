@@ -59,7 +59,9 @@ func TestAuthHandler(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if got, want := verify(t, h, "?token="+verification.Token), "/verify-email?email_verified=true"; got != want {
+			// The redirect names the verified account, which need not be the
+			// browser's session.
+			if got, want := verify(t, h, "?token="+verification.Token), "/verify-email?email_verified="+e.caller.ID.String(); got != want {
 				t.Fatalf("Location = %q, want %q", got, want)
 			}
 			if u := e.get(t, e.caller); !u.EmailVerified {

@@ -139,6 +139,8 @@ export const dict: Dictionary = {
     resend: "Bestätigungs-E-Mail senden",
     sent: "Bestätigungs-E-Mail an {{email}} gesendet.",
     notVerified: "E-Mail nicht bestätigt",
+    otherAccount:
+      "Dieser Link hat die E-Mail-Adresse eines anderen Kontos bestätigt. Sie sind als {{email}} angemeldet.",
   },
 
   editor: {

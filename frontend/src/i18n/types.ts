@@ -139,6 +139,7 @@ export interface Dictionary {
     resend: string;
     sent: string;
     notVerified: string;
+    otherAccount: string;
   };
 
   editor: {
