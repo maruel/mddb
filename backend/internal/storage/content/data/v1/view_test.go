@@ -1,11 +1,9 @@
 // Tests for view types.
 
-package content
+package v1
 
 import (
 	"testing"
-
-	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
 	"github.com/maruel/ksid"
 )
@@ -19,10 +17,10 @@ func TestView(t *testing.T) {
 		t.Run("valid view", func(t *testing.T) {
 			t.Parallel()
 
-			v := &contentv1.View{
+			v := &View{
 				ID:   ksid.NewID(),
 				Name: "My View",
-				Type: contentv1.ViewTypeTable,
+				Type: ViewTypeTable,
 			}
 			if err := v.Validate(); err != nil {
 				t.Errorf("Validate() unexpected error: %v", err)
@@ -32,9 +30,9 @@ func TestView(t *testing.T) {
 		t.Run("missing ID", func(t *testing.T) {
 			t.Parallel()
 
-			v := &contentv1.View{
+			v := &View{
 				Name: "My View",
-				Type: contentv1.ViewTypeTable,
+				Type: ViewTypeTable,
 			}
 			if err := v.Validate(); err == nil {
 				t.Error("Validate() expected error for missing ID")
@@ -44,9 +42,9 @@ func TestView(t *testing.T) {
 		t.Run("missing name", func(t *testing.T) {
 			t.Parallel()
 
-			v := &contentv1.View{
+			v := &View{
 				ID:   ksid.NewID(),
-				Type: contentv1.ViewTypeTable,
+				Type: ViewTypeTable,
 			}
 			if err := v.Validate(); err == nil {
 				t.Error("Validate() expected error for missing name")
@@ -58,7 +56,7 @@ func TestView(t *testing.T) {
 		t.Parallel()
 
 		id := ksid.NewID()
-		v := &contentv1.View{ID: id}
+		v := &View{ID: id}
 		if v.GetID() != id {
 			t.Errorf("GetID() = %v, want %v", v.GetID(), id)
 		}

@@ -13,7 +13,7 @@ Target 95% coverage.
 - Use GET for reads and POST for writes. Destructive actions end in `/delete`. Responses are JSON.
 - `internal/server/dto/v1/sdk.go` specifies the routes. When you add or change an endpoint, update it beside
   `router.go` and run `make fix`, which uses `github.com/maruel/apisdkgen` to regenerate the versioned
-  TypeScript package in `sdk/mddb/ts/` and `sdk/mddb/API.v1.md`. `sdk_test.go` fails when the specification and
+  TypeScript package in `sdk/mddb/ts/` and `sdk/mddb/API.v1.md`. `TestSDKRoutesMatchRouter` fails when the specification and
   router registrations diverge; a `WrapAuthRaw` handler, such as a stream or an upload, may stay out of the
   specification.
 - Types in `internal/storage/` and `internal/server/handlers/` never reach the SDK.

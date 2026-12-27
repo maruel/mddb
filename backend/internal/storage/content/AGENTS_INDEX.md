@@ -11,6 +11,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `data/v1/schema_test.go`: Tests that encoding/json/v2 reads the table metadata and rows released binaries wrote and rewrites their bytes.
 - `data/v1/table.go`: Persisted table definitions stored in metadata.json.
 - `data/v1/view.go`: Persisted saved table views stored in metadata.json.
+- `data/v1/view_test.go`: Tests for view types.
 - `errors.go`: Defines content errors and the verified revision available after a rejected mutation.
 - `filestore_service.go`: Manages workspace storage, pooled usage, and effective quota caches from published settings.
 - `link_cache.go`: In-memory bidirectional link index for backlink queries.
@@ -22,7 +23,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `types.go`: Defines runtime content models (Node, Asset, search results) and record canonicalization.
 - `types_test.go`: Tests for content type helpers.
 - `values.go`: Provides typed access to record data values based on property schema.
-- `views_test.go`: Tests for view types.
 - `workspace_projection.go`: Builds bounded discovery indexes, streaming revisions, and verified canonical document layouts.
 - `workspace_projection_test.go`: Tests and benchmarks workspace discovery, canonical snapshots, complete reads, and competing writes.
 - `workspace_quota.go`: Defines workspace quota refusals, hosted-import node units, and the content that usage scans count.
