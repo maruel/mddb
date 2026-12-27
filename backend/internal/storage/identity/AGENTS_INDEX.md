@@ -16,6 +16,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `data/v1/workspace.go`: Persisted workspace rows and settings.
 - `data/v1/workspace_invitation.go`: Persisted workspace invitation rows.
 - `data/v1/workspace_membership.go`: Persisted workspace membership rows and workspace roles.
+- `data/v1/workspace_test.go`: Tests that a Workspace clone shares no mutable state with its original.
 - `email_verification.go`: Manages email verification tokens for magic link authentication.
 - `email_verification_test.go`: Tests for email verification.
 - `errors.go`: Defines sentinel errors and count-limit rejections for identity operations.

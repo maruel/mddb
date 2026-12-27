@@ -7,6 +7,7 @@ import { useAuth, useAuthScope } from "../contexts";
 import { slugify } from "../utils/urls";
 import styles from "./UserProfile.module.css";
 import { useI18n, type Locale } from "../i18n";
+import { Alert } from "./shared";
 
 interface UserProfileProps {
   onBack: () => void;
@@ -14,7 +15,7 @@ interface UserProfileProps {
 }
 
 export default function UserProfile(props: UserProfileProps) {
-  const { t, setLocale } = useI18n();
+  const { t, setLocale, errorMessage } = useI18n();
   const { user, api, wsApi, refreshUser } = useAuth();
   const captureScope = useAuthScope();
 
@@ -73,7 +74,7 @@ export default function UserProfile(props: UserProfileProps) {
         setNotifications(currentWsMembership.settings?.notifications ?? true);
       }
     } catch (err) {
-      setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "load" }));
     } finally {
       setLoading(false);
     }
@@ -119,7 +120,7 @@ export default function UserProfile(props: UserProfileProps) {
 
       setSuccess(t("success.personalSettingsSaved") || "Personal settings saved successfully");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -135,7 +136,7 @@ export default function UserProfile(props: UserProfileProps) {
       </header>
 
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

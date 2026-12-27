@@ -17,6 +17,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `device_login_host.go`: Adapts device pairing to mddb accounts, session delivery and revocation, and durable audits.
 - `device_login_test.go`: Tests device pairing session parity, individual revocation, eligibility, limits, and durable audit failure.
 - `dto/v1/AGENTS_INDEX.md`: API v1 DTOs: requests, responses, validation, error codes, shared types, SDK spec
+- `errmap/errmap.go`: Maps the typed failures of storage and Git to the API errors that report them.
+- `errmap/errmap_test.go`: Tests that each typed storage and Git failure maps to its API error.
 - `gomode.go`: Owns mddb public MCP context, authorized workspace resources, and conversation-scoped streams.
 - `gomode_children.go`: Defines bounded child-list resource identities independently of canonical page bodies.
 - `gomode_children_test.go`: Tests bounded offscreen child-list windows, represented summary dependencies, and pre-read handoff.

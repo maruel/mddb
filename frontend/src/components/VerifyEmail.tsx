@@ -2,16 +2,12 @@
 
 import { createEffect, Match, Switch } from "solid-js";
 import { A, Navigate, useNavigate, useSearchParams } from "@solidjs/router";
-import {
-  ErrorCodeConflict,
-  ErrorCodeExpired,
-  ErrorCodeMissingField,
-  ErrorCodeNotFound,
-  ErrorCodeRateLimited,
-} from "@sdk/types.gen";
+import { ErrorCodeConflict, ErrorCodeExpired, ErrorCodeMissingField, ErrorCodeNotFound } from "@sdk/types.gen";
 import { useAuth } from "../contexts";
 import { useI18n } from "../i18n";
+import { useNavigationError } from "../hooks/useNavigationError";
 import Auth from "./Auth";
+import { Alert } from "./shared";
 import ResendVerification from "./ResendVerification";
 import styles from "./VerifyEmail.module.css";
 
@@ -19,26 +15,22 @@ import styles from "./VerifyEmail.module.css";
 export const VERIFY_EMAIL_PATH = "/verify-email";
 /** Query parameter that marks a verified address, here and on profile settings. */
 export const EMAIL_VERIFIED_PARAM = "email_verified";
-/** Query parameter that carries the ErrorCode of a failed verification link, as oauth_error does for OAuth. */
-export const VERIFY_ERROR_PARAM = "verify_error";
+/**
+ * Query parameter that marks a return from the embedded sign-in. The page then offers a new link, and the
+ * navigation error parameter, if any, holds the sign-in's code, never the link's.
+ */
+const RESEND_PARAM = "resend";
+// Where the embedded sign-in returns, with or without an OAuth error code.
+const RESEND_PATH = `${VERIFY_EMAIL_PATH}?${RESEND_PARAM}=1`;
 
 // Where a signed-in browser confirms a verified address.
 const PROFILE_SETTINGS_PATH = "/settings/user";
-
-// Codes with their own explanation under verifyEmail.errors; others use its default.
-const explained: readonly string[] = [
-  ErrorCodeConflict,
-  ErrorCodeExpired,
-  ErrorCodeMissingField,
-  ErrorCodeNotFound,
-  ErrorCodeRateLimited,
-];
 
 // Codes that a new link fixes. A rate limit or a server failure recurs with a new link too.
 const resendable: readonly string[] = [ErrorCodeConflict, ErrorCodeExpired, ErrorCodeMissingField, ErrorCodeNotFound];
 
 export default function VerifyEmail() {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, ready, login } = useAuth();
 
   // Show the outcome, and drop it from the URL so a reload does not repeat it. A
@@ -47,20 +39,19 @@ export default function VerifyEmail() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams<{
     [EMAIL_VERIFIED_PARAM]?: string;
-    [VERIFY_ERROR_PARAM]?: string;
+    [RESEND_PARAM]?: string;
   }>();
-  const param = searchParams[VERIFY_ERROR_PARAM];
-  const failure = typeof param === "string" ? param : null;
-  const verified = failure === null && searchParams[EMAIL_VERIFIED_PARAM] === "true";
-  let settled = failure === null && !verified;
+  const navigationError = useNavigationError();
+  const resending = searchParams[RESEND_PARAM] === "1";
+  // The link's code, absent on a return from the embedded sign-in.
+  const failure = resending ? null : navigationError;
+  const verified = !resending && failure === null && searchParams[EMAIL_VERIFIED_PARAM] === "true";
+  let settled = !verified;
   createEffect(() => {
     if (settled || !ready()) return;
     settled = true;
-    if (verified && user()) {
-      navigate(`${PROFILE_SETTINGS_PATH}?${EMAIL_VERIFIED_PARAM}=true`, { replace: true });
-    } else {
-      setSearchParams({ [EMAIL_VERIFIED_PARAM]: undefined, [VERIFY_ERROR_PARAM]: undefined }, { replace: true });
-    }
+    if (user()) navigate(`${PROFILE_SETTINGS_PATH}?${EMAIL_VERIFIED_PARAM}=true`, { replace: true });
+    else setSearchParams({ [EMAIL_VERIFIED_PARAM]: undefined }, { replace: true });
   });
 
   const continueLink = (secondary: boolean) => (
@@ -69,6 +60,32 @@ export default function VerifyEmail() {
     </A>
   );
   const loading = () => <p role="status">{t("common.loading")}</p>;
+  // A signed-in account that already shows verified only needs to continue.
+  const verifiedEmail = () => (user()?.email_verified ? user()?.email : null);
+  // Offers a new link, after a sign-in when needed. signInError is the code of a failed sign-in.
+  const recovery = (signInError: string | null) => (
+    <Switch>
+      <Match when={!ready()}>{loading()}</Match>
+      <Match when={verifiedEmail()}>
+        {(email) => (
+          <>
+            <p role="status">{t("verifyEmail.alreadyVerified", { email: email() })}</p>
+            {continueLink(false)}
+          </>
+        )}
+      </Match>
+      <Match when={user()}>
+        <div class={styles.actions}>
+          <ResendVerification />
+          {continueLink(true)}
+        </div>
+      </Match>
+      <Match when={!user()}>
+        <p>{t("verifyEmail.signInToResend")}</p>
+        <Auth embedded hideDeviceLogin returnPath={RESEND_PATH} navigationError={signInError} onLogin={login} />
+      </Match>
+    </Switch>
+  );
 
   return (
     <Switch fallback={<Navigate href="/" />}>
@@ -84,46 +101,24 @@ export default function VerifyEmail() {
           </Match>
         </Switch>
       </Match>
+      <Match when={resending}>
+        <main class={styles.page}>
+          <section class={styles.outcome}>
+            <h1>{t("verifyEmail.failedTitle")}</h1>
+            {recovery(navigationError)}
+          </section>
+        </main>
+      </Match>
       <Match when={failure}>
-        {(code) => {
-          const canResend = resendable.includes(code());
-          // A signed-in account that already shows verified only needs to continue.
-          const verifiedEmail = () => (user()?.email_verified ? user()?.email : null);
-          return (
-            <main class={styles.page}>
-              <section class={styles.outcome}>
-                <h1>{t("verifyEmail.failedTitle")}</h1>
-                <p role="alert">{t(`verifyEmail.errors.${explained.includes(code()) ? code() : "default"}`)}</p>
-                <Switch fallback={continueLink(false)}>
-                  <Match when={!ready()}>{loading()}</Match>
-                  <Match when={verifiedEmail()}>
-                    {(email) => (
-                      <>
-                        <p role="status">{t("verifyEmail.alreadyVerified", { email: email() })}</p>
-                        {continueLink(false)}
-                      </>
-                    )}
-                  </Match>
-                  <Match when={canResend && user()}>
-                    <div class={styles.actions}>
-                      <ResendVerification />
-                      {continueLink(true)}
-                    </div>
-                  </Match>
-                  <Match when={canResend}>
-                    <p>{t("verifyEmail.signInToResend")}</p>
-                    <Auth
-                      embedded
-                      hideDeviceLogin
-                      returnPath={`${VERIFY_EMAIL_PATH}?${VERIFY_ERROR_PARAM}=${encodeURIComponent(code())}`}
-                      onLogin={login}
-                    />
-                  </Match>
-                </Switch>
-              </section>
-            </main>
-          );
-        }}
+        {(code) => (
+          <main class={styles.page}>
+            <section class={styles.outcome}>
+              <h1>{t("verifyEmail.failedTitle")}</h1>
+              <Alert>{errorMessage(code(), { flow: "verifyEmail" })}</Alert>
+              {resendable.includes(code()) ? recovery(null) : continueLink(false)}
+            </section>
+          </main>
+        )}
       </Match>
     </Switch>
   );

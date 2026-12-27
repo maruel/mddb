@@ -74,7 +74,9 @@ type Repository interface {
 // ConflictError reports that a pull's histories diverged with conflicting
 // changes, so it cannot merge them.
 type ConflictError struct {
-	Err error
+	// Paths are the conflicting files, relative to the repository root.
+	Paths []string
+	Err   error
 }
 
 // Error describes the conflict.
@@ -82,6 +84,34 @@ func (e *ConflictError) Error() string { return fmt.Sprintf("merge conflicts det
 
 // Unwrap returns the Git failure.
 func (e *ConflictError) Unwrap() error { return e.Err }
+
+// RemoteError reports that a fetch or push failed in its exchange with the
+// remote: the remote refused it or could not be reached. Err holds what Git
+// reported, such as the remote's output.
+type RemoteError struct {
+	// Op is "fetch" or "push".
+	Op  string
+	Err error
+}
+
+// Error describes the failed exchange.
+func (e *RemoteError) Error() string { return fmt.Sprintf("%s: %v", e.Op, e.Err) }
+
+// Unwrap returns the Git failure.
+func (e *RemoteError) Unwrap() error { return e.Err }
+
+// UnsupportedEntryError reports that a pull refused the fetched branch of Ref
+// because Path, an entry that differs from HEAD, is a symbolic link or a
+// submodule, which workspace content cannot hold.
+type UnsupportedEntryError struct {
+	Ref  string
+	Path string
+}
+
+// Error describes the refused entry.
+func (e *UnsupportedEntryError) Error() string {
+	return fmt.Sprintf("fetched %s, published nothing: %s is a link or submodule", e.Ref, e.Path)
+}
 
 // FileVersion identifies one saved-file generation. Immutable.
 // Tokens remain distinct across eviction and repository reopenings.

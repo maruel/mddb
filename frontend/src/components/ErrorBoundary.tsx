@@ -2,7 +2,7 @@
 
 import { createSignal, ErrorBoundary as SolidErrorBoundary, type ParentComponent } from "solid-js";
 import { useI18n } from "../i18n";
-import { Button } from "./shared";
+import { Alert, Button } from "./shared";
 import styles from "./ErrorBoundary.module.css";
 
 interface ErrorFallbackProps {
@@ -34,24 +34,26 @@ function ErrorFallback(props: ErrorFallbackProps) {
 
   return (
     <div class={styles.errorBoundary}>
-      <div class={styles.alertContent} role="alert" aria-live="assertive" aria-atomic="true">
+      <div class={styles.content}>
         <h2>{t("recovery.title") || "Something went wrong"}</h2>
-        <p class={styles.errorMessage}>{t("recovery.message") || "The workspace encountered an unexpected problem."}</p>
-        <details class={styles.errorDetails}>
-          <summary>{t("recovery.technicalDetails") || "Technical details"}</summary>
-          <pre data-testid="error-diagnostic">{diagnostic()}</pre>
-        </details>
-        <div class={styles.actions}>
-          <Button variant="primary" onClick={props.reset}>
-            {t("recovery.retry") || "Try again"}
-          </Button>
-          <Button variant="secondary" onClick={() => window.location.reload()}>
-            {t("recovery.reload") || "Reload app"}
-          </Button>
-          <Button variant="secondary" onClick={copyDiagnostic}>
-            {t("recovery.copyDetails") || "Copy diagnostic details"}
-          </Button>
-        </div>
+        <Alert
+          actions={
+            <>
+              <Button size="touch" variant="primary" onClick={props.reset}>
+                {t("recovery.retry") || "Try again"}
+              </Button>
+              <Button size="touch" variant="secondary" onClick={() => window.location.reload()}>
+                {t("recovery.reload") || "Reload app"}
+              </Button>
+              <Button size="touch" variant="secondary" onClick={copyDiagnostic}>
+                {t("recovery.copyDetails") || "Copy diagnostic details"}
+              </Button>
+            </>
+          }
+          details={diagnostic()}
+        >
+          {t("recovery.message") || "The workspace encountered an unexpected problem."}
+        </Alert>
       </div>
       <p class={styles.copyStatus} role="status" aria-live="polite">
         {copyState() === "copied"

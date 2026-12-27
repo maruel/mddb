@@ -132,9 +132,9 @@ func (h *GitRemoteHandler) GetSyncStatus(ctx context.Context, wsID ksid.ID, _ *i
 		return nil, err
 	}
 	return &dto.GitSyncStatusResponse{
-		SyncStatus:    ws.GitRemote.SyncStatus,
-		LastSync:      ws.GitRemote.LastSync,
-		LastSyncError: ws.GitRemote.LastSyncError,
+		SyncStatus:      ws.GitRemote.SyncStatus,
+		LastSync:        ws.GitRemote.LastSync,
+		LastSyncFailure: syncFailureToResponse(&ws.GitRemote.LastSyncFailure),
 	}, nil
 }
 

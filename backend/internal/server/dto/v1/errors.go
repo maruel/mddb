@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"github.com/maruel/apisdkgen/apidto"
+	"github.com/maruel/ksid"
 )
 
 // ErrorCode defines specific error types for the API.
@@ -87,6 +88,12 @@ const (
 	ErrorCodeQuotaExceeded ErrorCode = "QUOTA_EXCEEDED"
 	// ErrorCodePayloadTooLarge is returned when the request body exceeds the size limit.
 	ErrorCodePayloadTooLarge ErrorCode = "PAYLOAD_TOO_LARGE"
+	// ErrorCodeRemoteFailed is returned when a Git remote refuses a sync or
+	// cannot be reached.
+	ErrorCodeRemoteFailed ErrorCode = "REMOTE_FAILED"
+	// ErrorCodeUnsupportedContent is returned when fetched content holds an
+	// entry that a workspace cannot store, such as a symbolic link.
+	ErrorCodeUnsupportedContent ErrorCode = "UNSUPPORTED_CONTENT"
 )
 
 // NotFound creates a 404 Not Found error.
@@ -201,6 +208,42 @@ func QuotaExceeded(resource string, limit int64) *Error {
 		Code:    ErrorCodeQuotaExceeded,
 		Message: fmt.Sprintf("Quota exceeded: maximum %d %s allowed", limit, resource),
 		Details: map[string]any{"resource": resource, "limit": limit},
+	}
+}
+
+// ConflictPage names a page or table whose files a pull left in conflict.
+type ConflictPage struct {
+	ID    ksid.ID `json:"id"`
+	Title string  `json:"title"`
+}
+
+// MergeConflict creates a 409 error for a pull whose changes conflict with
+// the workspace's in pages and in files that belong to no page, caused by
+// err.
+func MergeConflict(pages []ConflictPage, files []string, err error) *Error {
+	return &Error{
+		Status:  http.StatusConflict,
+		Code:    ErrorCodeConflict,
+		Message: "merge conflict",
+		Details: map[string]any{"pages": pages, "files": files},
+		Cause:   err,
+	}
+}
+
+// RemoteFailed creates a 502 error for a Git remote that refused an exchange
+// or could not be reached, caused by err.
+func RemoteFailed(err error) *Error {
+	return &Error{Status: http.StatusBadGateway, Code: ErrorCodeRemoteFailed, Message: "Git remote failed", Cause: err}
+}
+
+// UnsupportedContent creates a 422 error for fetched content whose entry at
+// path a workspace cannot store.
+func UnsupportedContent(path string) *Error {
+	return &Error{
+		Status:  http.StatusUnprocessableEntity,
+		Code:    ErrorCodeUnsupportedContent,
+		Message: "unsupported entry: " + path,
+		Details: map[string]any{"path": path},
 	}
 }
 

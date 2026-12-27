@@ -106,6 +106,17 @@
           "type": [
             "string",
             "null"
+          ],
+          "description": "LastSyncError is the message of a failure recorded before LastSyncFailure\nexisted. Writers leave it empty."
+        },
+        "last_sync_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncFailure"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "repo_name": {
@@ -865,6 +876,40 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "SyncFailure": {
+      "type": "object",
+      "description": "SyncFailure is the cause of the last failed sync of a `GitRemote`, kept so\nthat the app can explain it in the user's language.",
+      "properties": {
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Code and Details are those of the API error that reports the failure,\nsuch as QUOTA_EXCEEDED with its resource and limit. Details holds only\nvalues that JSON decodes to: maps, slices of any, strings, float64,\nbooleans and nil."
+        },
+        "details": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {}
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Operation is \"push\" or \"pull\"."
+        },
+        "output": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Output is the untranslated output of the Git remote or merge, kept for\ndiagnostics; empty for a failure that Code explains alone."
         }
       }
     },

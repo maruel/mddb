@@ -44,7 +44,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar(props: SidebarProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, wsApi, refreshUser } = useAuth();
   const captureScope = useAuthScope();
   const { switchWorkspace, setLoadError } = useWorkspace();
@@ -207,7 +207,7 @@ export default function Sidebar(props: SidebarProps) {
   const handleSwitchWorkspace = (wsId: string) => {
     if (wsId !== currentWsId()) {
       void switchWorkspace(wsId).catch((error: unknown) =>
-        setLoadError(`${t("errors.failedToSwitch")}: ${String(error)}`),
+        setLoadError(errorMessage(error, { action: "switchWorkspace" })),
       );
     }
   };

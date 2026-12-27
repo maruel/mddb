@@ -47,5 +47,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `slashCommandPlugin.ts`: ProseMirror plugin for detecting "/" slash commands and tracking menu state.
 - `slashCommands.test.ts`: Unit tests for slash commands.
 - `slashCommands.ts`: Slash command registry defining available block types for the editor menu.
-- `useAssetUpload.test.tsx`: Tests that a refused asset upload reports the server's reason.
+- `useAssetUpload.test.tsx`: Tests that a refused asset upload throws the server's error for errorMessage.
 - `useAssetUpload.ts`: Hook for uploading assets to a node via multipart form data.

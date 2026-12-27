@@ -69,7 +69,7 @@ test("overlapping view renames wait for the acknowledged revision", async ({ pag
     name: "Remote",
   });
   await rename("Second", "Local");
-  const alert = page.getByRole("alert").filter({ hasText: "This view could not be saved" });
+  const alert = page.getByRole("alert").filter({ hasText: "Could not save the view" });
   await expect(alert).toBeVisible();
   await rename("Other", "Other saved");
   await expect
@@ -166,7 +166,7 @@ for (const preference of ["zoom", "default font"] as const) {
       const input = page.locator("input").filter({ visible: true }).last();
       await input.fill("Local");
       await input.press("Enter");
-      const alert = page.getByRole("alert").filter({ hasText: "This view could not be saved" });
+      const alert = page.getByRole("alert").filter({ hasText: "Could not save the view" });
       await expect(alert).toBeVisible();
       const dimensions = await alert.evaluate((element) => ({
         right: element.getBoundingClientRect().right,

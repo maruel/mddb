@@ -6,6 +6,7 @@ import { useAuth } from "../contexts";
 import { useWorkspaceData } from "../contexts/WorkspaceDataContext";
 import { useI18n } from "../i18n";
 import { workspaceUrl } from "../utils/urls";
+import { Alert, Button } from "../components/shared";
 import styles from "./Onboarding.module.css";
 
 export default function Onboarding() {
@@ -20,18 +21,22 @@ export default function Onboarding() {
   return (
     <div class={styles.container}>
       <Show when={data.preparationError()}>
-        <div class={styles.error} role="alert">
-          {data.preparationError()}
-        </div>
-        <button
-          class={styles.retry}
-          type="button"
-          onClick={() =>
-            void data.retryPreparation().catch((error: unknown) => console.warn("Workspace retry failed", error))
+        <Alert
+          class={styles.alert}
+          actions={
+            <Button
+              size="touch"
+              variant="primary"
+              onClick={() =>
+                void data.retryPreparation().catch((error: unknown) => console.warn("Workspace retry failed", error))
+              }
+            >
+              {t("recovery.retry")}
+            </Button>
           }
         >
-          {t("recovery.retry")}
-        </button>
+          {data.preparationError()}
+        </Alert>
       </Show>
       <Show when={!data.preparationError()}>
         <Show

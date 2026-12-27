@@ -14,7 +14,7 @@
   border-color: var(--c-border-success);
 }
 
-.banner.error {
+.banner.failed {
   background: var(--c-surface-danger);
   border-color: var(--c-border-danger-strong);
 }

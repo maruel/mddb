@@ -7,7 +7,7 @@ import TableList from "../components/TableList";
 import TableGallery from "../components/TableGallery";
 import TableBoard from "../components/TableBoard";
 import RecordDetail from "../components/RecordDetail";
-import { Button } from "../components/shared/Button";
+import { Alert, Button } from "../components/shared";
 import ViewTabs from "../components/table/ViewTabs";
 import { AddColumnDropdown } from "../components/table/AddColumnDropdown";
 import MarkdownPreview from "../components/MarkdownPreview";
@@ -29,7 +29,7 @@ import CloudDoneIcon from "@material-symbols/svg-400/outlined/cloud_done.svg?sol
 const Editor = lazy(() => import("../components/editor/Editor"));
 
 export default function NodeView() {
-  const { t, translateError } = useI18n();
+  const { t, errorMessage } = useI18n();
   let titleInput: HTMLInputElement | undefined;
   let tableView: HTMLDivElement | undefined;
   let live = true;
@@ -248,7 +248,7 @@ export default function NodeView() {
       setSaveError(null);
     } catch (err) {
       if (ownsNode()) {
-        setSaveError(`${t("errors.failedToSave")}: ${String(err)}`);
+        setSaveError(errorMessage(err, { action: "save" }));
         if (err instanceof APIError && err.status === 409) await refreshTableSchema();
       }
     } finally {
@@ -304,15 +304,11 @@ export default function NodeView() {
   }
 
   const handleUploadCover = (file: File): Promise<void> =>
-    runAsyncEdit(async () => {
+    runAsyncEdit("upload", async () => {
       const isCurrent = captureScope();
       const nodeId = selectedNodeId();
       const result = await coverUpload.uploadFile(file);
       if (!isCurrent() || selectedNodeId() !== nodeId) return false;
-      if (!result) {
-        const err = coverUpload.error();
-        throw new Error(err ?? t("errors.failedToSave"));
-      }
       if (!(await handleCoverChange(result.name))) return false;
       if (!isCurrent() || selectedNodeId() !== nodeId) return false;
       // Reload the originating node to get updated asset URLs
@@ -350,7 +346,7 @@ export default function NodeView() {
       setPreviewContent(relativeLinksToSpaUrls(data.content || "", wsId));
       setPreviewCommit(commit);
     } catch (err) {
-      if (ownsPreview()) setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      if (ownsPreview()) setLoadError(errorMessage(err, { action: "load" }));
     }
   }
 
@@ -521,23 +517,18 @@ export default function NodeView() {
 
               <Show when={selectedNodeData()?.has_table}>
                 <div class={styles.tableView} ref={tableView} tabIndex={-1}>
-                  <Show when={saveError()}>
-                    {(error) => (
-                      <p class={styles.viewError} role="alert">
-                        {error()}
-                      </p>
-                    )}
-                  </Show>
+                  <Show when={saveError()}>{(error) => <Alert>{error()}</Alert>}</Show>
                   <For each={viewErrors()}>
-                    {(error) => (
-                      <section class={styles.viewError} role="alert">
-                        <p>
-                          {error.name}: {translateError(error.code)}. {t("errors.viewRecovery")}
-                        </p>
-                        <button type="button" onClick={() => void discardViewError(error.id)}>
-                          {t("errors.discardViewChanges")}
-                        </button>
-                      </section>
+                    {(failure) => (
+                      <Alert
+                        actions={
+                          <Button size="touch" onClick={() => void discardViewError(failure.id)}>
+                            {t("errors.discardViewChanges")}
+                          </Button>
+                        }
+                      >
+                        {t("errors.viewSaveFailed", { name: failure.name })} {errorMessage(failure.error, {})}
+                      </Alert>
                     )}
                   </For>
                   <For each={failedRecordDrafts().map((draft) => draft.id)}>
@@ -564,74 +555,86 @@ export default function NodeView() {
                         )?.focus({ preventScroll: true });
                       });
                       return (
-                        <section class={styles.recordDraft} role="alert" data-record-draft ref={section}>
-                          <p>{t("errors.recordDraft")}</p>
-                          <p>{t("errors.recordYourChanges")}</p>
-                          <pre class={styles.recordDraftContent}>{JSON.stringify(draft().data, null, 2)}</pre>
-                          <Show when={draft().review}>
-                            {(review) => (
+                        <section class={styles.recordDraft} data-record-draft ref={section}>
+                          <Alert
+                            actions={
                               <>
-                                <p>{t("errors.recordCurrent")}</p>
-                                <pre class={styles.recordDraftContent}>{JSON.stringify(review().data, null, 2)}</pre>
+                                <Button
+                                  size="touch"
+                                  class={styles.recordDraftButton}
+                                  ref={reviewButton}
+                                  aria-disabled={draft().busy}
+                                  onClick={() => {
+                                    if (!draft().busy) void recordDrafts.review(id);
+                                  }}
+                                >
+                                  {t("errors.recordReview")}
+                                </Button>
+                                <Show when={draft().review}>
+                                  {(_review) => {
+                                    let replaceButton: HTMLButtonElement | undefined;
+                                    onCleanup(() => {
+                                      if (
+                                        live &&
+                                        document.activeElement === replaceButton &&
+                                        recordDrafts.drafts().some((item) => item.id === id)
+                                      )
+                                        reviewButton?.focus({ preventScroll: true });
+                                    });
+                                    return (
+                                      <Button
+                                        size="touch"
+                                        class={styles.recordDraftButton}
+                                        ref={replaceButton}
+                                        aria-disabled={draft().busy}
+                                        onClick={() => {
+                                          if (draft().busy) return;
+                                          const captured = draft();
+                                          void recordDrafts.save(id).then((saved) => {
+                                            if (
+                                              saved &&
+                                              live &&
+                                              user()?.workspace_id === captured.workspaceId &&
+                                              selectedNodeId() === captured.nodeId
+                                            )
+                                              void loadMoreAfterRecovery(captured.nodeId);
+                                          });
+                                        }}
+                                      >
+                                        {t("errors.recordReplace")}
+                                      </Button>
+                                    );
+                                  }}
+                                </Show>
+                                <Button
+                                  size="touch"
+                                  class={styles.recordDraftButton}
+                                  aria-disabled={draft().busy}
+                                  onClick={() => {
+                                    if (!draft().busy) recordDrafts.dismiss(id);
+                                  }}
+                                >
+                                  {t("errors.recordDiscard")}
+                                </Button>
                               </>
-                            )}
-                          </Show>
-                          <Show when={draft().error}>{(error) => <p>{translateError(error())}</p>}</Show>
-                          <div class={styles.recordDraftActions}>
-                            <Button
-                              class={styles.recordDraftButton}
-                              ref={reviewButton}
-                              aria-disabled={draft().busy}
-                              onClick={() => {
-                                if (!draft().busy) void recordDrafts.review(id);
-                              }}
-                            >
-                              {t("errors.recordReview")}
-                            </Button>
-                            <Show when={draft().review}>
-                              {(_review) => {
-                                let replaceButton: HTMLButtonElement | undefined;
-                                onCleanup(() => {
-                                  if (
-                                    live &&
-                                    document.activeElement === replaceButton &&
-                                    recordDrafts.drafts().some((item) => item.id === id)
-                                  )
-                                    reviewButton?.focus({ preventScroll: true });
-                                });
-                                return (
-                                  <Button
-                                    class={styles.recordDraftButton}
-                                    ref={replaceButton}
-                                    aria-disabled={draft().busy}
-                                    onClick={() => {
-                                      if (draft().busy) return;
-                                      const captured = draft();
-                                      void recordDrafts.save(id).then((saved) => {
-                                        if (
-                                          saved &&
-                                          live &&
-                                          user()?.workspace_id === captured.workspaceId &&
-                                          selectedNodeId() === captured.nodeId
-                                        )
-                                          void loadMoreAfterRecovery(captured.nodeId);
-                                      });
-                                    }}
-                                  >
-                                    {t("errors.recordReplace")}
-                                  </Button>
-                                );
-                              }}
+                            }
+                          >
+                            {t("errors.recordDraft")}
+                            <Show when={draft().failure}>
+                              {(failure) => ` ${errorMessage(failure().error, { action: failure().action })}`}
                             </Show>
-                            <Button
-                              class={styles.recordDraftButton}
-                              aria-disabled={draft().busy}
-                              onClick={() => {
-                                if (!draft().busy) recordDrafts.dismiss(id);
-                              }}
-                            >
-                              {t("errors.recordDiscard")}
-                            </Button>
+                          </Alert>
+                          <div class={styles.recordDraftComparison}>
+                            <p>{t("errors.recordYourChanges")}</p>
+                            <pre class={styles.recordDraftContent}>{JSON.stringify(draft().data, null, 2)}</pre>
+                            <Show when={draft().review}>
+                              {(review) => (
+                                <>
+                                  <p>{t("errors.recordCurrent")}</p>
+                                  <pre class={styles.recordDraftContent}>{JSON.stringify(review().data, null, 2)}</pre>
+                                </>
+                              )}
+                            </Show>
                           </div>
                         </section>
                       );

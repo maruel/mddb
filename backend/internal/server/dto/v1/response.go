@@ -367,18 +367,18 @@ type WorkspaceResponse struct {
 
 // GitRemoteResponse is the API representation of a git remote.
 type GitRemoteResponse struct {
-	WorkspaceID    ksid.ID     `json:"workspace_id" jsonschema:"description=Workspace this remote belongs to"`
-	URL            string      `json:"url" jsonschema:"description=Git repository URL"`
-	Type           string      `json:"type" jsonschema:"description=Remote type (github/gitlab/custom)"`
-	AuthType       string      `json:"auth_type" jsonschema:"description=Authentication method (token/ssh/github_app)"`
-	InstallationID int64       `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
-	RepoOwner      string      `json:"repo_owner,omitempty" jsonschema:"description=Repository owner"`
-	RepoName       string      `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
-	Branch         string      `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
-	SyncStatus     string      `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	LastSyncError  string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
-	Created        apidto.Time `json:"created" jsonschema:"description=Remote creation Unix timestamp"`
-	LastSync       apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
+	WorkspaceID     ksid.ID      `json:"workspace_id" jsonschema:"description=Workspace this remote belongs to"`
+	URL             string       `json:"url" jsonschema:"description=Git repository URL"`
+	Type            string       `json:"type" jsonschema:"description=Remote type (github/gitlab/custom)"`
+	AuthType        string       `json:"auth_type" jsonschema:"description=Authentication method (token/ssh/github_app)"`
+	InstallationID  int64        `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
+	RepoOwner       string       `json:"repo_owner,omitempty" jsonschema:"description=Repository owner"`
+	RepoName        string       `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
+	Branch          string       `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
+	SyncStatus      string       `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	LastSyncFailure *SyncFailure `json:"last_sync_failure,omitempty" jsonschema:"description=Cause of the last failed sync"`
+	Created         apidto.Time  `json:"created" jsonschema:"description=Remote creation Unix timestamp"`
+	LastSync        apidto.Time  `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
 }
 
 // GitHubAppRepoResponse represents a GitHub repository from App installation.
@@ -397,9 +397,18 @@ type ListGitHubAppReposResponse struct {
 
 // GitSyncStatusResponse is a response containing sync status.
 type GitSyncStatusResponse struct {
-	SyncStatus    string      `json:"sync_status" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	LastSync      apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
-	LastSyncError string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
+	SyncStatus      string       `json:"sync_status" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	LastSync        apidto.Time  `json:"last_sync,omitzero" jsonschema:"description=Last synchronization Unix timestamp"`
+	LastSyncFailure *SyncFailure `json:"last_sync_failure,omitempty" jsonschema:"description=Cause of the last failed sync"`
+}
+
+// SyncFailure is the cause of a workspace's last failed Git sync. Code and
+// Details explain it as an [Error] does; Output is diagnostics only.
+type SyncFailure struct {
+	Operation string         `json:"operation" jsonschema:"description=Failed sync operation (push/pull)"`
+	Code      ErrorCode      `json:"code" jsonschema:"description=Error code that explains the failure"`
+	Details   map[string]any `json:"details,omitempty" jsonschema:"description=Code-specific details, such as the quota resource and limit"`
+	Output    string         `json:"output,omitempty" jsonschema:"description=Untranslated Git output of a remote or conflict failure"`
 }
 
 // GitHubAppInstallationResponse represents a GitHub App installation.

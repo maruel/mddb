@@ -24,7 +24,9 @@ export type ErrorCode =
   | "EMAIL_IN_USE"
   | "EMAIL_NOT_VERIFIED"
   | "QUOTA_EXCEEDED"
-  | "PAYLOAD_TOO_LARGE";
+  | "PAYLOAD_TOO_LARGE"
+  | "REMOTE_FAILED"
+  | "UNSUPPORTED_CONTENT";
 /**
  * Supported values.
  */
@@ -52,6 +54,8 @@ export const ErrorCodeEmailInUse = "EMAIL_IN_USE";
 export const ErrorCodeEmailNotVerified = "EMAIL_NOT_VERIFIED";
 export const ErrorCodeQuotaExceeded = "QUOTA_EXCEEDED";
 export const ErrorCodePayloadTooLarge = "PAYLOAD_TOO_LARGE";
+export const ErrorCodeRemoteFailed = "REMOTE_FAILED";
+export const ErrorCodeUnsupportedContent = "UNSUPPORTED_CONTENT";
 
 export type EventAspect =
   | "assets"
@@ -696,6 +700,17 @@ export interface WorkspaceSettings {
   git_auto_push: boolean;
 }
 
+/**
+ * SyncFailure is the cause of a workspace's last failed Git sync. Code and
+ * Details explain it as an `Error` does; Output is diagnostics only.
+ */
+export interface SyncFailure {
+  operation: string;
+  code: ErrorCode;
+  details?: { [key: string]: unknown};
+  output?: string;
+}
+
 /** GitRemoteResponse is the API representation of a git remote. */
 export interface GitRemoteResponse {
   workspace_id: string;
@@ -707,7 +722,7 @@ export interface GitRemoteResponse {
   repo_name?: string;
   branch?: string;
   sync_status?: string;
-  last_sync_error?: string;
+  last_sync_failure?: SyncFailure;
   created: Date;
   last_sync?: Date;
 }
@@ -782,7 +797,7 @@ export interface UpdateGitRemoteRequest {
 export interface GitSyncStatusResponse {
   sync_status: string;
   last_sync?: Date;
-  last_sync_error?: string;
+  last_sync_failure?: SyncFailure;
 }
 
 /** SetupGitHubAppRemoteRequest is a request to configure a GitHub App-based remote. */

@@ -132,18 +132,18 @@ func workspaceToResponse(w *identityv1.Workspace, memberCount int, parentLimits 
 
 func gitRemoteToResponse(wsID ksid.ID, g *identityv1.GitRemote) *dto.GitRemoteResponse {
 	return &dto.GitRemoteResponse{
-		WorkspaceID:    wsID,
-		URL:            g.URL,
-		Type:           g.Type,
-		AuthType:       g.AuthType,
-		InstallationID: g.InstallationID,
-		RepoOwner:      g.RepoOwner,
-		RepoName:       g.RepoName,
-		Branch:         g.Branch,
-		SyncStatus:     g.SyncStatus,
-		LastSyncError:  g.LastSyncError,
-		Created:        g.Created,
-		LastSync:       g.LastSync,
+		WorkspaceID:     wsID,
+		URL:             g.URL,
+		Type:            g.Type,
+		AuthType:        g.AuthType,
+		InstallationID:  g.InstallationID,
+		RepoOwner:       g.RepoOwner,
+		RepoName:        g.RepoName,
+		Branch:          g.Branch,
+		SyncStatus:      g.SyncStatus,
+		LastSyncFailure: syncFailureToResponse(&g.LastSyncFailure),
+		Created:         g.Created,
+		LastSync:        g.LastSync,
 	}
 }
 
@@ -620,4 +620,13 @@ func userWithMembershipsToResponse(uwm *userWithMemberships) *dto.UserResponse {
 	}
 
 	return resp
+}
+
+// syncFailureToResponse returns the API form of f, or nil when no sync failed.
+// A failure recorded as LastSyncError alone has no cause to report.
+func syncFailureToResponse(f *identityv1.SyncFailure) *dto.SyncFailure {
+	if f.Code == "" {
+		return nil
+	}
+	return &dto.SyncFailure{Operation: f.Operation, Code: dto.ErrorCode(f.Code), Details: f.Details, Output: f.Output}
 }

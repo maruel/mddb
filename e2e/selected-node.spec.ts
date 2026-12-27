@@ -52,7 +52,7 @@ test("a deep-linked document survives delayed root preparation failure and retry
     } finally {
       release.resolve();
     }
-    await expect(page.getByRole("alert")).toContainText("Delayed roots unavailable");
+    await expect(page.getByRole("alert")).toContainText("Could not load. It was not found. It may have been deleted.");
     await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Recovered child");
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);

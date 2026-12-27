@@ -18,7 +18,9 @@ test("a signed-in account requests a new link from a failed one", async ({ page,
   await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/");
   // The e2e server has no SMTP server, so it refuses to send.
   await page.getByRole("button", { name: "Send verification email" }).click();
-  await expect(page.getByRole("alert").nth(1)).toHaveText("This feature is not yet available");
+  await expect(page.getByRole("alert").nth(1)).toHaveText(
+    "Could not send the email. This server does not support this feature.",
+  );
   await page.reload();
   await expect(page).not.toHaveURL(/verify-email/);
 });

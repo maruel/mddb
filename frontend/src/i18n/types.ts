@@ -1,6 +1,8 @@
 // Type definitions for internationalization (dictionaries and locales).
 
 import type { VoiceMessages } from "@gomodedev/gomode/web/VoiceMessages";
+import type { ErrorCode } from "@sdk/types.gen";
+import type { ErrorAction } from "./errors";
 
 // Supported locales
 export type Locale = "en" | "fr" | "de" | "es";
@@ -74,7 +76,6 @@ export interface Dictionary {
     expires: string;
     sessions: string;
     signOutSession: string;
-    sessionsError: string;
     start: string;
     approvalTitle: string;
   };
@@ -95,20 +96,6 @@ export interface Dictionary {
     loginWithGoogle: string;
     loginWithMicrosoft: string;
     loginWithGitHub: string;
-    invalidCredentials: string;
-    invalidEmail: string;
-    passwordRules: string;
-    oauthErrors: {
-      default: string;
-      CONFLICT: string;
-      EMAIL_IN_USE: string;
-      EMAIL_NOT_VERIFIED: string;
-      EXPIRED: string;
-      INVALID_PROVIDER: string;
-      OAUTH_ERROR: string;
-      QUOTA_EXCEEDED: string;
-      RATE_LIMITED: string;
-    };
   };
 
   invitations: {
@@ -119,9 +106,7 @@ export interface Dictionary {
     accessCheckFailed: string;
     returnToInvitation: string;
     verifyWithProvider: string;
-    providerLinkFailed: string;
 
-    loadFailed: string;
     retry: string;
     recipient: string;
     recipientHint: string;
@@ -137,13 +122,11 @@ export interface Dictionary {
     grantsRole: string;
     boundTo: string;
     bearerHint: string;
-    unavailable: string;
     signedInAs: string;
     verifiedRecipientRequired: string;
     accept: string;
     changeAccount: string;
     manageAccount: string;
-    failedToAccept: string;
     openFailed: string;
   };
 
@@ -156,17 +139,10 @@ export interface Dictionary {
     resend: string;
     sent: string;
     notVerified: string;
-    errors: {
-      default: string;
-      CONFLICT: string;
-      EXPIRED: string;
-      MISSING_FIELD: string;
-      NOT_FOUND: string;
-      RATE_LIMITED: string;
-    };
   };
 
   editor: {
+    unsupportedFileType: string;
     overlapNavigation: string;
     unresolvedOverlaps: string;
     previousOverlap: string;
@@ -199,7 +175,6 @@ export interface Dictionary {
     saveUnknown: string;
     copyDraft: string;
     reloadLatest: string;
-    copyFailed: string;
     titlePlaceholder: string;
     contentPlaceholder: string;
     unsaved: string;
@@ -343,7 +318,6 @@ export interface Dictionary {
     // Linking feedback
     accountLinked: string;
     accountUnlinked: string;
-    linkingFailed: string;
     // Workspace tab
     workspaceSettings: string;
     adminOnlyWorkspace: string;
@@ -385,7 +359,6 @@ export interface Dictionary {
     syncStatusSyncing: string;
     syncStatusError: string;
     syncStatusConflict: string;
-    conflictMessage: string;
     branchColumn: string;
     statusColumn: string;
     // Roles
@@ -511,36 +484,45 @@ export interface Dictionary {
     calendarNotAvailable: string;
   };
 
-  errors: {
-    BAD_REQUEST: string;
-    MISSING_FIELD: string;
-    INVALID_FORMAT: string;
-    NOT_FOUND: string;
-    NODE_NOT_FOUND: string;
-    TABLE_NOT_FOUND: string;
-    FILE_NOT_FOUND: string;
-    STORAGE_ERROR: string;
-    INTERNAL_ERROR: string;
-    NOT_IMPLEMENTED: string;
-    CONFLICT: string;
-    UNAUTHORIZED: string;
-    FORBIDDEN: string;
-    CANNOT_UNLINK_ONLY_AUTH: string;
-    EMAIL_IN_USE: string;
-    EMAIL_NOT_VERIFIED: string;
-    EXPIRED: string;
-    INVALID_PROVIDER: string;
-    OAUTH_ERROR: string;
-    PAYLOAD_TOO_LARGE: string;
-    PROVIDER_ALREADY_LINKED: string;
-    PROVIDER_NOT_LINKED: string;
-    QUOTA_EXCEEDED: string;
-    RATE_LIMITED: string;
+  /**
+   * The cause of each ErrorCode and failure kind, the sentence of each ErrorAction, and the overrides of each
+   * ErrorFlow; errorMessage in errors.ts combines them.
+   */
+  errors: Record<ErrorCode, string> & {
     unknown: string;
-    sessionExpired: string;
-    titleRequired: string;
-    failedToLoad: string;
-    failedToSave: string;
+    network: string;
+    timeout: string;
+    serverUnavailable: string;
+    rateLimitedWait: string;
+    payloadTooLargeLimit: string;
+    unsupportedContentPath: string;
+    actions: Record<ErrorAction, string>;
+    /** QUOTA_EXCEEDED by the resource its details name. */
+    quota: {
+      assetBytes: string;
+      columnsPerTable: string;
+      guestsPerOrg: string;
+      membersPerOrg: string;
+      membersPerWorkspace: string;
+      organizationStorage: string;
+      organizations: string;
+      organizationsPerUser: string;
+      pages: string;
+      recordsPerTable: string;
+      storageBytes: string;
+      tablesPerWorkspace: string;
+      totalStorage: string;
+      users: string;
+      workspaces: string;
+      workspacesPerOrg: string;
+    };
+    oauth: Partial<Record<ErrorCode, string>>;
+    password: Partial<Record<ErrorCode, string>>;
+    register: { fields: Record<string, string> };
+    signIn: Partial<Record<ErrorCode, string>> & { fields: Record<string, string> };
+    verifyEmail: Partial<Record<ErrorCode, string>>;
+    invitation: Partial<Record<ErrorCode, string>>;
+    sync: Partial<Record<ErrorCode, string>>;
     recordDraft: string;
     recordHistoryConflict: string;
     recordYourChanges: string;
@@ -548,22 +530,9 @@ export interface Dictionary {
     recordReview: string;
     recordReplace: string;
     recordDiscard: string;
-    viewRecovery: string;
+    viewSaveFailed: string;
     discardViewChanges: string;
-    failedToDelete: string;
-    failedToCreate: string;
-    failedToSwitch: string;
-    failedToInvite: string;
-    failedToUpdateRole: string;
-    failedToAddRemote: string;
-    failedToRemoveRemote: string;
-    failedToMove: string;
-    pushFailed: string;
-    pullFailed: string;
     autoSaveFailed: string;
-    noAccessToOrg: string;
-    noAccessToWs: string;
-    failedToRemoveMember: string;
   };
 
   success: {

@@ -6,6 +6,7 @@ import { useNotifications } from "../../contexts/NotificationContext";
 import { useI18n } from "../../i18n";
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import styles from "./NotificationSettings.module.css";
+import { Alert } from "../shared";
 
 const NOTIFICATION_TYPES = [
   "org_invite",
@@ -27,7 +28,7 @@ const TYPE_LABEL_KEYS: Record<string, string> = {
 
 export default function NotificationSettings() {
   const host = useHostMode();
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { api } = useAuth();
   const { pushEnabled, enablePush, disablePush } = useNotifications();
   const [prefs, setPrefs] = createSignal<NotificationPrefsDTO | null>(null);
@@ -42,7 +43,7 @@ export default function NotificationSettings() {
       const data = await api().getNotificationPrefs();
       setPrefs(data);
     } catch (err) {
-      setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "load" }));
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export default function NotificationSettings() {
     } catch (err) {
       // Revert
       setPrefs(p);
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setSaving(false);
     }
@@ -104,7 +105,7 @@ export default function NotificationSettings() {
     <section class={styles.section}>
       <h3>{t("notifications.preferences")}</h3>
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
 
       <Show when={host.browserNotificationsEnabled()}>

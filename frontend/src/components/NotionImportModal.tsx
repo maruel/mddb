@@ -2,7 +2,7 @@
 
 import { createSignal, createUniqueId, Show, onCleanup } from "solid-js";
 import { useI18n } from "../i18n";
-import { Button, Dialog } from "./shared";
+import { Alert, Button, Dialog } from "./shared";
 import styles from "./NotionImportModal.module.css";
 
 export interface NotionImportData {
@@ -18,7 +18,7 @@ interface NotionImportModalProps {
 const NOTION_INTEGRATION_URL = "https://www.notion.so/profile/integrations/form/new-integration";
 
 export default function NotionImportModal(props: NotionImportModalProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -44,7 +44,7 @@ export default function NotionImportModal(props: NotionImportModalProps) {
       }
       if ((await props.onOpen(id)) && !disposed) props.onClose();
     } catch (err) {
-      if (!disposed) setError(String(err));
+      if (!disposed) setError(errorMessage(err, { action: startedId() === null ? "import" : "switchWorkspace" }));
     } finally {
       if (!disposed) setLoading(false);
     }
@@ -63,7 +63,7 @@ export default function NotionImportModal(props: NotionImportModalProps) {
         <p>{t("notionImport.description")}</p>
       </header>
 
-      <Show when={error()}>{(message) => <div class={styles.error}>{message()}</div>}</Show>
+      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
       <Show when={startedId()}>
         <p role="status">{t("notionImport.started")}</p>
       </Show>

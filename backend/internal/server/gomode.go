@@ -30,6 +30,7 @@ import (
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
+	"github.com/maruel/mddb/backend/internal/server/errmap"
 	"github.com/maruel/mddb/backend/internal/server/handlers"
 	"github.com/maruel/mddb/backend/internal/server/mcpschema"
 	"github.com/maruel/mddb/backend/internal/server/ratetier"
@@ -837,7 +838,7 @@ func (m *workspaceRegistry) listNodes(ctx context.Context, req *mcp.ToolRequest[
 // and details of the HTTP error response for err, and logs a server error in
 // full with the HTTP request ID.
 func mutationToolError(ctx context.Context, err error) mcp.ToolResult[mcpschema.WriteNodeOutput] {
-	api := handlers.ClientError(err)
+	api := errmap.Of(err)
 	if api.Status >= http.StatusInternalServerError {
 		rid, _ := ctx.Value(goModeHTTPRequestIDKey{}).(string)
 		slog.ErrorContext(ctx, "MCP write error", "err", err, "code", api.Code, "rid", rid)

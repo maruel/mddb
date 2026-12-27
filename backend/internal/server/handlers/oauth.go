@@ -26,6 +26,7 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
+	"github.com/maruel/mddb/backend/internal/server/errmap"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
 	"github.com/maruel/mddb/backend/internal/utils"
 	"golang.org/x/oauth2"
@@ -262,8 +263,9 @@ func (h *OAuthHandler) LoginRedirect(w http.ResponseWriter, r *http.Request) {
 //
 // The browser navigates here from the provider, so every outcome is a
 // redirect: a login returns to its destination and a link to the profile
-// settings. A failure carries its [dto.ErrorCode] in oauthErrorParam to the page
-// that started the flow. Declining at the provider returns there without one.
+// settings. A failure carries its [dto.ErrorCode] in the "error" query
+// parameter to the page that started the flow. Declining at the provider
+// returns there without one.
 func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	// The state cookie is single use: clear it whatever the outcome.
 	http.SetCookie(w, h.stateCookie("", -1))
@@ -516,31 +518,18 @@ func (h *OAuthHandler) link(ctx context.Context, userID ksid.ID, provider identi
 }
 
 const (
-	// oauthErrorParam carries the dto.ErrorCode of a failed browser OAuth flow
-	// to the page that displays it.
-	oauthErrorParam     = "oauth_error"
 	loginPath           = "/login"
 	profileSettingsPath = "/settings/user"
 )
 
 // redirectOAuthError ends a browser OAuth navigation at dest, a rooted path,
-// with the code of err in oauthErrorParam. A browser navigation renders a JSON
-// error body as raw text, so the app explains the failure instead. The code
-// defaults to dto.ErrorCodeInternal; err itself only reaches the log.
+// with the code of err; see [redirectError].
 func redirectOAuthError(w http.ResponseWriter, r *http.Request, dest string, err error) {
-	code := dto.ErrorCodeInternal
-	if e, ok := errors.AsType[*dto.Error](err); ok {
-		code = e.Code
-	}
-	slog.WarnContext(r.Context(), "OAuth: sign-in failed", "err", err, "code", code, "rid", r.Header.Get("X-Request-ID"))
 	u, perr := url.Parse(dest)
 	if perr != nil {
 		u = &url.URL{Path: loginPath}
 	}
-	q := u.Query()
-	q.Set(oauthErrorParam, string(code))
-	u.RawQuery = q.Encode()
-	http.Redirect(w, r, u.String(), http.StatusSeeOther) //nolint:gosec // G710: dest is a constant path or a loginReturnPath result.
+	redirectError(w, r, u, "OAuth: sign-in failed", err)
 }
 
 // loginErrorPath returns the page that reports a failed login to next. The
@@ -727,7 +716,7 @@ func finishOAuthLogin(svc *Services, cfg *Config, w http.ResponseWriter, r *http
 			}
 			user, err = svc.User.Create(email, password, info.Name, cfg.Snapshot().Quotas.MaxUsers)
 			if err != nil {
-				return StorageError(dto.InternalWithError("user_creation", err))
+				return errmap.Of(dto.InternalWithError("user_creation", err))
 			}
 		}
 

@@ -335,10 +335,14 @@ func (r *GoGitRepo) Push(ctx context.Context, remoteName, branch string) error {
 	}
 
 	refSpec := config.RefSpec(fmt.Sprintf("refs/heads/%s:refs/heads/%s", branch, branch))
-	return remote.PushContext(ctx, &gogit.PushOptions{
+	err = remote.PushContext(ctx, &gogit.PushOptions{
 		RemoteName: remoteName,
 		RefSpecs:   []config.RefSpec{refSpec},
 	})
+	if err == nil || errors.Is(err, gogit.NoErrAlreadyUpToDate) {
+		return nil
+	}
+	return &RemoteError{Op: "push", Err: err}
 }
 
 // Fetch fetches from a remote repository.
@@ -361,10 +365,10 @@ func (r *GoGitRepo) Fetch(ctx context.Context, remoteName, branch string) error 
 	}
 	_ = remote
 	err = r.repo.FetchContext(ctx, opts)
-	if errors.Is(err, gogit.NoErrAlreadyUpToDate) {
+	if err == nil || errors.Is(err, gogit.NoErrAlreadyUpToDate) {
 		return nil
 	}
-	return err
+	return &RemoteError{Op: "fetch", Err: err}
 }
 
 // Pull fetches branch and fast-forwards to it; [Repository.Pull] defines the
@@ -431,7 +435,7 @@ func (r *GoGitRepo) Pull(ctx context.Context, remoteName, branch string) (bool, 
 	}
 	for _, c := range changes {
 		if m := c.To.TreeEntry.Mode; m == filemode.Symlink || m == filemode.Submodule {
-			return false, fmt.Errorf("fetched %s at %s, published nothing: %s is a link or submodule", ref, remote.Hash, c.To.Name)
+			return false, &UnsupportedEntryError{Ref: ref, Path: c.To.Name}
 		}
 	}
 	w, err := r.repo.Worktree()

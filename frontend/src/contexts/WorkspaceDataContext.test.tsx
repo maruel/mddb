@@ -144,6 +144,11 @@ function mount(path: string, toolsInitiallyMounted: boolean) {
   return () => setTools(true);
 }
 const empty = () => wireResponse({ nodes: [] });
+// The preparation failure that a NOT_FOUND response leaves.
+const notFound = "Could not load. It was not found. It may have been deleted.";
+// Provisioning and the welcome page report a failed creation.
+const notCreated = "Could not create. It was not found. It may have been deleted.";
+
 describe("WorkspaceDataContext", () => {
   beforeEach(() => {
     user = account;
@@ -293,7 +298,7 @@ describe("WorkspaceDataContext", () => {
     expect(data.ready()).toBe(true);
     await expect(data.prepareWorkspace()).resolves.toEqual([node("current")]);
     await expect(data.refreshRoots()).rejects.toThrow("Refresh unavailable");
-    expect(data.preparationError()).toContain("Refresh unavailable");
+    expect(data.preparationError()).toBe(notFound);
     expect(rootRequests).toHaveLength(2);
     rootResponses.push(empty());
     await data.retryPreparation();
@@ -305,7 +310,7 @@ describe("WorkspaceDataContext", () => {
   it("requires explicit retry after failure and queues invalidated canonical reads under the same owner", async () => {
     rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
     mount("/settings/user", true);
-    await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
+    await waitFor(() => expect(data.preparationError()).toBe(notFound));
     await expect(data.prepareWorkspace()).rejects.toThrow("Roots unavailable");
     await expect(data.refreshRoots()).rejects.toThrow("Roots unavailable");
     expect(rootRequests).toHaveLength(1);
@@ -336,7 +341,7 @@ describe("WorkspaceDataContext", () => {
       user = { ...account, workspace_role: WSRoleAdmin };
       rootResponses.push(wireResponse({ error: { code: "NOT_FOUND", message: "Roots unavailable" } }, { status: 404 }));
       mount(initial === "workspace" ? "/w/@workspace" : "/settings/user", true);
-      await waitFor(() => expect(data.preparationError()).toContain("Roots unavailable"));
+      await waitFor(() => expect(data.preparationError()).toBe(notFound));
       const failure = data.preparationError();
       rootResponses.push(empty());
       if (initial === "settings") {
@@ -404,7 +409,7 @@ describe("WorkspaceDataContext", () => {
       welcomeResponses.push(stage === "welcome" ? failure : wireResponse({ id: "welcome" }));
       if (stage === "final-read") rootResponses.push(failure);
       mount("/w/@workspace", true);
-      await waitFor(() => expect(data.preparationError()).toContain("Preparation unavailable"));
+      await waitFor(() => expect(data.preparationError()).toBe(stage === "welcome" ? notCreated : notFound));
       const error = data.preparationError();
       const reads = rootRequests.length;
       rootResponses.push(empty());
@@ -426,7 +431,7 @@ describe("WorkspaceDataContext", () => {
       wireResponse({ error: { code: "NOT_FOUND", message: "Provision unavailable" } }, { status: 404 }),
     );
     mount("/w/@workspace", true);
-    await waitFor(() => expect(data.preparationError()).toContain("Provision unavailable"));
+    await waitFor(() => expect(data.preparationError()).toBe(notCreated));
     const failure = data.preparationError();
     navigate("/settings/user");
     await waitFor(() => expect(window.location.pathname).toBe("/settings/user"));
@@ -483,7 +488,9 @@ describe("WorkspaceDataContext", () => {
         if (stage === "final-read") rootResponses.push(failure);
       }
       mount("/w/@workspace", true);
-      await waitFor(() => expect(data.preparationError()).toContain(`${stage} unavailable`));
+      await waitFor(() =>
+        expect(data.preparationError()).toBe(stage === "provision" || stage === "welcome" ? notCreated : notFound),
+      );
       const message = data.preparationError();
       workspace.setLoadError("Unrelated node failure");
       expect(workspace.loadError()).toBe("Unrelated node failure");

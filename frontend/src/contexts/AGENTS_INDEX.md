@@ -9,6 +9,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `EventSourceContext.test.tsx`: Tests workspace event delivery, SSE connection recovery, and identity refresh after access changes.
 - `EventSourceContext.tsx`: Owns workspace event streams, the page's server revision, resumption, route recovery, heartbeat liveness, access-change identity refresh, and retired callback isolation.
 - `NotificationContext.tsx`: Provides session-owned notifications and browser push registration.
+- `RecordDraftContext.test.tsx`: Tests that a rejected record draft remembers which recovery step failed.
 - `RecordDraftContext.tsx`: Retains rejected record edits across workspace routes and owns revision-bound recovery.
 - `RecordsContext.tsx`: Records context providing table records CRUD and pagination.
 - `WorkspaceContext.test.tsx`: Tests selected-node and metadata ownership, root snapshots, local patches, and retired transports.

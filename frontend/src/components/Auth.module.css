@@ -81,14 +81,8 @@
   text-align: center;
 }
 
-.error {
-  padding: var(--s-3);
+.alert {
   margin-bottom: var(--s-3);
-  font-size: 0.85rem;
-  color: var(--c-text-danger);
-  text-align: center;
-  background: var(--c-surface-danger);
-  border-radius: var(--radius-md);
 }
 
 .toggle {

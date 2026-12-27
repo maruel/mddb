@@ -225,7 +225,7 @@ test("failed subpage creation reports failure and a retry retains the draft and 
     await expect(page.getByTestId("slash-command-menu")).toBeVisible();
     await page.keyboard.press("Enter");
     if (attempt === "failure") {
-      await expect(page.getByText("Subpage creation rejected", { exact: false })).toBeVisible();
+      await expect(page.getByRole("alert")).toContainText("Could not create. The request was invalid.");
       await expect(title).toHaveValue("Private parent draft");
       expect((await ws.listNodeChildren(source.id)).nodes).toHaveLength(0);
     }

@@ -36,16 +36,14 @@ declare const classes: {
   readonly "noHistory": string;
   readonly "nodeContent": string;
   readonly "preparationError": string;
-  readonly "preparationMessage": string;
-  readonly "preparationRetry": string;
   readonly "previewContent": string;
   readonly "previewHeader": string;
   readonly "previewInfo": string;
   readonly "previewMeta": string;
   readonly "previewPane": string;
   readonly "recordDraft": string;
-  readonly "recordDraftActions": string;
   readonly "recordDraftButton": string;
+  readonly "recordDraftComparison": string;
   readonly "recordDraftContent": string;
   readonly "saveErrorIndicator": string;
   readonly "savedIndicator": string;
@@ -58,6 +56,5 @@ declare const classes: {
   readonly "userInfo": string;
   readonly "viewBar": string;
   readonly "viewBarAddField": string;
-  readonly "viewError": string;
 };
 export default classes;

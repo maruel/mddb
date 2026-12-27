@@ -12,7 +12,7 @@ interface Props {
 }
 
 export default function PasswordSection(props: Props) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { api } = useAuth();
   const captureScope = useAuthScope();
 
@@ -49,7 +49,7 @@ export default function PasswordSection(props: Props) {
       // Reload to update has_password state
       window.location.reload();
     } catch (err) {
-      props.onError(`${t("errors.failedToSave")}: ${String(err)}`);
+      props.onError(errorMessage(err, { action: "save", flow: "password" }));
     } finally {
       setLoading(false);
     }

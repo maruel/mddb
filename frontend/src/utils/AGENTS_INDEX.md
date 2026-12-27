@@ -8,6 +8,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `debounce.ts`: Utility function for debouncing function calls.
 - `markdown-utils.test.ts`: Unit tests for markdown link conversion utilities.
 - `markdown-utils.ts`: Utility functions for extracting information from markdown content.
-- `oauthErrors.ts`: Explains the OAuth failure that the server's callback reports in the oauth_error query parameter.
 - `urls.test.ts`: Tests the local invitation return destination accepted by account settings.
 - `urls.ts`: URL construction utilities for consistent routing.

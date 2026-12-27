@@ -37,7 +37,7 @@ test("workspace quota rejection shows at once, preserves saved data and allows s
   // have sent three more over seven seconds first.
   await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).toBeVisible();
   await expect(page.getByTestId("workspace-feedback")).toContainText(
-    "Auto-save failed: Error: Quota exceeded: maximum 0 storage bytes allowed",
+    "Could not save automatically. This workspace reached its storage limit: 0 B.",
   );
   expect(saves()).toBe(1);
   expect((await ws.getNode(source.id)).title).toBe("Original title with room to shrink");
@@ -69,7 +69,7 @@ test("an organization storage pool rejects a write that fits its workspace", asy
   await title.fill("A much larger title that exceeds the organization storage pool and must remain a draft");
   await expect(page.getByRole("status").filter({ hasText: "Auto-save failed" })).toBeVisible();
   await expect(page.getByTestId("workspace-feedback")).toContainText(
-    "Auto-save failed: Error: Quota exceeded: maximum 1 organization storage allowed",
+    "Could not save automatically. This organization reached its storage limit: 1 B.",
   );
   expect(saves()).toBe(1);
   expect((await ws.getNode(source.id)).title).toBe("Pooled title with room to shrink");
@@ -97,7 +97,9 @@ test("an organization at its workspace limit refuses another until the limit ris
   const creations = countRequests(page, "POST", "/workspaces");
   await create.click();
   await expect(
-    dialog.getByText("Error: Quota exceeded: maximum 1 workspaces per org allowed", { exact: true }),
+    dialog.getByRole("alert").getByText("Could not create. This organization reached its workspace limit: 1.", {
+      exact: true,
+    }),
   ).toBeVisible();
   expect(creations()).toBe(1);
   expect((await org.getOrganization()).workspace_count).toBe(1);

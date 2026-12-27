@@ -345,6 +345,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(editor.title()).toBe("Original"));
     let finish!: (value: boolean) => void;
     const upload = editor.runAsyncEdit(
+      "upload",
       () =>
         new Promise<boolean>((resolve) => {
           finish = resolve;
@@ -433,7 +434,7 @@ describe("EditorContext", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("reports a quota refusal as a definite failure with the server's reason", async () => {
+  it("reports a quota refusal as a definite failure with the exhausted quota", async () => {
     mount();
     await waitFor(() => expect(editor.title()).toBe("Original"));
     editor.handleTitleChange("Grown draft");
@@ -450,7 +451,11 @@ describe("EditorContext", () => {
     );
     expect(await saving).toBe(false);
     expect(editor.saveIssue()).toBeNull();
-    await waitFor(() => expect(workspace.saveError()).toContain("Quota exceeded: maximum 0 storage bytes allowed"));
+    await waitFor(() =>
+      expect(workspace.saveError()).toBe(
+        "Could not save automatically. This workspace reached its storage limit: 0 B.",
+      ),
+    );
     expect(editor.title()).toBe("Grown draft");
     expect(calls).toHaveLength(1);
   });
@@ -852,7 +857,7 @@ describe("EditorContext", () => {
     await waitFor(() => expect(parentReads).toBe(2));
     failing.reject(new TypeError("Ancestor connection lost"));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("Breadcrumb refresh failed", expect.any(TypeError)));
-    expect(workspace.loadError()).toContain("Ancestor connection lost");
+    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
     expect(workspace.breadcrumbPath().map((entry) => entry.title)).toEqual(["Complete parent", "Original"]);
     expect(editor.content()).toBe("Private body");
     refreshing = false;
@@ -1195,7 +1200,11 @@ describe("EditorContext", () => {
     await waitFor(() => expect(editor.title()).toBe("Original"));
     let finish!: (applied: boolean) => void;
     const afterSave = vi.fn();
-    const pending = editor.runAsyncEdit(() => new Promise<boolean>((resolve) => (finish = resolve)), afterSave);
+    const pending = editor.runAsyncEdit(
+      "upload",
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+      afterSave,
+    );
     await waitFor(() => expect(editor.asyncEditPending()).toBe(true));
     latest = node("one", "Reloaded title", "c".repeat(64));
     await workspace.loadNode("one", { refresh: true });
@@ -1376,7 +1385,7 @@ describe("EditorContext", () => {
     const gate = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const editing = editor.runAsyncEdit(async () => {
+    const editing = editor.runAsyncEdit("upload", async () => {
       await gate;
       editor.handleContentChange("Inserted reference");
       return true;
@@ -1407,6 +1416,7 @@ describe("EditorContext", () => {
       finish = resolve;
     });
     const editing = editor.runAsyncEdit(
+      "upload",
       async () => {
         await gate;
         editor.handleContentChange("Inserted while reviewing");
@@ -1708,7 +1718,7 @@ describe("EditorContext", () => {
       const insertion = new Promise<void>((resolve) => {
         finish = resolve;
       });
-      const editing = editor.runAsyncEdit(async () => {
+      const editing = editor.runAsyncEdit("upload", async () => {
         await insertion;
         editor.handleContentChange("Inserted reference");
         return true;

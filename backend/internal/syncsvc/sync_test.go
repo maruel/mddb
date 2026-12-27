@@ -5,9 +5,11 @@ package syncsvc
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -202,8 +204,12 @@ func TestService(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r := got.GitRemote; r.SyncStatus != "error" || !strings.Contains(r.LastSyncError, "workspace storage bytes quota exceeded") || !r.LastSync.IsZero() {
-				t.Fatalf("sync status %q, error %q, last sync %v", r.SyncStatus, r.LastSyncError, r.LastSync)
+			// The cause keeps its code and quota for the app to explain.
+			// The details compare as text: a stored number decodes as float64.
+			r := got.GitRemote
+			wantDetails := fmt.Sprint(map[string]any{"resource": "storage bytes", "limit": used - 1})
+			if f := r.LastSyncFailure; r.SyncStatus != "error" || f.Operation != "pull" || f.Code != "QUOTA_EXCEEDED" || fmt.Sprint(f.Details) != wantDetails || f.Output != "" || !r.LastSync.IsZero() {
+				t.Fatalf("sync status %q, failure %+v, last sync %v", r.SyncStatus, r.LastSyncFailure, r.LastSync)
 			}
 
 			// Raising the ceiling lets the pull start.
@@ -222,7 +228,7 @@ func TestService(t *testing.T) {
 
 			// Conflicting local and remote edits report a conflict.
 			for dir, body := range map[string]string{wsDir: "local", remote: "remote"} {
-				if err := os.WriteFile(filepath.Join(dir, filepath.Base(page), "index.md"), []byte(body), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, filepath.Base(page), "index.md"), []byte("---\ntitle: Pulled\n---\n\n"+body), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				gitCLI(dir, "commit", "-q", "-am", body)
@@ -232,6 +238,10 @@ func TestService(t *testing.T) {
 			}
 			if got, err = wsSvc.Get(ws.ID); err != nil || got.GitRemote.SyncStatus != "conflict" {
 				t.Fatalf("sync status after a conflict: %+v, %v", got.GitRemote, err)
+			}
+			if f := got.GitRemote.LastSyncFailure; f.Operation != "pull" || f.Code != "CONFLICT" || f.Output == "" ||
+				fmt.Sprint(f.Details) != fmt.Sprint(map[string]any{"files": []any{}, "pages": []any{map[string]any{"id": filepath.Base(page), "title": "Pulled"}}}) {
+				t.Fatalf("conflict failure %+v", f)
 			}
 		})
 	})
@@ -322,7 +332,7 @@ func TestService(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		svc.setSyncStatus(ws.ID, "syncing", "")
+		svc.setSyncStatus(ws.ID, "syncing", identityv1.SyncFailure{})
 
 		ws, err = wsSvc.Get(ws.ID)
 		if err != nil {
@@ -332,7 +342,8 @@ func TestService(t *testing.T) {
 			t.Fatalf("expected syncing, got %s", ws.GitRemote.SyncStatus)
 		}
 
-		svc.setSyncStatus(ws.ID, "error", "something broke")
+		broke := identityv1.SyncFailure{Operation: "push", Code: "REMOTE_FAILED", Output: "something broke"}
+		svc.setSyncStatus(ws.ID, "error", broke)
 
 		ws, err = wsSvc.Get(ws.ID)
 		if err != nil {
@@ -341,8 +352,8 @@ func TestService(t *testing.T) {
 		if ws.GitRemote.SyncStatus != "error" {
 			t.Fatalf("expected error, got %s", ws.GitRemote.SyncStatus)
 		}
-		if ws.GitRemote.LastSyncError != "something broke" {
-			t.Fatalf("expected 'something broke', got %s", ws.GitRemote.LastSyncError)
+		if !reflect.DeepEqual(ws.GitRemote.LastSyncFailure, broke) {
+			t.Fatalf("failure %+v, want %+v", ws.GitRemote.LastSyncFailure, broke)
 		}
 	})
 
@@ -358,7 +369,7 @@ func TestService(t *testing.T) {
 		}
 
 		// Set error status first.
-		svc.setSyncStatus(ws.ID, "error", "old error")
+		svc.setSyncStatus(ws.ID, "error", identityv1.SyncFailure{Operation: "pull", Code: "REMOTE_FAILED", Output: "old error"})
 
 		// Update should clear error and set idle.
 		svc.updateLastSync(ws.ID)
@@ -370,8 +381,8 @@ func TestService(t *testing.T) {
 		if ws.GitRemote.SyncStatus != "idle" {
 			t.Fatalf("expected idle, got %s", ws.GitRemote.SyncStatus)
 		}
-		if ws.GitRemote.LastSyncError != "" {
-			t.Fatalf("expected empty error, got %s", ws.GitRemote.LastSyncError)
+		if f := ws.GitRemote.LastSyncFailure; !reflect.DeepEqual(f, identityv1.SyncFailure{}) {
+			t.Fatalf("expected no failure, got %+v", f)
 		}
 		if ws.GitRemote.LastSync.IsZero() {
 			t.Fatal("expected LastSync to be set")

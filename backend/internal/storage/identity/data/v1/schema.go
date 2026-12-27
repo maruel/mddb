@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"github.com/maruel/apisdkgen/apispec"
+	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
 )
 
@@ -28,5 +29,5 @@ var Storage = apispec.Storage{
 		reflect.TypeFor[WorkspaceInvitation](),
 		reflect.TypeFor[WorkspaceMembership](),
 	},
-	SpecialTypes: []apispec.SpecialType{storagev1.IDSchema},
+	SpecialTypes: []apispec.SpecialType{contentv1.AnySchema, storagev1.IDSchema},
 }

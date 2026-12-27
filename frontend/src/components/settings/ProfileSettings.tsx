@@ -7,10 +7,10 @@ import type { UserSettings, OrgMembershipResponse } from "@sdk/types.gen";
 import { OrgRoleAdmin, OrgRoleOwner } from "@sdk/types.gen";
 import { useAuth, useAuthScope } from "../../contexts";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
-import { IconButton } from "../shared";
+import { Alert, IconButton } from "../shared";
 import { useI18n, type Locale } from "../../i18n";
 import { settingsUrl, invitationReturnPath } from "../../utils/urls";
-import { OAUTH_ERROR_PARAM, oauthErrorMessage } from "../../utils/oauthErrors";
+import { useNavigationError } from "../../hooks/useNavigationError";
 import LinkedAccountsSection from "./LinkedAccountsSection";
 import SessionsSection from "./SessionsSection";
 import PasswordSection from "./PasswordSection";
@@ -20,7 +20,7 @@ import { EMAIL_VERIFIED_PARAM } from "../VerifyEmail";
 import styles from "./ProfileSettings.module.css";
 
 export default function ProfileSettings() {
-  const { t, setLocale } = useI18n();
+  const { t, setLocale, errorMessage } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const invitationReturn = createMemo(() => invitationReturnPath(new URLSearchParams(location.search).get("next")));
@@ -31,28 +31,26 @@ export default function ProfileSettings() {
   const [language, setLanguage] = createSignal("en");
 
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  // The OAuth link callback returns here with the code of a failed link.
+  const linkError = useNavigationError();
+  const [error, setError] = createSignal<string | null>(
+    linkError === null ? null : errorMessage(linkError, { action: "link", flow: "oauth" }),
+  );
   const [success, setSuccess] = createSignal<string | null>(null);
 
   // The OAuth link callback and a signed-in verification link return here with
-  // their outcome. Show it, and drop it from the URL so a reload does not repeat it.
+  // their success. Show it, and drop it from the URL so a reload does not repeat it.
   const [searchParams, setSearchParams] = useSearchParams<{
     oauth_linked?: string;
-    [OAUTH_ERROR_PARAM]?: string;
     [EMAIL_VERIFIED_PARAM]?: string;
   }>();
   onMount(() => {
     const linked = searchParams.oauth_linked;
-    const code = searchParams[OAUTH_ERROR_PARAM];
     const verified = searchParams[EMAIL_VERIFIED_PARAM];
     if (linked === "true") setSuccess(t("settings.accountLinked"));
     if (verified === "true") setSuccess(t("verifyEmail.verifiedTitle"));
-    if (typeof code === "string") setError(`${t("settings.linkingFailed")}: ${oauthErrorMessage(t, code)}`);
-    if (linked !== undefined || code !== undefined || verified !== undefined) {
-      setSearchParams(
-        { oauth_linked: undefined, [OAUTH_ERROR_PARAM]: undefined, [EMAIL_VERIFIED_PARAM]: undefined },
-        { replace: true },
-      );
+    if (linked !== undefined || verified !== undefined) {
+      setSearchParams({ oauth_linked: undefined, [EMAIL_VERIFIED_PARAM]: undefined }, { replace: true });
     }
   });
 
@@ -111,7 +109,7 @@ export default function ProfileSettings() {
 
       setSuccess(t("success.personalSettingsSaved") || "Personal settings saved successfully");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -123,9 +121,7 @@ export default function ProfileSettings() {
 
   return (
     <div class={styles.profile}>
-      <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
-      </Show>
+      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>
       </Show>

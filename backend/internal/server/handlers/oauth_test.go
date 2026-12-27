@@ -345,7 +345,7 @@ func (e *oauthTestEnv) wantVictimUntouched(t *testing.T) {
 // wantRefused checks that the login returned to the login page with code, and
 // that it created no account and signed in nobody.
 func (e *oauthTestEnv) wantRefused(t *testing.T, w *httptest.ResponseRecorder, code dto.ErrorCode) {
-	wantRedirect(t, w, "/login?oauth_error="+string(code))
+	wantRedirect(t, w, "/login?error="+string(code))
 	wantCleared(t, w)
 	e.wantVictimUntouched(t)
 	if n := e.svc.User.Count(); n != 2 {
@@ -359,7 +359,7 @@ func (e *oauthTestEnv) wantRefused(t *testing.T, w *httptest.ResponseRecorder, c
 // wantRejected checks that the callback returned to the login page as expired
 // before the token exchange and linked nothing to either account.
 func (e *oauthTestEnv) wantRejected(t *testing.T, w *httptest.ResponseRecorder) {
-	wantRedirect(t, w, "/login?oauth_error="+string(dto.ErrorCodeExpired))
+	wantRedirect(t, w, "/login?error="+string(dto.ErrorCodeExpired))
 	if n := e.fake.exchanges.Load(); n != 0 {
 		t.Errorf("token exchanges = %d, want 0", n)
 	}
@@ -490,7 +490,7 @@ func TestOAuthHandler(t *testing.T) {
 						}
 						state, cookie := authorizeState(t, w.Header().Get("Location")), stateCookie(t, w)
 						changed := strings.Replace(state, base64.RawURLEncoding.EncodeToString([]byte(returnPath)), base64.RawURLEncoding.EncodeToString([]byte("/other")), 1)
-						wantRedirect(t, e.callback(t, p, changed, cookie), "/login?oauth_error=EXPIRED")
+						wantRedirect(t, e.callback(t, p, changed, cookie), "/login?error=EXPIRED")
 						wantRedirect(t, e.callback(t, p, state, cookie), returnPath)
 					})
 				}
@@ -502,14 +502,14 @@ func TestOAuthHandler(t *testing.T) {
 					r.SetPathValue("provider", "google")
 					w := httptest.NewRecorder()
 					e.h.LoginRedirect(w, r)
-					wantRedirect(t, w, "/login?oauth_error=BAD_REQUEST")
+					wantRedirect(t, w, "/login?error=BAD_REQUEST")
 					if len(w.Result().Cookies()) != 0 {
 						t.Fatalf("unsafe destination cookies %v", w.Result().Cookies())
 					}
 					// Even signed state must pass validation before exchanging credentials.
 					state := loginStatePrefix + base64.RawURLEncoding.EncodeToString([]byte(path)) + ":nonce"
 					cookie := e.h.stateCookie(oauthserver.SignState(state, e.h.stateKey), oauthStateMaxAge)
-					wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, cookie), "/login?oauth_error=BAD_REQUEST")
+					wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, cookie), "/login?error=BAD_REQUEST")
 					if n := e.fake.exchanges.Load(); n != 0 {
 						t.Fatalf("unsafe signed destination exchanges = %d", n)
 					}
@@ -538,20 +538,20 @@ func TestOAuthHandler(t *testing.T) {
 			e.h.RejectCallback(w, r, limited)
 			return w
 		}
-		wantRedirect(t, start("/device?user_code=ABCD"), "/device?oauth_error=RATE_LIMITED&user_code=ABCD")
-		wantRedirect(t, start("//evil.example"), "/login?oauth_error=RATE_LIMITED")
+		wantRedirect(t, start("/device?user_code=ABCD"), "/device?error=RATE_LIMITED&user_code=ABCD")
+		wantRedirect(t, start("//evil.example"), "/login?error=RATE_LIMITED")
 
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/github/start?next="+url.QueryEscape("/device"), http.NoBody)
 		r.SetPathValue("provider", "github")
 		w := httptest.NewRecorder()
 		e.h.LoginRedirect(w, r)
 		w = callback(authorizeState(t, w.Header().Get("Location")), stateCookie(t, w))
-		wantRedirect(t, w, "/device?oauth_error=RATE_LIMITED")
+		wantRedirect(t, w, "/device?error=RATE_LIMITED")
 		wantCleared(t, w)
 
 		state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
-		wantRedirect(t, callback(state, c), "/settings/user?oauth_error=RATE_LIMITED")
-		wantRedirect(t, callback("unknown"), "/login?oauth_error=RATE_LIMITED")
+		wantRedirect(t, callback(state, c), "/settings/user?error=RATE_LIMITED")
+		wantRedirect(t, callback("unknown"), "/login?error=RATE_LIMITED")
 		if n := e.fake.exchanges.Load(); n != 0 {
 			t.Errorf("rejected callbacks exchanged %d codes", n)
 		}
@@ -737,7 +737,7 @@ func TestOAuthHandler(t *testing.T) {
 					}
 					state, cookie := authorizeState(t, out.RedirectURL), stateCookie(t, w)
 					var callback *httptest.ResponseRecorder
-					want := "/accept-invitation/ws?oauth_error=CONFLICT&token=secret"
+					want := "/accept-invitation/ws?error=CONFLICT&token=secret"
 					if failure == "cancelled" {
 						q := url.Values{"state": {state}, "error": {"access_denied"}}
 						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, OAuthCallbackPath(identityv1.OAuthProviderGitHub)+"?"+q.Encode(), http.NoBody)
@@ -1096,8 +1096,8 @@ func TestOAuthHandler(t *testing.T) {
 					want  string
 				}{
 					{"declined", url.Values{"error": {"access_denied"}}, "/login"},
-					{"refused", url.Values{"error": {"server_error"}}, "/login?oauth_error=OAUTH_ERROR"},
-					{"missing code", url.Values{}, "/login?oauth_error=OAUTH_ERROR"},
+					{"refused", url.Values{"error": {"server_error"}}, "/login?error=OAUTH_ERROR"},
+					{"missing code", url.Values{}, "/login?error=OAUTH_ERROR"},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
 						t.Parallel()
@@ -1117,14 +1117,25 @@ func TestOAuthHandler(t *testing.T) {
 			t.Run("failure returns to the starting page", func(t *testing.T) {
 				t.Parallel()
 
-				e := newOAuthTestEnv(t, "http://localhost:8080")
-				e.fake.setEmail("new@example.com", false)
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/google/start?next=%2Fdevice%3Fuser_code%3DABCD", http.NoBody)
-				r.SetPathValue("provider", "google")
-				w := httptest.NewRecorder()
-				e.h.LoginRedirect(w, r)
-				state, c := authorizeState(t, w.Header().Get("Location")), stateCookie(t, w)
-				wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, c), "/device?oauth_error=EMAIL_NOT_VERIFIED&user_code=ABCD")
+				// The verify-email page's sign-in return keeps its own parameter
+				// beside the sign-in's code.
+				for next, want := range map[string]string{
+					"/device?user_code=ABCD": "/device?error=EMAIL_NOT_VERIFIED&user_code=ABCD",
+					"/verify-email?resend=1": "/verify-email?error=EMAIL_NOT_VERIFIED&resend=1",
+				} {
+					t.Run(next, func(t *testing.T) {
+						t.Parallel()
+
+						e := newOAuthTestEnv(t, "http://localhost:8080")
+						e.fake.setEmail("new@example.com", false)
+						r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/google/start?next="+url.QueryEscape(next), http.NoBody)
+						r.SetPathValue("provider", "google")
+						w := httptest.NewRecorder()
+						e.h.LoginRedirect(w, r)
+						state, c := authorizeState(t, w.Header().Get("Location")), stateCookie(t, w)
+						wantRedirect(t, e.callback(t, identityv1.OAuthProviderGoogle, state, c), want)
+					})
+				}
 			})
 			t.Run("link of an identity another account holds", func(t *testing.T) {
 				t.Parallel()
@@ -1132,7 +1143,7 @@ func TestOAuthHandler(t *testing.T) {
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				e.linkIdentity(t, e.victim, identityv1.OAuthProviderGitHub)
 				state, c := e.startLink(t, identityv1.OAuthProviderGitHub)
-				wantRedirect(t, e.callback(t, identityv1.OAuthProviderGitHub, state, c), "/settings/user?oauth_error=CONFLICT")
+				wantRedirect(t, e.callback(t, identityv1.OAuthProviderGitHub, state, c), "/settings/user?error=CONFLICT")
 				if ids := e.providerIDs(t, e.caller); len(ids) != 0 {
 					t.Errorf("caller identities = %v, want none", ids)
 				}
@@ -1142,7 +1153,7 @@ func TestOAuthHandler(t *testing.T) {
 
 				e := newOAuthTestEnv(t, "http://localhost:8080")
 				state, c := e.loginRedirect(t, identityv1.OAuthProviderGoogle)
-				wantRedirect(t, e.callback(t, "other", state, c), "/login?oauth_error=INVALID_PROVIDER")
+				wantRedirect(t, e.callback(t, "other", state, c), "/login?error=INVALID_PROVIDER")
 			})
 			t.Run("missing cookie", func(t *testing.T) {
 				t.Parallel()

@@ -3,8 +3,8 @@
 import { createContext, useContext, createSignal, createResource, type ParentComponent, type Accessor } from "solid-js";
 import * as i18n from "@solid-primitives/i18n";
 import type { Dictionary, Locale } from "./types";
-import type { ErrorCode } from "@sdk/types.gen";
 import { formatBytes } from "../utils/bytes";
+import { errorMessage, type ErrorMessageOptions } from "./errors";
 
 // Flatten the dictionary for dot-notation access
 type FlatDict = Record<string, string>;
@@ -30,7 +30,8 @@ interface I18nContextValue {
   locale: Accessor<Locale>;
   setLocale: (locale: Locale) => void;
   t: (key: string, args?: Record<string, string | number>) => string;
-  translateError: (code: ErrorCode | string) => string;
+  /** Returns the translated text for any error, prefixed by the failed action; see errors.ts. */
+  errorMessage: (err: unknown, options: ErrorMessageOptions) => string;
   /** Formats a byte count, such as a size limit, in the current language; see formatBytes. */
   formatBytes: (bytes: number) => string;
   ready: Accessor<boolean>;
@@ -56,33 +57,14 @@ export const I18nProvider: ParentComponent<{ initialLocale?: Locale }> = (props)
   // Expose whether translations are loaded
   const ready = () => dict.state === "ready";
 
-  // TODO: API errors reach the browser either as String(err), which is "Error: " plus the
-  // server's English message with storage limits in raw bytes (QUOTA_EXCEEDED for "storage
-  // bytes"), or as translateError(err.code), which drops the structured details: the
-  // QUOTA_EXCEEDED resource and limit, RATE_LIMITED retry_after_seconds,
-  // PAYLOAD_TOO_LARGE max_bytes and MISSING_FIELD field. Replace both with one
-  // translateError(err) that translates a code whose translation states the whole cause and
-  // otherwise shows the server's message without the "Error: " prefix, and make
-  // dto.QuotaExceededInt64 (backend/internal/server/dto/v1/errors.go) format byte limits in
-  // its message. The String(err) and translateError(err.code) sites under frontend/src share
-  // this.
-  const translateError = (code: ErrorCode | string): string => {
-    // Try to find error message by code
-    const key = `errors.${code}`;
-    const translated = t(key);
-    if (translated && translated !== key) {
-      return translated;
-    }
-    // Fallback to unknown error
-    return t("errors.unknown") || "An error occurred";
-  };
+  const describeError: I18nContextValue["errorMessage"] = (err, options) => errorMessage(err, options, t, locale());
   const formatSize = (bytes: number): string => formatBytes(bytes, locale(), t);
 
   const value: I18nContextValue = {
     locale,
     setLocale,
     t,
-    translateError,
+    errorMessage: describeError,
     formatBytes: formatSize,
     ready,
   };
@@ -104,3 +86,4 @@ export function useI18n(): I18nContextValue {
 }
 
 export type { Locale, Dictionary };
+export type { ErrorAction } from "./errors";

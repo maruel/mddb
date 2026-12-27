@@ -20,7 +20,7 @@ interface SlashCommandMenuProps {
 }
 
 export default function SlashCommandMenu(props: SlashCommandMenuProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, wsApi } = useAuth();
   const captureScope = useAuthScope();
   const { fetchNodeChildren, setLoadError } = useWorkspace();
@@ -188,6 +188,7 @@ export default function SlashCommandMenu(props: SlashCommandMenuProps) {
 
       let url = "";
       await props.insertAsync(
+        "create",
         triggerPos,
         (insert) =>
           untrack(async () => {
@@ -203,8 +204,7 @@ export default function SlashCommandMenu(props: SlashCommandMenuProps) {
             try {
               if (!(await fetchNodeChildren(parentId))) return;
             } catch (error) {
-              if (isCurrent() && props.nodeId === parentId)
-                setLoadError(`${t("errors.failedToLoad")}: ${String(error)}`);
+              if (isCurrent() && props.nodeId === parentId) setLoadError(errorMessage(error, { action: "load" }));
               return;
             }
             if (intent.current() && isCurrent() && props.nodeId === parentId) intent.navigate(url);

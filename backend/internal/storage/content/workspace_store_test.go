@@ -5025,7 +5025,8 @@ func testWorkspacePull(t *testing.T, backend git.Backend) {
 				f.commit()
 				local := f.clone(f.base, func(*storagev1.ResourceQuotas) {})
 				before := local.usage()
-				if _, err := local.ws.Pull(ctx, "origin", ""); err == nil || !strings.Contains(err.Error(), "is a link or submodule") {
+				_, err := local.ws.Pull(ctx, "origin", "")
+				if _, ok := errors.AsType[*git.UnsupportedEntryError](err); !ok {
 					t.Fatalf("pull: %v", err)
 				}
 				local.assertUnchanged(before)

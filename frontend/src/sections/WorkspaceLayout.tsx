@@ -21,7 +21,7 @@ import CreateWorkspaceModal from "../components/CreateWorkspaceModal";
 import NotionImportModal, { type NotionImportData } from "../components/NotionImportModal";
 import KeyboardShortcutsDialog from "../components/KeyboardShortcutsDialog";
 import { TransientFeedback } from "../components/TransientFeedback";
-import { Button } from "../components/shared";
+import { Alert, Button } from "../components/shared";
 import { useWorkspaceData } from "../contexts/WorkspaceDataContext";
 import { useWorkspaceNavigation } from "../contexts/WorkspaceNavigationContext";
 import { useGoMode } from "../gomode/GoMode";
@@ -34,7 +34,7 @@ import styles from "./WorkspaceSection.module.css";
 import MenuIcon from "@material-symbols/svg-400/outlined/menu.svg?solid";
 
 const WorkspaceLayout: ParentComponent = (props) => {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const workspaceData = useWorkspaceData();
   const navigate = useNavigate();
   const location = useLocation();
@@ -446,7 +446,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       setSaveError(null);
       setNodeCreationParentId(null);
     } catch (err) {
-      if (isCurrent()) setSaveError(`${t("errors.failedToCreate")}: ${String(err)}`);
+      if (isCurrent()) setSaveError(errorMessage(err, { action: "create" }));
     } finally {
       if (isCurrent()) setCreatingNode(false);
     }
@@ -517,7 +517,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       }
       setSaveError(null);
     } catch (err) {
-      if (isCurrent()) setSaveError(`${t("errors.failedToDelete")}: ${String(err)}`);
+      if (isCurrent()) setSaveError(errorMessage(err, { action: "delete" }));
     } finally {
       if (isCurrent()) setDeletingNodeId(null);
     }
@@ -529,7 +529,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       setSaveError(null);
       return true;
     } catch (error) {
-      setSaveError(`${t("errors.failedToMove")}: ${String(error)}`);
+      setSaveError(errorMessage(error, { action: "move" }));
       return false;
     }
   }
@@ -538,7 +538,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
     try {
       await fetchNodeChildren(nodeId);
     } catch (error) {
-      setLoadError(`${t("errors.failedToLoad")}: ${String(error)}`);
+      setLoadError(errorMessage(error, { action: "load" }));
     }
   }
 
@@ -692,20 +692,24 @@ const WorkspaceLayout: ParentComponent = (props) => {
             }
           >
             {(error) => (
-              <div class={styles.preparationError} role="alert">
-                <span class={styles.preparationMessage}>{error()}</span>
-                <Button
-                  variant="primary"
-                  class={styles.preparationRetry}
-                  onClick={() =>
-                    void workspaceData
-                      .retryPreparation()
-                      .catch((failure: unknown) => console.warn("Workspace preparation retry failed", failure))
-                  }
-                >
-                  {t("recovery.retry")}
-                </Button>
-              </div>
+              <Alert
+                class={styles.preparationError}
+                actions={
+                  <Button
+                    size="touch"
+                    variant="primary"
+                    onClick={() =>
+                      void workspaceData
+                        .retryPreparation()
+                        .catch((failure: unknown) => console.warn("Workspace preparation retry failed", failure))
+                    }
+                  >
+                    {t("recovery.retry")}
+                  </Button>
+                }
+              >
+                {error()}
+              </Alert>
             )}
           </Show>
           {props.children}

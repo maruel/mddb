@@ -107,9 +107,9 @@ describe("AcceptInvitation", () => {
       createApi(undefined, "session"),
       wireResponse({ error: { code: "NOT_FOUND", message: "Missing invitation" } }, { status: 404 }),
     );
-    await screen.findByText("This invitation is unavailable or expired.");
+    await screen.findByText("Could not load. This invitation is unavailable or expired.");
     fireEvent.click(screen.getByRole("button", { name: "French" }));
-    await screen.findByText("Cette invitation est indisponible ou expirée.");
+    await screen.findByText("Impossible de charger. Cette invitation est indisponible ou expirée.");
   });
 
   it("retries workspace opening without accepting an already-consumed invitation again", async () => {

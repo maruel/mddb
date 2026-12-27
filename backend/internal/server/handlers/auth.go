@@ -397,9 +397,6 @@ const (
 	verifyEmailPath = "/verify-email"
 	// emailVerifiedParam marks a verified address on verifyEmailPath.
 	emailVerifiedParam = "email_verified"
-	// verifyErrorParam carries the dto.ErrorCode of a failed verification link
-	// to verifyEmailPath, as oauthErrorParam does for OAuth.
-	verifyErrorParam = "verify_error"
 )
 
 // VerifyEmailRedirect is an HTTP handler that verifies the email of a
@@ -423,21 +420,14 @@ func (h *AuthHandler) VerifyEmailRedirect(w http.ResponseWriter, r *http.Request
 		slog.WarnContext(ctx, "Failed to commit email verification", "err", err)
 	}
 
-	http.Redirect(w, r, h.cfg.BaseURL+verifyEmailPath+"?"+emailVerifiedParam+"=true", http.StatusFound)
+	http.Redirect(w, r, verifyEmailPath+"?"+emailVerifiedParam+"=true", http.StatusSeeOther)
 }
 
 // RejectVerifyEmail redirects a verification link that failed with err, such
 // as an expired token or a rate limit, to verifyEmailPath with the
-// [dto.ErrorCode] of err in verifyErrorParam. The code defaults to
-// [dto.ErrorCodeInternal]; err itself only reaches the log.
+// [dto.ErrorCode] of err; see [redirectError].
 func (h *AuthHandler) RejectVerifyEmail(w http.ResponseWriter, r *http.Request, err error) {
-	code := dto.ErrorCodeInternal
-	if e, ok := errors.AsType[*dto.Error](err); ok {
-		code = e.Code
-	}
-	slog.WarnContext(r.Context(), "Email verification failed", "err", err, "code", code)
-	q := url.Values{verifyErrorParam: {string(code)}}
-	http.Redirect(w, r, h.cfg.BaseURL+verifyEmailPath+"?"+q.Encode(), http.StatusFound)
+	redirectError(w, r, &url.URL{Path: verifyEmailPath}, "Email verification failed", err)
 }
 
 // sendVerificationEmailAsync sends a verification email in the background.

@@ -1,26 +1,21 @@
 // Standalone and embedded sign-in forms preserving invite and device return paths.
 
-import { createSignal, createResource, createMemo, onMount, Show, For, type JSX } from "solid-js";
-import { A, useSearchParams } from "@solidjs/router";
-import { createApiClient, APIError } from "@sdk/api.gen";
+import { createSignal, createResource, createMemo, Show, For, type JSX } from "solid-js";
+import { A } from "@solidjs/router";
+import { createApiClient } from "@sdk/api.gen";
 import type { UserResponse, OAuthProvider } from "@sdk/types.gen";
-import {
-  ErrorCodeInvalidFormat,
-  ErrorCodeMissingField,
-  ErrorCodeUnauthorized,
-  OAuthProviderGoogle,
-  OAuthProviderMicrosoft,
-  OAuthProviderGitHub,
-} from "@sdk/types.gen";
+import { OAuthProviderGoogle, OAuthProviderMicrosoft, OAuthProviderGitHub } from "@sdk/types.gen";
 import styles from "./Auth.module.css";
 import { GoogleIcon, MicrosoftIcon, GitHubIcon } from "./OAuthIcons";
 import { useI18n } from "../i18n";
-import { OAUTH_ERROR_PARAM, oauthErrorMessage } from "../utils/oauthErrors";
+import { Alert } from "./shared";
 
 interface AuthProps {
   embedded?: boolean;
   hideDeviceLogin?: boolean;
   returnPath?: string;
+  /** The ErrorCode of the failed provider sign-in that returned here, from useNavigationError, or null. */
+  navigationError: string | null;
   onLogin: (user: UserResponse) => void;
 }
 
@@ -52,7 +47,7 @@ function getProviderConfig(provider: OAuthProvider): { style: string; label: str
 const api = createApiClient((url, init) => fetch(url, init));
 
 export default function Auth(props: AuthProps) {
-  const { t, translateError } = useI18n();
+  const { t, errorMessage } = useI18n();
   const [providers] = createResource(() => api.listProviders().then((r) => r.providers));
   const sortedProviders = createMemo(() => {
     const list = providers() ?? [];
@@ -72,35 +67,16 @@ export default function Auth(props: AuthProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
-  // A failed provider sign-in returns here with its error code. Show it until the
-  // next attempt, and drop it from the URL so a reload does not repeat it.
-  const [searchParams, setSearchParams] = useSearchParams<{ [OAUTH_ERROR_PARAM]?: string }>();
-  const initialOAuthError = searchParams[OAUTH_ERROR_PARAM];
-  const [oauthError, setOAuthError] = createSignal(typeof initialOAuthError === "string" ? initialOAuthError : null);
-  onMount(() => {
-    if (initialOAuthError !== undefined) {
-      setSearchParams({ [OAUTH_ERROR_PARAM]: undefined }, { replace: true });
-    }
-  });
-  const shownError = () => {
-    const code = oauthError();
-    return error() ?? (code === null ? null : oauthErrorMessage(t, code));
-  };
-
-  // Explains a rejected sign-in or registration in the user's language.
-  const formErrorMessage = (err: APIError): string => {
-    if (err.code === ErrorCodeUnauthorized) return t("auth.invalidCredentials");
-    if (err.code === ErrorCodeInvalidFormat || err.code === ErrorCodeMissingField) {
-      if (err.details?.field === "password" && isRegister()) return t("auth.passwordRules");
-      if (err.details?.field === "email") return t("auth.invalidEmail");
-    }
-    return translateError(err.code);
-  };
+  // A failed provider sign-in shows until the next attempt.
+  const [attempted, setAttempted] = createSignal(false);
+  const shownError = () =>
+    error() ??
+    (attempted() || props.navigationError === null ? null : errorMessage(props.navigationError, { flow: "oauth" }));
 
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     setError(null);
-    setOAuthError(null);
+    setAttempted(true);
     setLoading(true);
 
     try {
@@ -111,10 +87,10 @@ export default function Auth(props: AuthProps) {
       if (typeof data.id === "string") {
         props.onLogin(data);
       } else {
-        setError(t("errors.unknown"));
+        setError(errorMessage(null, {}));
       }
     } catch (err) {
-      setError(err instanceof APIError ? formErrorMessage(err) : t("errors.unknown"));
+      setError(errorMessage(err, { flow: isRegister() ? "register" : "signIn" }));
     } finally {
       setLoading(false);
     }
@@ -130,13 +106,7 @@ export default function Auth(props: AuthProps) {
           </A>
         </Show>
 
-        <Show when={shownError()}>
-          {(message) => (
-            <div class={styles.error} role="alert">
-              {message()}
-            </div>
-          )}
-        </Show>
+        <Show when={shownError()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
 
         <Show when={sortedProviders().length > 0}>
           <div class={styles.oauthButtons}>

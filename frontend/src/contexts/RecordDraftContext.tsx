@@ -1,6 +1,6 @@
 // Retains rejected record edits across workspace routes and owns revision-bound recovery.
 import { createContext, createEffect, createSignal, useContext, type ParentComponent } from "solid-js";
-import { APIError } from "../useApi";
+import type { ErrorAction } from "../i18n";
 import { useAuth } from "./AuthContext";
 
 interface Review {
@@ -17,7 +17,10 @@ export interface RecordDraft {
   data: Record<string, unknown>;
   review: Review | null;
   busy: boolean;
-  error: string | null;
+  /**
+   * The last failed review ("load") or replacement ("save") and its error, for errorMessage, or null.
+   */
+  failure: { action: ErrorAction; error: unknown } | null;
 }
 
 interface RecordDraftContextValue {
@@ -58,7 +61,7 @@ export const RecordDraftProvider: ParentComponent = (props) => {
         data: structuredClone(data),
         review: null,
         busy: false,
-        error: null,
+        failure: null,
       },
     ]);
   }
@@ -69,7 +72,7 @@ export const RecordDraftProvider: ParentComponent = (props) => {
       return false;
     const owner = identity();
     running.add(id);
-    patch(id, { busy: true, error: null });
+    patch(id, { busy: true, failure: null });
     try {
       if (save && draft.review) {
         await ws.updateRecord(draft.nodeId, draft.recordId, {
@@ -92,7 +95,7 @@ export const RecordDraftProvider: ParentComponent = (props) => {
       });
     } catch (error) {
       if (owner === identity())
-        patch(id, { busy: false, review: null, error: error instanceof APIError ? error.code : "unknown" });
+        patch(id, { busy: false, review: null, failure: { action: save ? "save" : "load", error } });
     } finally {
       running.delete(id);
     }

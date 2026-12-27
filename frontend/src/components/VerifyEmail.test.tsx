@@ -88,7 +88,7 @@ describe("VerifyEmail", () => {
   it("sends a signed-in account a new link after an expired one", async () => {
     const api = createApi(undefined, "session");
     const send = vi.spyOn(api, "sendVerificationEmail").mockResolvedValue({ ok: true, message: "sent" });
-    mount("/verify-email?verify_error=EXPIRED", account, api);
+    mount("/verify-email?error=EXPIRED", account, api);
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("This link expired. Links work for 24 hours."),
     );
@@ -103,39 +103,52 @@ describe("VerifyEmail", () => {
   });
 
   it("asks a signed-out browser to sign in and returns to the outcome", async () => {
-    mount("/verify-email?verify_error=NOT_FOUND", null);
+    mount("/verify-email?error=NOT_FOUND", null);
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("This link is invalid or was already used."),
     );
     screen.getByText("Sign in to get a new verification email.");
     const provider = await screen.findByRole("link", { name: /google/i });
     expect(provider.getAttribute("href")).toBe(
-      `/auth/google/start?next=${encodeURIComponent("/verify-email?verify_error=NOT_FOUND")}`,
+      `/auth/google/start?next=${encodeURIComponent("/verify-email?resend=1")}`,
     );
   });
 
+  it("explains a failed sign-in on return as a sign-in failure, not a link failure", async () => {
+    mount("/verify-email?resend=1&error=EXPIRED", null);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Sign-in timed out or started in another browser. Try again."),
+    );
+    screen.getByText("Sign in to get a new verification email.");
+    await screen.findByRole("link", { name: /google/i });
+    expect(screen.queryByText("This link expired. Links work for 24 hours.")).toBeNull();
+    await waitFor(() => expect(window.location.search).toBe("?resend=1"));
+  });
+
+  it("offers a new link after a successful sign-in", async () => {
+    mount("/verify-email?resend=1", account);
+    await screen.findByRole("button", { name: "Send verification email" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("reports an already verified account instead of offering a new link", async () => {
-    mount("/verify-email?verify_error=NOT_FOUND", { ...account, email_verified: true });
+    mount("/verify-email?error=NOT_FOUND", { ...account, email_verified: true });
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("user@example.test is already verified."));
     expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
   });
 
   it("asks to retry a rate-limited link later without a new link", async () => {
-    mount("/verify-email?verify_error=RATE_LIMITED", account);
+    mount("/verify-email?error=RATE_LIMITED", account);
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe(
-        "Too many attempts from this network. Wait a minute and open the link again.",
-      ),
+      expect(screen.getByRole("alert").textContent).toBe("Too many attempts. Wait a moment and try again."),
     );
     expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
     screen.getByRole("link", { name: "Continue" });
   });
 
-  it("explains an unknown code generically", async () => {
-    mount("/verify-email?verify_error=INTERNAL_ERROR", null);
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe("Could not verify your email. Open the link again later."),
-    );
+  it("explains a code without a verification override generally", async () => {
+    mount("/verify-email?error=INTERNAL_ERROR", null);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The server failed. Try again later."));
   });
 
   it("leaves a page without an outcome", async () => {

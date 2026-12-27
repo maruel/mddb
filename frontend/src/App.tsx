@@ -21,6 +21,7 @@ import { WorkspaceNavigationProvider } from "./contexts/WorkspaceNavigationConte
 import { GoModeProvider } from "./gomode/GoMode";
 import PWAInstallBanner from "./components/PWAInstallBanner";
 import Auth from "./components/Auth";
+import { useNavigationError } from "./hooks/useNavigationError";
 import AcceptInvitation from "./components/AcceptInvitation";
 import VerifyEmail, { VERIFY_EMAIL_PATH } from "./components/VerifyEmail";
 import { DeviceLoginRoute, DeviceApprovalRoute } from "./gomode/DeviceLogin";
@@ -89,6 +90,7 @@ const RequireAuth: ParentComponent = (props) => {
 // Auth route that redirects authenticated users away from login
 function AuthRoute() {
   const { user, login, ready } = useAuth();
+  const navigationError = useNavigationError();
 
   // Wait for auth check to complete before making decisions
   return (
@@ -101,7 +103,7 @@ function AuthRoute() {
       </Match>
       <Match when={ready() && !user()}>
         <Suspense fallback={<RouteLoading />}>
-          <Auth onLogin={login} />
+          <Auth navigationError={navigationError} onLogin={login} />
         </Suspense>
       </Match>
     </Switch>

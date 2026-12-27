@@ -31,7 +31,7 @@ const PROVIDERS: ProviderInfo[] = [
 ];
 
 export default function LinkedAccountsSection(props: Props) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { api, user } = useAuth();
   const captureScope = useAuthScope();
 
@@ -67,7 +67,7 @@ export default function LinkedAccountsSection(props: Props) {
       // Redirect to OAuth provider
       window.location.href = resp.redirect_url;
     } catch (err) {
-      props.onError(`${t("settings.linkingFailed")}: ${String(err)}`);
+      props.onError(errorMessage(err, { action: "link" }));
       setLoading(null);
     }
   };
@@ -88,7 +88,7 @@ export default function LinkedAccountsSection(props: Props) {
       // Refresh user data
       window.location.reload();
     } catch (err) {
-      props.onError(`${t("errors.failedToSave")}: ${String(err)}`);
+      props.onError(errorMessage(err, { action: "unlink" }));
     } finally {
       setLoading(null);
     }

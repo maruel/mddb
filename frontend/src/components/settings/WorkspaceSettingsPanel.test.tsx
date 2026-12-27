@@ -1,4 +1,4 @@
-// Tests that invitations and quotas belong to the selected workspace, and workspace-admin-only management.
+// Tests that invitations and quotas belong to the selected workspace, workspace-admin-only management, and sync failures.
 
 import { afterEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
@@ -201,6 +201,88 @@ describe("WorkspaceSettingsPanel", () => {
     expect(screen.queryByRole("button", { name: "Create invite link" })).toBeNull();
   });
 
+  describe("a failed sync", () => {
+    // Serves the sync tab with a recorded sync whose cause is failure, or an idle one for null, and answers a
+    // pull with pull.
+    const serveSync = (failure: Record<string, unknown> | null, pull?: () => Response) => {
+      globalThis.fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/github-app/available")) return wireResponse({ available: false });
+        if (url.endsWith("/settings/git/pull") && pull) return pull();
+        if (url.endsWith("/settings/git/status")) {
+          if (!failure) return wireResponse({ sync_status: "idle" });
+          return wireResponse({
+            sync_status: failure.code === "CONFLICT" ? "conflict" : "error",
+            last_sync_failure: failure,
+          });
+        }
+        if (url.endsWith("/settings/git")) {
+          return wireResponse({
+            workspace_id: "workspace-b",
+            url: "https://example.test/notes.git",
+            type: "custom",
+            auth_type: "token",
+            created: 1000,
+          });
+        }
+        return wireResponse(workspaceResponse("workspace-b", 1, 1));
+      };
+      mount("ws:admin", "sync");
+    };
+
+    it("explains a quota refusal in the user's language without diagnostics", async () => {
+      serveSync({ operation: "pull", code: "QUOTA_EXCEEDED", details: { resource: "storage bytes", limit: 1024 } });
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Could not pull. This workspace reached its storage limit: 1.0 KB.");
+      expect(alert.querySelector("details")).toBeNull();
+    });
+
+    // Checks that alert explains a conflicting pull and links its page by title before its other file.
+    const expectConflict = (alert: HTMLElement) => {
+      expect(alert.querySelector("p")).toHaveTextContent(
+        "Could not pull. Your changes and the remote's changes touch the same pages. Resolve the conflict in the remote repository, then pull again.",
+      );
+      const link = screen.getByRole("link", { name: "Roadmap" });
+      expect(link.getAttribute("href")).toContain("page-1");
+      expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Roadmap", "README.md"]);
+    };
+
+    it("lists the pages of a recorded conflict and keeps Git's output under technical details", async () => {
+      serveSync({
+        operation: "pull",
+        code: "CONFLICT",
+        details: { pages: [{ id: "page-1", title: "Roadmap" }], files: ["README.md"] },
+        output: "merge conflicts detected: exit status 1: CONFLICT (content)",
+      });
+      const alert = await screen.findByRole("alert");
+      expectConflict(alert);
+      expect(alert.querySelector("details pre")).toHaveTextContent("merge conflicts detected");
+    });
+
+    it("explains a manual pull that conflicts as the recorded conflict reads", async () => {
+      serveSync(null, () =>
+        wireResponse(
+          {
+            error: { code: "CONFLICT", message: "merge conflict" },
+            details: { pages: [{ id: "page-1", title: "Roadmap" }], files: ["README.md"] },
+          },
+          { status: 409 },
+        ),
+      );
+      const pull = await screen.findByRole("button", { name: "Pull" });
+      await waitFor(() => expect(pull).toBeEnabled());
+      fireEvent.click(pull);
+      expectConflict(await screen.findByRole("alert"));
+    });
+
+    it("keeps the remote's output under technical details", async () => {
+      serveSync({ operation: "push", code: "REMOTE_FAILED", output: "fatal: repository not found" });
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Could not push. The Git remote refused the sync or could not be reached.");
+      expect(alert.querySelector("details pre")).toHaveTextContent("fatal: repository not found");
+    });
+  });
+
   describe("quotas after the selection changes", () => {
     // Serves workspace-b's GET only when released, and workspace-a's with reply.
     const serve = (reply: () => Response) => {
@@ -246,7 +328,7 @@ describe("WorkspaceSettingsPanel", () => {
       );
       const select = mount("ws:admin", "quotas");
       select("workspace-a");
-      await screen.findByText(/Forbidden/);
+      await screen.findByText("Could not load. You do not have permission to do this.");
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(showsB()).toBe(false);

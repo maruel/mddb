@@ -2,7 +2,7 @@
 import { createSignal, createEffect, Show, lazy } from "solid-js";
 import { useAuth } from "../../contexts";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
-import { IconButton } from "../shared";
+import { Alert, IconButton } from "../shared";
 import { useI18n } from "../../i18n";
 import type { ResourceQuotas, ServerConfigResponse } from "@sdk/types.gen";
 import ResourceQuotaForm from "./ResourceQuotaForm";
@@ -13,7 +13,7 @@ const AdminDashboard = lazy(() => import("./AdminDashboard"));
 type Tab = "dashboard" | "smtp" | "quotas";
 
 export default function ServerSettingsPanel() {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { api } = useAuth();
 
   const [activeTab, setActiveTab] = createSignal<Tab>("dashboard");
@@ -90,7 +90,7 @@ export default function ServerSettingsPanel() {
       setReadAuthRatePerMin(data.rate_limits.read_auth_rate_per_min);
       setReadUnauthRatePerMin(data.rate_limits.read_unauth_rate_per_min);
     } catch (err) {
-      setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "load" }));
     } finally {
       setLoading(false);
     }
@@ -120,7 +120,7 @@ export default function ServerSettingsPanel() {
       setSuccess(t("server.configurationSaved"));
       await loadConfig();
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -154,7 +154,7 @@ export default function ServerSettingsPanel() {
 
       setSuccess(t("server.configurationSaved"));
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -177,7 +177,7 @@ export default function ServerSettingsPanel() {
       </div>
 
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

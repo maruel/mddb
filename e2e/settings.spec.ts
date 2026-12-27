@@ -341,9 +341,11 @@ test.describe("Authentication", () => {
 
 test("profile settings report the outcome of a provider link once", async ({ page, request }) => {
   const { token } = await registerUser(request, "link-outcome");
-  await gotoWithSession(page, token, "/settings/user?oauth_error=CONFLICT");
+  await gotoWithSession(page, token, "/settings/user?error=CONFLICT");
   await expect(
-    page.getByText("Failed to link account: This provider account is already linked to another user."),
+    page
+      .getByRole("alert")
+      .getByText("Could not link the account. This provider account is already linked to another user."),
   ).toBeVisible();
   await expect(page).toHaveURL("/settings/user");
 

@@ -3,12 +3,14 @@
 import { createResource, createSignal, createMemo, createEffect, on, Match, Show, Switch } from "solid-js";
 import { useLocation, useNavigate, useParams, useSearchParams, A } from "@solidjs/router";
 import { createApiClient } from "@sdk/api.gen";
-import { ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
+import { ErrorCodeNotFound, ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
+import { useNavigationError } from "../hooks/useNavigationError";
 import { APIError } from "../useApi";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
 import { workspaceUrl, invitationReturnPath } from "../utils/urls";
 import Auth from "./Auth";
+import { Alert, Button } from "./shared";
 import styles from "./AcceptInvitation.module.css";
 
 const publicApi = createApiClient((url, init) => fetch(url, init));
@@ -19,14 +21,26 @@ function capacityRefusal(err: unknown): boolean {
 }
 
 export default function AcceptInvitation() {
-  const { t, translateError } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, identity, ready, login, logout, setUser, api } = useAuth();
   const captureScope = useAuthScope();
   const params = useParams<{ kind: string }>();
-  const [search] = useSearchParams<{ token: string; oauth_error?: string }>();
+  const [search] = useSearchParams<{ token: string }>();
+  // A failed sign-in or account link started here returns with its code.
+  const navigationError = useNavigationError();
   const location = useLocation();
   const navigate = useNavigate();
   const [joining, setJoining] = createSignal(false);
+  // A signed-in account returns with the code of a failed link, and shows it until the next join attempt; the
+  // sign-in form shows the code of a failed sign-in instead.
+  const [linkErrorShown, setLinkErrorShown] = createSignal(navigationError !== null);
+  createEffect(() => {
+    if (ready() && !user()) setLinkErrorShown(false);
+  });
+  const linkError = () =>
+    linkErrorShown() && navigationError !== null
+      ? errorMessage(navigationError, { action: "link", flow: "oauth" })
+      : null;
   const [error, setError] = createSignal<string | null>(null);
   // A capacity refusal recurs until an administrator frees capacity, so the
   // action keeps its name instead of inviting an immediate retry.
@@ -66,12 +80,7 @@ export default function AcceptInvitation() {
   const loadError = () => {
     const failure = invitation()?.error;
     if (!failure) return null;
-    if (failure instanceof APIError) {
-      return failure.status === 404
-        ? t("invitations.unavailable") || "This invitation is unavailable or expired."
-        : translateError(failure.code);
-    }
-    return t("invitations.loadFailed") || "Could not load the invitation. Try again.";
+    return errorMessage(failure, { action: "load", flow: "invitation" });
   };
   const roleLabel = () => {
     const labels: Record<string, string> = {
@@ -105,6 +114,7 @@ export default function AcceptInvitation() {
     const current = () => isCurrent() && owner() === initialOwner;
     setJoining(true);
     setError(null);
+    setLinkErrorShown(false);
     setRefused(false);
     try {
       let account: UserResponse | null = null;
@@ -171,16 +181,12 @@ export default function AcceptInvitation() {
         // report the limit rather than asking to retry now.
         setError(
           capacityRefusal(err)
-            ? `${t("invitations.organizationJoinedOnly")} ${translateError(ErrorCodeQuotaExceeded)}`
+            ? `${t("invitations.organizationJoinedOnly")} ${errorMessage(err, {})}`
             : t("invitations.organizationJoined") ||
                 "You joined the organization, but workspace access is not complete. Try again.",
         );
       } else {
-        setError(
-          err instanceof APIError
-            ? translateError(err.code)
-            : t("invitations.failedToAccept") || "Could not accept invitation",
-        );
+        setError(errorMessage(err, { action: "acceptInvitation" }));
       }
       if (checkFailed)
         setError(
@@ -200,18 +206,25 @@ export default function AcceptInvitation() {
         <h1>{t("invitations.title")}</h1>
         <Switch>
           <Match when={!search.token || (params.kind !== "org" && params.kind !== "ws")}>
-            <p role="alert">{t("invitations.unavailable")}</p>
+            <Alert>{errorMessage(ErrorCodeNotFound, { flow: "invitation" })}</Alert>
           </Match>
           <Match when={invitation.loading || !ready()}>
             <p role="status">{t("common.loading")}</p>
           </Match>
           <Match when={loadError()}>
-            <p role="alert">{loadError()}</p>
-            <Show when={invitation()?.retry}>
-              <button type="button" onClick={() => void refetch()}>
-                {t("invitations.retry")}
-              </button>
-            </Show>
+            {(message) => (
+              <Alert
+                actions={
+                  <Show when={invitation()?.retry}>
+                    <Button size="touch" variant="primary" onClick={() => void refetch()}>
+                      {t("invitations.retry")}
+                    </Button>
+                  </Show>
+                }
+              >
+                {message()}
+              </Alert>
+            )}
           </Match>
           <Match when={invitation()?.info}>
             <Show when={invitation()?.info}>
@@ -237,25 +250,21 @@ export default function AcceptInvitation() {
                           embedded
                           hideDeviceLogin
                           returnPath={location.pathname + location.search}
+                          navigationError={navigationError}
                           onLogin={login}
                         />
                       }
                     >
                       <p>{t("invitations.signedInAs", { email: user()?.email || "" })}</p>
                       <Show when={!canJoin()}>
-                        <p role="alert">{t("invitations.verifiedRecipientRequired")}</p>
+                        <Alert>{t("invitations.verifiedRecipientRequired")}</Alert>
                         <A
                           href={`/settings/user?next=${encodeURIComponent(invitationReturnPath(location.pathname + location.search) || "")}`}
                         >
                           {t("invitations.manageAccount")}
                         </A>
                       </Show>
-                      <Show when={search.oauth_error}>
-                        <p role="alert">{t("invitations.providerLinkFailed")}</p>
-                      </Show>
-                      <Show when={error()}>
-                        <p role="alert">{error()}</p>
-                      </Show>
+                      <Show when={error() ?? linkError()}>{(message) => <Alert>{message()}</Alert>}</Show>
                       <div class={styles.actions}>
                         <button type="button" onClick={() => void accept()} disabled={!canJoin() || joining()}>
                           {joining()

@@ -1,0 +1,19 @@
+/* Styles for the list of conflicting pages and files in a failed sync's alert. */
+
+.conflicts {
+  padding-left: var(--s-4);
+  margin: var(--s-2) 0 0;
+
+  /* Rows of at least 24px keep each page link a usable touch target. */
+  line-height: 1.75;
+}
+
+.conflicts a {
+  color: var(--c-text-accent);
+}
+
+.conflicts code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

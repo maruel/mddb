@@ -30,7 +30,7 @@ interface OrgWithWorkspaces {
 }
 
 export default function WorkspaceMenu(props: WorkspaceMenuProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user } = useAuth();
   const { switchWorkspace, setLoadError } = useWorkspace();
   const [isOpen, setIsOpen] = createSignal(false);
@@ -88,7 +88,7 @@ export default function WorkspaceMenu(props: WorkspaceMenuProps) {
       try {
         await switchWorkspace(wsId);
       } catch (error) {
-        setLoadError(`${t("errors.failedToSwitch")}: ${String(error)}`);
+        setLoadError(errorMessage(error, { action: "switchWorkspace" }));
       }
     }
   };

@@ -143,8 +143,12 @@ var SDKAPI = apispec.Config[ErrorCode]{
 	APIDocIntro: "RESTful JSON API for mddb at `/api/mddb/v1/`.",
 	AcceptBreaks: apispec.AcceptedBreaks{
 		// Every route moved under /api/mddb/v1/, with no alias for the old prefix.
+		// A sync failure is reported as last_sync_failure, a code the app
+		// translates, in place of the server's last_sync_error message.
 		Tag: "v0.2.2",
 		Breaks: []string{
+			`type GitRemoteResponse: field "last_sync_error" removed`,
+			`type GitSyncStatusResponse: field "last_sync_error" removed`,
 			`route GET /api/v1/admin/server getServerDetail: removed`,
 			`route GET /api/v1/auth/invitations/org getOrgInvitationInfo: removed`,
 			`route GET /api/v1/auth/invitations/ws getWSInvitationInfo: removed`,

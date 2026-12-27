@@ -1,14 +1,13 @@
 // Sends the signed-in account a new email verification link and reports the outcome.
 
 import { createSignal, Show } from "solid-js";
-import { APIError } from "../useApi";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
-import { Button } from "./shared";
+import { Alert, Button } from "./shared";
 import styles from "./ResendVerification.module.css";
 
 export default function ResendVerification() {
-  const { t, translateError } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, api } = useAuth();
   const captureScope = useAuthScope();
   const [sending, setSending] = createSignal(false);
@@ -24,7 +23,7 @@ export default function ResendVerification() {
       await api().sendVerificationEmail();
       if (isCurrent()) setSentTo(email);
     } catch (err) {
-      if (isCurrent()) setError(err instanceof APIError ? translateError(err.code) : t("errors.unknown"));
+      if (isCurrent()) setError(errorMessage(err, { action: "sendVerification" }));
     } finally {
       if (isCurrent()) setSending(false);
     }
@@ -43,9 +42,7 @@ export default function ResendVerification() {
         {(email) => <p role="status">{t("verifyEmail.sent", { email: email() })}</p>}
       </Show>
       <Show when={error()}>
-        <p role="alert" class={styles.error}>
-          {error()}
-        </p>
+        <Alert>{error()}</Alert>
       </Show>
     </div>
   );

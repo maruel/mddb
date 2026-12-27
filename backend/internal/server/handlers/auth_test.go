@@ -47,8 +47,8 @@ func TestAuthHandler(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/email/verify"+query, http.NoBody)
 			w := httptest.NewRecorder()
 			h.VerifyEmailRedirect(w, r)
-			if w.Code != http.StatusFound {
-				t.Fatalf("status = %d, want %d", w.Code, http.StatusFound)
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusSeeOther)
 			}
 			return w.Header().Get("Location")
 		}
@@ -59,7 +59,7 @@ func TestAuthHandler(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(e.dir, ".git", "index.lock"), []byte("test owns lock"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if got, want := verify(t, h, "?token="+verification.Token), "http://localhost:8080/verify-email?email_verified=true"; got != want {
+			if got, want := verify(t, h, "?token="+verification.Token), "/verify-email?email_verified=true"; got != want {
 				t.Fatalf("Location = %q, want %q", got, want)
 			}
 			if u := e.get(t, e.caller); !u.EmailVerified {
@@ -72,7 +72,7 @@ func TestAuthHandler(t *testing.T) {
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
 
-			const prefix = "http://localhost:8080/verify-email?verify_error="
+			const prefix = "/verify-email?error="
 			t.Run("missing token", func(t *testing.T) {
 				t.Parallel()
 
@@ -160,7 +160,7 @@ func TestAuthHandler(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/mddb/v1/auth/email/verify?token=guess", http.NoBody)
 			w := httptest.NewRecorder()
 			h.RejectVerifyEmail(w, r, tc.err)
-			if want := "http://localhost:8080/verify-email?verify_error=" + tc.want; w.Code != http.StatusFound || w.Header().Get("Location") != want {
+			if want := "/verify-email?error=" + tc.want; w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
 				t.Errorf("%v: %d %q, want %q", tc.err, w.Code, w.Header().Get("Location"), want)
 			}
 		}

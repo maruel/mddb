@@ -6,7 +6,7 @@ declare const classes: {
   readonly "cancelled": string;
   readonly "content": string;
   readonly "dismissButton": string;
-  readonly "error": string;
+  readonly "failed": string;
   readonly "icon": string;
   readonly "message": string;
   readonly "progress": string;

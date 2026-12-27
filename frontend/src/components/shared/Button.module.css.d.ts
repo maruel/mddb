@@ -4,6 +4,7 @@ declare const classes: {
   readonly "ghost": string;
   readonly "primary": string;
   readonly "secondary": string;
+  readonly "touch": string;
   readonly "unstyled": string;
 };
 export default classes;

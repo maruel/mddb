@@ -40,12 +40,12 @@
   font-size: 1.1rem;
 }
 
-.error {
-  padding: var(--s-3);
+.alert {
   margin-bottom: var(--s-4);
-  color: var(--c-text-danger);
-  background: var(--c-surface-danger);
-  border-radius: var(--radius-md);
+}
+
+.hint + .alert {
+  margin-top: var(--s-3);
 }
 
 .success {
@@ -206,22 +206,6 @@
 
 .linkButton:hover {
   text-decoration: underline;
-}
-
-.conflictAlert {
-  padding: var(--s-3);
-  margin-bottom: var(--s-4);
-  color: var(--c-text-warning);
-  background: var(--c-surface-warning-subtle);
-  border: 1px solid var(--c-border-warning-subtle);
-  border-radius: var(--radius-md);
-}
-
-.conflictFiles {
-  margin-top: var(--s-2);
-  font-size: 0.8rem;
-  color: var(--c-text-warning-strong);
-  white-space: pre-wrap;
 }
 
 .syncBadge {

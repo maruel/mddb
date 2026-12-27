@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts";
 import { useI18n } from "../../i18n";
 import type { AdminServerDetail } from "@sdk/types.gen";
 import styles from "./AdminDashboard.module.css";
+import { Alert } from "../shared";
 
 function formatUptime(seconds: number): string {
   const d = Math.floor(seconds / 86400);
@@ -21,7 +22,7 @@ function reqPerMin(count: number, uptimeSeconds: number): string {
 }
 
 export default function AdminDashboard() {
-  const { t, formatBytes } = useI18n();
+  const { t, formatBytes, errorMessage } = useI18n();
   const { api } = useAuth();
 
   const [data, setData] = createSignal<AdminServerDetail | null>(null);
@@ -35,7 +36,7 @@ export default function AdminDashboard() {
       const resp = await api().getServerDetail();
       setData(resp);
     } catch (err) {
-      setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "load" }));
     } finally {
       setLoading(false);
     }
@@ -48,7 +49,7 @@ export default function AdminDashboard() {
   return (
     <div class={styles.dashboard}>
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert>{error()}</Alert>
       </Show>
 
       <Show when={data()}>

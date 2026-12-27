@@ -1,8 +1,9 @@
 // Hook for uploading assets to a node via multipart form data.
 
-import { createSignal } from "solid-js";
-import type { UploadNodeAssetResponse } from "@sdk/types.gen";
-import { localWriteHeaders } from "../../useApi";
+import { ErrorCodePayloadTooLarge, type ErrorResponse, type UploadNodeAssetResponse } from "@sdk/types.gen";
+import { useI18n } from "../../i18n";
+import { LocalizedError } from "../../i18n/errors";
+import { APIError, localWriteHeaders } from "../../useApi";
 
 // Client-side limits for quick feedback. Backend enforces these authoritatively.
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -30,78 +31,58 @@ export interface UseAssetUploadOptions {
 }
 
 export interface UseAssetUploadReturn {
-  uploadFile: (file: File) => Promise<UploadResult | null>;
-  uploading: () => boolean;
-  error: () => string | null;
+  /** Uploads file, or throws why it could not, for errorMessage. */
+  uploadFile: (file: File) => Promise<UploadResult>;
 }
 
 export function useAssetUpload(options: UseAssetUploadOptions): UseAssetUploadReturn {
-  const [uploading, setUploading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const { t } = useI18n();
 
-  const uploadFile = async (file: File): Promise<UploadResult | null> => {
-    setError(null);
-
-    // Validate file size
+  const uploadFile = async (file: File): Promise<UploadResult> => {
     if (file.size > MAX_FILE_SIZE) {
-      const err = `File too large: ${file.name} (max 10MB)`;
-      setError(err);
-      console.error(err);
-      return null;
+      throw new APIError(413, ErrorCodePayloadTooLarge, { max_bytes: MAX_FILE_SIZE });
     }
-
-    // Validate MIME type
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      const err = `Unsupported file type: ${file.type}`;
-      setError(err);
-      console.error(err);
-      return null;
+      throw new LocalizedError(t("editor.unsupportedFileType", { name: file.name }));
     }
 
-    setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
+    const formData = new FormData();
+    formData.append("file", file);
 
-      const response = await fetch(`/api/mddb/v1/workspaces/${options.wsId}/nodes/${options.nodeId}/assets`, {
-        method: "POST",
-        headers: localWriteHeaders(options.sessionID ? { "X-MDDB-Session": options.sessionID } : undefined),
-        credentials: "same-origin",
-        body: formData,
-      });
+    const response = await fetch(`/api/mddb/v1/workspaces/${options.wsId}/nodes/${options.nodeId}/assets`, {
+      method: "POST",
+      headers: localWriteHeaders(options.sessionID ? { "X-MDDB-Session": options.sessionID } : undefined),
+      credentials: "same-origin",
+      body: formData,
+    });
 
-      if (!response.ok) {
-        let message = `Upload failed (${response.status})`;
-        try {
-          const errJson = (await response.json()) as { error?: { message?: string } };
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- API or persisted data can omit fields despite the generated types.
-          if (errJson?.error?.message) message = errJson.error.message;
-        } catch {
-          // non-JSON body: use status text
-        }
-        throw new Error(message);
+    if (!response.ok) {
+      // Decode the error model as the generated clients do; a body that is not one keeps its status.
+      let body: Partial<ErrorResponse> | null = null;
+      try {
+        body = (await response.json()) as Partial<ErrorResponse>;
+      } catch {
+        // Not JSON.
       }
-
-      const result = (await response.json()) as UploadNodeAssetResponse;
-      return {
-        name: result.name,
-        mimeType: result.mime_type,
-        url: result.url,
-      };
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      setError(errMsg);
-      console.error("Asset upload failed:", err);
-      return null;
-    } finally {
-      setUploading(false);
+      throw new APIError(
+        response.status,
+        body?.error?.code ?? "UNKNOWN",
+        body?.details,
+        response.headers.get("Retry-After"),
+        response.headers.get("X-Request-ID"),
+      );
     }
+
+    const result = (await response.json()) as UploadNodeAssetResponse;
+    return {
+      name: result.name,
+      mimeType: result.mime_type,
+      url: result.url,
+    };
   };
 
   return {
     uploadFile,
-    uploading,
-    error,
   };
 }
 

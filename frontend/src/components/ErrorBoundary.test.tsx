@@ -45,8 +45,8 @@ describe("AppErrorBoundary", () => {
       </I18nProvider>
     ));
 
-    await screen.findByRole("alert");
-    expect(screen.getByTestId("error-diagnostic")).toHaveTextContent("The test workspace failed");
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("details pre")).toHaveTextContent("The test workspace failed");
 
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostic details" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("The test workspace failed")));

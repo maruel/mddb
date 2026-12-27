@@ -764,7 +764,7 @@ test("an upload failure keeps the source draft and blocks its waiting departure"
     await started.promise;
     await page.getByTestId(`sidebar-node-${target.id}`).locator("> div").first().click();
     reply.resolve();
-    await expect(page.getByText("Choose a smaller image and upload again", { exact: false })).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("Could not upload the file. The request was invalid.");
     await expect(title).toHaveValue("Draft kept after failed upload");
     await expect(page).toHaveURL(new RegExp(`/@${source.id}(?:\\+|$)`));
   } finally {

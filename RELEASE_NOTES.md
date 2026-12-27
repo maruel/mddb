@@ -9,8 +9,26 @@
   verified"; a signed-out one sees "Email verified" and **Login**. A failed link explains why, such as "This link
   expired. Links work for 24 hours." After an expired, used, incomplete, or outdated link, a signed-in account gets
   **Send verification email** beside **Continue**, and a signed-out browser signs in on the page to get it. Profile settings mark an unverified email and offer the same button. The server redirects a
-  link to `/verify-email?email_verified=true` or `/verify-email?verify_error=<code>`, with an error code such as
-  `EXPIRED`, as OAuth does with `oauth_error`; links already sent use the new page.
+  link to `/verify-email?email_verified=true` or `/verify-email?error=<code>`, with an error code such as
+  `EXPIRED`; links already sent use the new page.
+- Every error reads and looks the same way, in the account's language: what failed, then why, such as "Could not
+  save. This workspace reached its storage limit: 1.0 GB." The app never shows the server's English message or a
+  raw code such as "Error: NOT_FOUND". A rate limit says how long to wait, such as "Wait 30 seconds"; a quota names
+  the limit it reached; a lost connection says "Could not reach the server." Page and panel errors share one alert
+  style with an icon, and their recovery button, such as **Try again**, sits inside the alert.
+- A failed browser navigation, such as an OAuth sign-in, an account link, or an email verification link, now returns
+  with one query parameter, `error=<code>`, in place of `oauth_error=` and `verify_error=`. These redirects now use
+  `303 See Other` to a path on the same host. A sign-in from `/verify-email` returns to `/verify-email?resend=1`,
+  so a failed sign-in there is explained as a sign-in failure, not a link failure.
+- A failed Git sync names the operation and its cause, such as "Could not pull. This workspace reached its storage
+  limit: 1.0 GB." A merge conflict lists the conflicting pages by title, each linked to its page, and any other
+  file by path; a remote branch that holds a symbolic link or
+  submodule names it. A remote that refuses the sync or cannot be reached, and a conflict, keep the Git output under
+  **Technical details**. The sync status and Git remote responses report `last_sync_failure` (`operation`, `code`,
+  `details`, `output`) in place of `last_sync_error`. A failure recorded by an earlier release shows only its status
+  badge until the next sync. The push and pull routes now answer a refused or unreachable remote with
+  `502 REMOTE_FAILED`, a merge conflict with `409 CONFLICT` and its `pages` and `files`, and a link or submodule with
+  `422 UNSUPPORTED_CONTENT` and its `path`, instead of `500 INTERNAL_ERROR`.
 - The embedded voice gateway serves Go Mode voice gateway v3 at `/api/voicegateway/v3/voice/` in place of v2,
   and browser and Android voice speak v3. Gateway voice calls the read-only workspace tools, such as `node_read` and
   `records_query`, without holding the reply: the model may keep speaking while they run, and a call it cancels

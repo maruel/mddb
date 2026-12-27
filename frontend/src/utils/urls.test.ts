@@ -9,7 +9,7 @@ describe("invitationReturnPath", () => {
     expect(invitationReturnPath("/accept-invitation/org?token=org-secret")).toBe(
       "/accept-invitation/org?token=org-secret",
     );
-    expect(invitationReturnPath("/accept-invitation/ws?token=workspace%2Bsecret&oauth_error=identity_claimed")).toBe(
+    expect(invitationReturnPath("/accept-invitation/ws?token=workspace%2Bsecret&error=CONFLICT")).toBe(
       "/accept-invitation/ws?token=workspace%2Bsecret",
     );
   });

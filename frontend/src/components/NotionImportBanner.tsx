@@ -20,7 +20,7 @@ export default function NotionImportBanner(props: NotionImportBannerProps) {
       case "completed":
         return `${styles.banner} ${styles.success}`;
       case "failed":
-        return `${styles.banner} ${styles.error}`;
+        return `${styles.banner} ${styles.failed}`;
       case "cancelled":
         return `${styles.banner} ${styles.cancelled}`;
       default:

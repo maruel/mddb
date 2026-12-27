@@ -189,11 +189,11 @@ func (r *workspaceRepo) recoverLocked(ctx context.Context) (err error) {
 			return errors.New("workspace history is busy")
 		}
 		defer repo.mu.Unlock()
-		conflicts, err := repo.HasUnmergedFiles(ctx)
+		conflicts, err := repo.UnmergedFiles(ctx)
 		if err != nil {
 			return err
 		}
-		if conflicts {
+		if len(conflicts) != 0 {
 			return errors.New("workspace has unresolved merge conflicts")
 		}
 		out, err := repo.gitOutput(ctx, "ls-files", "--cached", "--others", "--exclude-standard", "-z")

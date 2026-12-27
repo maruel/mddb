@@ -3,7 +3,8 @@
 import { createSignal, onMount, onCleanup, createEffect, on, createMemo, Show, untrack } from "solid-js";
 import { EditorView } from "prosemirror-view";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
-import { useI18n } from "../../i18n";
+import { useI18n, type ErrorAction } from "../../i18n";
+import { LocalizedError } from "../../i18n/errors";
 import {
   rewriteAssetUrls,
   reverseRewriteAssetUrls,
@@ -44,6 +45,7 @@ interface EditorProps {
 }
 
 export type AsyncInsertion = (
+  action: ErrorAction,
   pos: number,
   edit: (insert: (node: ProseMirrorNode) => void) => Promise<void>,
   afterSave?: SavedEditContinuation,
@@ -72,8 +74,9 @@ export default function Editor(props: EditorProps) {
   const insertions = new Set<{ pos: number }>();
 
   // Every asynchronous body writer shares admission, mapped anchors, and retirement.
-  const insertAsync: AsyncInsertion = (pos, edit, afterSave) =>
+  const insertAsync: AsyncInsertion = (action, pos, edit, afterSave) =>
     props.runAsyncEdit(
+      action,
       () =>
         untrack(async () => {
           const initial = view();
@@ -91,7 +94,7 @@ export default function Editor(props: EditorProps) {
           insertions.add(insertion);
           try {
             await edit((node) => {
-              if (!current() || props.readOnly) throw new Error(t("editor.asyncEditFailed"));
+              if (!current() || props.readOnly) throw new LocalizedError(t("editor.asyncEditFailed"));
               initial.dispatch(initial.state.tr.insert(insertion.pos, node));
             });
             return current();
@@ -102,18 +105,23 @@ export default function Editor(props: EditorProps) {
       afterSave,
     );
 
+  const assetUpload = useAssetUpload({
+    get wsId() {
+      return props.wsId ?? "";
+    },
+    get nodeId() {
+      return props.nodeId ?? "";
+    },
+    get sessionID() {
+      return props.sessionID;
+    },
+  });
   const handleFileDrop = (files: File[], pos: number) =>
-    insertAsync(pos, (insert) =>
+    insertAsync("upload", pos, (insert) =>
       untrack(async () => {
-        if (!props.wsId || !props.nodeId) throw new Error(t("editor.asyncEditFailed"));
-        const { uploadFile, error } = useAssetUpload({
-          wsId: props.wsId,
-          nodeId: props.nodeId,
-          sessionID: props.sessionID,
-        });
+        if (!props.wsId || !props.nodeId) throw new LocalizedError(t("editor.asyncEditFailed"));
         for (const file of files) {
-          const result = await uploadFile(file);
-          if (!result) throw new Error(error() ?? t("errors.failedToSave"));
+          const result = await assetUpload.uploadFile(file);
           const inline = isImageMimeType(result.mimeType)
             ? schema.node("image", { src: result.url, alt: result.name, title: null })
             : schema.text(result.name, [schema.mark("link", { href: result.url, title: null })]);

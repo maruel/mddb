@@ -206,6 +206,8 @@ ErrorCode defines specific error types for the API.
 | `EMAIL_NOT_VERIFIED` | ErrorCodeEmailNotVerified is returned when independent proof of email ownership is missing for an invitation or account link. |
 | `QUOTA_EXCEEDED` | ErrorCodeQuotaExceeded is returned when a server-wide quota is exceeded. |
 | `PAYLOAD_TOO_LARGE` | ErrorCodePayloadTooLarge is returned when the request body exceeds the size limit. |
+| `REMOTE_FAILED` | ErrorCodeRemoteFailed is returned when a Git remote refuses a sync or cannot be reached. |
+| `UNSUPPORTED_CONTENT` | ErrorCodeUnsupportedContent is returned when fetched content holds an entry that a workspace cannot store, such as a symbolic link. |
 
 ### EventAspect
 
@@ -974,6 +976,18 @@ WorkspaceSettings represents workspace-wide settings.
 | `public_access` | `boolean` |  | yes |
 | `git_auto_push` | `boolean` |  | yes |
 
+### SyncFailure
+
+SyncFailure is the cause of a workspace's last failed Git sync. Code and
+Details explain it as an `Error` does; Output is diagnostics only.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `operation` | `string` |  | yes |
+| `code` | `ErrorCode` |  | yes |
+| `details` | `Record<string, JSONValue \| null>` |  |  |
+| `output` | `string` |  |  |
+
 ### GitRemoteResponse
 
 GitRemoteResponse is the API representation of a git remote.
@@ -989,7 +1003,7 @@ GitRemoteResponse is the API representation of a git remote.
 | `repo_name` | `string` |  |  |
 | `branch` | `string` |  |  |
 | `sync_status` | `string` |  |  |
-| `last_sync_error` | `string` |  |  |
+| `last_sync_failure` | `SyncFailure` |  |  |
 | `created` | `time (seconds)` |  | yes |
 | `last_sync` | `time (seconds)` |  |  |
 
@@ -1081,7 +1095,7 @@ GitSyncStatusResponse is a response containing sync status.
 |-------|------|-------------|----------|
 | `sync_status` | `string` |  | yes |
 | `last_sync` | `time (seconds)` |  |  |
-| `last_sync_error` | `string` |  |  |
+| `last_sync_failure` | `SyncFailure` |  |  |
 
 ### SetupGitHubAppRemoteRequest
 

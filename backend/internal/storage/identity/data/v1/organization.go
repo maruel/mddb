@@ -90,21 +90,40 @@ type OrganizationQuotas struct {
 
 // GitRemote represents the single remote repository configuration for a workspace.
 type GitRemote struct {
-	URL            string      `json:"url,omitempty" jsonschema:"description=Git repository URL"`
-	Type           string      `json:"type,omitempty" jsonschema:"description=Remote type (github/gitlab/custom)"`
-	AuthType       string      `json:"auth_type,omitempty" jsonschema:"description=Authentication method (token/ssh/github_app)"`
-	Token          string      `json:"token,omitempty" jsonschema:"description=Authentication token"`
-	InstallationID int64       `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
-	RepoOwner      string      `json:"repo_owner,omitempty" jsonschema:"description=Repository owner (org or user)"`
-	RepoName       string      `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
-	Branch         string      `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
-	LastSyncError  string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
-	SyncStatus     string      `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
-	Created        apidto.Time `json:"created,omitzero" jsonschema:"description=Remote creation timestamp"`
-	LastSync       apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization timestamp"`
+	URL            string `json:"url,omitempty" jsonschema:"description=Git repository URL"`
+	Type           string `json:"type,omitempty" jsonschema:"description=Remote type (github/gitlab/custom)"`
+	AuthType       string `json:"auth_type,omitempty" jsonschema:"description=Authentication method (token/ssh/github_app)"`
+	Token          string `json:"token,omitempty" jsonschema:"description=Authentication token"`
+	InstallationID int64  `json:"installation_id,omitzero" jsonschema:"description=GitHub App installation ID"`
+	RepoOwner      string `json:"repo_owner,omitempty" jsonschema:"description=Repository owner (org or user)"`
+	RepoName       string `json:"repo_name,omitempty" jsonschema:"description=Repository name"`
+	Branch         string `json:"branch,omitempty" jsonschema:"description=Branch to sync"`
+	// LastSyncError is the message of a failure recorded before LastSyncFailure
+	// existed. Writers leave it empty.
+	LastSyncError   string      `json:"last_sync_error,omitempty" jsonschema:"description=Last sync error message"`
+	LastSyncFailure SyncFailure `json:"last_sync_failure,omitzero" jsonschema:"description=Cause of the last failed sync; zero after a success"`
+	SyncStatus      string      `json:"sync_status,omitempty" jsonschema:"description=Current sync status (idle/syncing/error/conflict)"`
+	Created         apidto.Time `json:"created,omitzero" jsonschema:"description=Remote creation timestamp"`
+	LastSync        apidto.Time `json:"last_sync,omitzero" jsonschema:"description=Last synchronization timestamp"`
 }
 
 // IsZero returns true if the GitRemote has no URL configured and no GitHub App installation.
 func (g *GitRemote) IsZero() bool {
 	return g.URL == "" && g.InstallationID == 0
+}
+
+// SyncFailure is the cause of the last failed sync of a [GitRemote], kept so
+// that the app can explain it in the user's language.
+type SyncFailure struct {
+	// Operation is "push" or "pull".
+	Operation string `json:"operation" jsonschema:"description=Failed sync operation (push/pull)"`
+	// Code and Details are those of the API error that reports the failure,
+	// such as QUOTA_EXCEEDED with its resource and limit. Details holds only
+	// values that JSON decodes to: maps, slices of any, strings, float64,
+	// booleans and nil.
+	Code    string         `json:"code" jsonschema:"description=API error code that explains the failure"`
+	Details map[string]any `json:"details,omitempty" jsonschema:"description=Code-specific details of the API error"`
+	// Output is the untranslated output of the Git remote or merge, kept for
+	// diagnostics; empty for a failure that Code explains alone.
+	Output string `json:"output,omitempty" jsonschema:"description=Git output of a remote or conflict failure"`
 }

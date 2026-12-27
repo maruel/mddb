@@ -25,7 +25,9 @@ for (const width of [390, 1280]) {
       await route.fulfill({ response });
     });
     await gotoWithSession(page, token);
-    await expect(page.getByRole("alert")).toContainText("Preparation failed");
+    await expect(page.getByRole("alert")).toContainText(
+      "Could not create. It was not found. It may have been deleted.",
+    );
     await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("startup-error.png"), fullPage: true });
@@ -102,7 +104,7 @@ for (const failure of ["welcome", "final-read"] as const) {
         await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Roots unavailable" } } });
       } else await route.continue();
     });
-    const message = failure === "welcome" ? "Welcome unavailable" : "Roots unavailable";
+    const message = `${failure === "welcome" ? "Could not create." : "Could not load."} It was not found. It may have been deleted.`;
     try {
       await gotoWithSession(page, token);
       await expect(page).toHaveURL(/\/w\//, { timeout: 15000 });
@@ -170,13 +172,13 @@ test("a successful deep-linked node cannot erase failed preparation or its user 
   try {
     await gotoWithSession(page, token, `/w/@${workspace.id}/@${node.id}`);
     await requested.promise;
-    await expect(page.getByRole("alert")).toContainText("Initial roots unavailable");
+    await expect(page.getByRole("alert")).toContainText("Could not load. It was not found. It may have been deleted.");
   } finally {
     stream.resolve();
     release.resolve();
   }
   await expect(page.getByTestId("wysiwyg-editor")).toContainText("Existing content");
-  await expect(page.getByRole("alert")).toContainText("Initial roots unavailable");
+  await expect(page.getByRole("alert")).toContainText("Could not load. It was not found. It may have been deleted.");
   const initialRootReads = rootReads;
   allowRecovery = true;
   await page.getByRole("button", { name: "Try again", exact: true }).click();

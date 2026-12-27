@@ -51,7 +51,7 @@ describe("Auth", () => {
   });
 
   it("renders login form by default", async () => {
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -63,7 +63,7 @@ describe("Auth", () => {
   });
 
   it("switches to register form when clicking register link", async () => {
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByText(/register/i)).toBeTruthy();
@@ -104,7 +104,7 @@ describe("Auth", () => {
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -154,7 +154,7 @@ describe("Auth", () => {
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -182,10 +182,10 @@ describe("Auth", () => {
       if (url === "/api/mddb/v1/auth/providers") {
         return wireResponse(providers);
       }
-      throw new Error("Network error");
+      throw new TypeError("Failed to fetch");
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -202,7 +202,7 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/error occurred/i)).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toBe("Could not reach the server. Check your connection.");
     });
 
     expect(mockOnLogin).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe("Auth", () => {
           }
           throw new Error(`Unexpected fetch to ${String(url)}`);
         });
-        renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+        renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
         await waitFor(() => {
           expect(screen.getByLabelText(/email/i)).toBeTruthy();
         });
@@ -276,7 +276,7 @@ describe("Auth", () => {
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByText(/register/i)).toBeTruthy();
@@ -328,7 +328,7 @@ describe("Auth", () => {
   });
 
   it("shows OAuth login buttons", async () => {
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByText(/google/i)).toBeTruthy();
@@ -344,62 +344,32 @@ describe("Auth", () => {
   });
 
   describe("provider sign-in failure", () => {
-    afterEach(() => {
-      window.history.replaceState(null, "", "/");
-    });
-
-    it("explains the code and drops it from the URL", async () => {
-      window.history.replaceState(null, "", "/device?oauth_error=EXPIRED&user_code=ABCD");
-      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    it("explains the code in the OAuth flow", async () => {
+      renderWithProviders(() => <Auth navigationError="EXPIRED" onLogin={mockOnLogin} />);
 
       await waitFor(() => {
         expect(screen.getByRole("alert").textContent).toBe(
           "Sign-in timed out or started in another browser. Try again.",
         );
       });
-      expect(window.location.pathname + window.location.search).toBe("/device?user_code=ABCD");
     });
 
-    it("explains a refused account", async () => {
-      window.history.replaceState(null, "", "/login?oauth_error=QUOTA_EXCEEDED");
-      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    it("explains a code that the flow does not override generally", async () => {
+      renderWithProviders(() => <Auth navigationError="RATE_LIMITED" onLogin={mockOnLogin} />);
 
       await waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe(
-          "This server has reached its account limit. Ask its administrator to raise it.",
-        );
-      });
-    });
-
-    it("explains a rate-limited sign-in", async () => {
-      window.history.replaceState(null, "", "/device?oauth_error=RATE_LIMITED&user_code=ABCD");
-      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
-
-      await waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe(
-          "Too many sign-in attempts from this network. Wait a minute and try again.",
-        );
-      });
-    });
-
-    it("explains an unknown code generically", async () => {
-      window.history.replaceState(null, "", "/login?oauth_error=INTERNAL_ERROR");
-      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
-
-      await waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Sign-in failed. Try again.");
+        expect(screen.getByRole("alert").textContent).toBe("Too many attempts. Wait a moment and try again.");
       });
     });
 
     it("clears the explanation on the next attempt", async () => {
-      window.history.replaceState(null, "", "/login?oauth_error=OAUTH_ERROR");
       mockFetch.mockImplementation(async (url) => {
         if (url === "/api/mddb/v1/auth/providers") {
           return wireResponse(providers);
         }
         return new Promise(() => {});
       });
-      renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+      renderWithProviders(() => <Auth navigationError="OAUTH_ERROR" onLogin={mockOnLogin} />);
       await waitFor(() => {
         expect(screen.getByRole("alert")).toBeTruthy();
       });
@@ -415,7 +385,7 @@ describe("Auth", () => {
   });
 
   it("shows privacy policy link", async () => {
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByText(/privacy/i)).toBeTruthy();
@@ -437,7 +407,7 @@ describe("Auth", () => {
       return new Promise(() => {});
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -469,7 +439,7 @@ describe("Auth", () => {
       throw new Error(`Unexpected fetch to ${String(url)}`);
     });
 
-    renderWithProviders(() => <Auth onLogin={mockOnLogin} />);
+    renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -486,7 +456,7 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("An unexpected error occurred");
+      expect(screen.getByRole("alert").textContent).toBe("An unexpected error occurred.");
     });
 
     expect(mockOnLogin).not.toHaveBeenCalled();

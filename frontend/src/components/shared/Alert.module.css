@@ -1,0 +1,68 @@
+/* Styles for the Alert component. */
+
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: flex-start;
+  padding: var(--s-2) var(--s-3);
+  color: var(--c-text);
+  text-align: start;
+  background: var(--c-surface-danger-subtle);
+  border: 1px solid var(--c-border-danger-strong);
+  border-radius: var(--radius-md);
+}
+
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--c-text-danger);
+}
+
+.message {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message > :first-child {
+  margin-top: 0;
+}
+
+.message > :last-child {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.details {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.details summary {
+  font-size: 0.875rem;
+  color: var(--c-text-muted);
+  cursor: pointer;
+}
+
+.details pre {
+  max-height: 16rem;
+  padding: var(--s-3);
+  margin: var(--s-2) 0 0;
+  overflow: auto;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--c-surface);
+  border-radius: var(--radius-sm);
+}

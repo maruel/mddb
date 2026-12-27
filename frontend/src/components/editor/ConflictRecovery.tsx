@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n";
 import type { MergePart } from "../../contexts/editorMerge";
 import { Dialog } from "../shared/Dialog";
 import styles from "./ConflictRecovery.module.css";
+import { Alert } from "../shared";
 
 export function ConflictRecovery(props: { onSaved: () => void }) {
   const editor = useEditor();
@@ -21,7 +22,7 @@ export function ConflictRecovery(props: { onSaved: () => void }) {
       >
         <h2>{t("editor.compareChanges")}</h2>
         <Show when={editor.recoveryError()}>
-          <p role="alert">{editor.recoveryError()}</p>
+          <Alert>{editor.recoveryError()}</Alert>
         </Show>
         <Show when={editor.recoveryLoading()}>
           <p role="status">{t("editor.recoveryWorking")}</p>

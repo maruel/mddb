@@ -2,8 +2,10 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
+- `Alert.module.css`: Styles for the Alert component.
+- `Alert.tsx`: Shared alert that reports an error blocking a page or region, with optional recovery actions and technical details.
 - `Button.module.css`: Styles for the Button component.
-- `Button.tsx`: Shared text button foundation for primary, secondary, ghost, and unstyled controls.
+- `Button.tsx`: Shared text button foundation for primary, secondary, ghost, and unstyled controls, with an optional touch size.
 - `ContextMenu.module.css`: Styles for the ContextMenu component.
 - `ContextMenu.test.tsx`: Tests keyboard and pointer interactions of the shared context menu.
 - `ContextMenu.tsx`: Shared context menu component with keyboard navigation and viewport boundary detection.

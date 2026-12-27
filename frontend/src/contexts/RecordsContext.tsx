@@ -74,7 +74,7 @@ export interface RecordsContextValue {
   duplicateRecord: (recordId: string) => Promise<void>;
   clearRecords: () => void;
 
-  viewErrors: Accessor<Array<{ id: string; name: string; code: string }>>;
+  viewErrors: Accessor<Array<{ id: string; name: string; error: unknown }>>;
   discardViewError: (id: string) => Promise<void>;
 
   // View management
@@ -99,7 +99,7 @@ export interface RecordsContextValue {
 export const RecordsContext = createContext<RecordsContextValue>();
 
 export const RecordsProvider: ParentComponent = (props) => {
-  const { t, translateError } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, identity: authIdentity, wsApi } = useAuth();
   const { selectedNodeId, selectedNodeData, refreshTableSchema } = useWorkspace();
 
@@ -135,7 +135,7 @@ export const RecordsProvider: ParentComponent = (props) => {
 
   // View state
   const [views, setViews] = createSignal<View[]>([]);
-  const [viewFailures, setViewFailures] = createSignal(new Map<string, { id: string; name: string; code: string }>());
+  const [viewFailures, setViewFailures] = createSignal(new Map<string, { id: string; name: string; error: unknown }>());
   const viewErrorKey = (identity: string, id: string) => `${identity}:${id}`;
   const viewErrors = createMemo(() => {
     const identity = recordIdentity(selectedNodeId() ?? "");
@@ -147,7 +147,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       new Map(previous).set(viewErrorKey(identity, id), {
         id,
         name: view?.name ?? id,
-        code: error instanceof APIError ? error.code : "unknown",
+        error,
       }),
     );
   }
@@ -543,7 +543,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       void resolveGhostUsers(loadedRecords).catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
       if (request === recordsRequest && identity === recordIdentity(selectedNodeId() ?? "")) {
-        setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+        setLoadError(errorMessage(err, { action: "load" }));
       }
     } finally {
       if (request === recordsRequest) setLoadingRecords(false);
@@ -614,7 +614,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setLoadError(null);
     } catch (err) {
       if (request === recordsRequest && identity === recordIdentity(selectedNodeId() ?? "")) {
-        setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+        setLoadError(errorMessage(err, { action: "load" }));
       }
     } finally {
       if (request === recordsRequest) setLoadingRecords(false);
@@ -691,7 +691,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       finish();
       await loadRecords(nodeId);
     } catch (err) {
-      setSaveError(`${t("errors.failedToCreate")}: ${String(err)}`);
+      setSaveError(errorMessage(err, { action: "create" }));
     } finally {
       finish();
       setSavingRecordId(null);
@@ -789,8 +789,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       await loadRecords(nodeId);
     } catch (err) {
       if (!committed) recordDrafts.add(owner, workspaceId, nodeId, recordId, rebased);
-      else if (operationCurrent())
-        setSaveError(`${t("errors.failedToSave")}: ${translateError(err instanceof APIError ? err.code : "unknown")}`);
+      else if (operationCurrent()) setSaveError(errorMessage(err, { action: "save" }));
       if (operationCurrent() && err instanceof APIError && err.status === 409) {
         await refreshTableSchema();
         if (operationCurrent()) await loadRecords(nodeId);
@@ -861,7 +860,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       finish();
       await loadRecords(nodeId);
     } catch (err) {
-      setSaveError(`${t("errors.failedToDelete")}: ${String(err)}`);
+      setSaveError(errorMessage(err, { action: "delete" }));
     } finally {
       finish();
       setDeletingRecordId(null);
@@ -893,7 +892,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       if (!operationCurrent()) return;
       setSaveError(null);
     } catch (err) {
-      setSaveError(`${t("errors.failedToCreate")}: ${String(err)}`);
+      setSaveError(errorMessage(err, { action: "create" }));
     } finally {
       finish();
       setSavingRecordId(null);
@@ -921,7 +920,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setSaveError(null);
       // No need to reload records as filters are empty
     } catch (err) {
-      setSaveError(`${t("errors.failedToCreate")}: ${translateError(err instanceof APIError ? err.code : "unknown")}`);
+      setSaveError(errorMessage(err, { action: "create" }));
     } finally {
       setSavingView(false);
     }
@@ -1008,7 +1007,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setSaveError(
         err instanceof APIError && err.status === 409
           ? t("errors.recordHistoryConflict")
-          : `${t("errors.failedToSave")}: ${translateError(err instanceof APIError ? err.code : "unknown")}`,
+          : errorMessage(err, { action: "save" }),
       );
     } finally {
       finish();

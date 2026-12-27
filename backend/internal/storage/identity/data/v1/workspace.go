@@ -27,7 +27,36 @@ func (w *Workspace) Clone() *Workspace {
 		c.Settings.AllowedDomains = make([]string, len(w.Settings.AllowedDomains))
 		copy(c.Settings.AllowedDomains, w.Settings.AllowedDomains)
 	}
+	if d := w.GitRemote.LastSyncFailure.Details; d != nil {
+		c.GitRemote.LastSyncFailure.Details = cloneJSONMap(d)
+	}
 	return &c
+}
+
+// cloneJSONMap returns a deep copy of m, an object as JSON decodes it: its
+// maps and slices are new, and its scalars are immutable.
+func cloneJSONMap(m map[string]any) map[string]any {
+	c := make(map[string]any, len(m))
+	for k, v := range m {
+		c[k] = cloneJSON(v)
+	}
+	return c
+}
+
+// cloneJSON returns a deep copy of v, a value as JSON decodes it.
+func cloneJSON(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		return cloneJSONMap(v)
+	case []any:
+		c := make([]any, len(v))
+		for i, e := range v {
+			c[i] = cloneJSON(e)
+		}
+		return c
+	default:
+		return v
+	}
 }
 
 // GetID returns the Workspace's ID.

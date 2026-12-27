@@ -1335,7 +1335,8 @@ func testPull(t *testing.T, backend Backend) {
 				commitFiles(t, remote, map[string]string{"edit": "with " + name + "\n"})
 				add(t, remote)
 				gitCLI(t, remote, "commit", "-q", "-m", name)
-				if _, err := repo.Pull(t.Context(), "origin", ""); err == nil || !strings.Contains(err.Error(), "is a link or submodule") {
+				_, err := repo.Pull(t.Context(), "origin", "")
+				if _, ok := errors.AsType[*UnsupportedEntryError](err); !ok {
 					t.Fatalf("pull error %v", err)
 				}
 				if got := gitCLI(t, local, "rev-parse", "HEAD"); got != head {

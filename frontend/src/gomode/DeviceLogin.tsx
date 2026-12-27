@@ -10,6 +10,7 @@ import {
 } from "@gomodedev/gomode/web/DeviceLogin";
 import type { UserResponse } from "@sdk/types.gen";
 import Auth from "../components/Auth";
+import { useNavigationError } from "../hooks/useNavigationError";
 import { useAuth } from "../contexts";
 import { useI18n } from "../i18n";
 import type { Locale } from "../i18n/types";
@@ -72,6 +73,7 @@ export function DeviceApprovalRoute() {
   const messages = useMessages();
   const location = useLocation();
   const [, setSearch] = useSearchParams();
+  const navigationError = useNavigationError();
   // The session the page renders; every approval request names it so the server refuses another one. The
   // approval stays mounted while it changes, so a refusal stays visible and a QR code is not filled in again.
   const approving = () => {
@@ -82,7 +84,14 @@ export function DeviceApprovalRoute() {
     <Show when={ready()}>
       <Show
         when={approving()}
-        fallback={<Auth onLogin={login} hideDeviceLogin returnPath={location.pathname + location.search} />}
+        fallback={
+          <Auth
+            navigationError={navigationError}
+            onLogin={login}
+            hideDeviceLogin
+            returnPath={location.pathname + location.search}
+          />
+        }
       >
         {(a) => (
           <main class={styles.shell}>

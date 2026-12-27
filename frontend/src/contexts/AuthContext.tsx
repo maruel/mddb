@@ -17,6 +17,7 @@ import { createApi, type Api } from "../useApi";
 import type { UserResponse } from "@sdk/types.gen";
 import { createFrontendPreparationClient, type FrontendPreparation } from "@gomodedev/gomode/web/FrontendVoiceTools";
 import { accountLocale, useI18n } from "../i18n";
+import { Alert } from "../components/shared/Alert";
 
 export interface AuthContextValue {
   user: Accessor<UserResponse | null>;
@@ -216,7 +217,7 @@ export const AuthProvider: ParentComponent = (props) => {
   return (
     <AuthContext.Provider value={contextValue}>
       <Show when={logoutFailed()}>
-        <p role="alert">{t("auth.logoutFailed")}</p>
+        <Alert>{t("auth.logoutFailed")}</Alert>
       </Show>
       {props.children}
     </AuthContext.Provider>

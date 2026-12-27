@@ -2,7 +2,7 @@
 
 import { createSignal, createUniqueId, Show } from "solid-js";
 import { useI18n } from "../i18n";
-import { Button, Dialog } from "./shared";
+import { Alert, Button, Dialog } from "./shared";
 import styles from "./CreateOrgModal.module.css";
 
 interface CreateOrgData {
@@ -16,7 +16,7 @@ interface CreateOrgModalProps {
 }
 
 export default function CreateOrgModal(props: CreateOrgModalProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const [name, setName] = createSignal("");
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -34,7 +34,7 @@ export default function CreateOrgModal(props: CreateOrgModalProps) {
       });
       props.onClose();
     } catch (err) {
-      setError(String(err));
+      setError(errorMessage(err, { action: "create" }));
     } finally {
       setLoading(false);
     }
@@ -52,7 +52,7 @@ export default function CreateOrgModal(props: CreateOrgModalProps) {
         <p>{props.isFirstOrg ? t("createOrg.firstOrgDescription") : t("createOrg.description")}</p>
       </header>
 
-      <Show when={error()}>{(message) => <div class={styles.error}>{message()}</div>}</Show>
+      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
 
       <form onSubmit={handleSubmit}>
         <div class={styles.formGroup}>

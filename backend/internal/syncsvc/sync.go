@@ -4,10 +4,10 @@ package syncsvc
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +16,8 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/githubapp"
+	"github.com/maruel/mddb/backend/internal/server/dto/v1"
+	"github.com/maruel/mddb/backend/internal/server/errmap"
 	"github.com/maruel/mddb/backend/internal/storage/content"
 	"github.com/maruel/mddb/backend/internal/storage/git"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
@@ -90,35 +92,29 @@ func (s *Service) Push(ctx context.Context, wsID ksid.ID) error {
 		return errors.New("no remote configured")
 	}
 
-	s.setSyncStatus(wsID, "syncing", "")
+	s.setSyncStatus(wsID, "syncing", identityv1.SyncFailure{})
 
 	wsStore, err := s.fileStore.GetWorkspaceStore(ctx, wsID)
 	if err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPush, err))
 		return fmt.Errorf("get workspace store: %w", err)
 	}
 	repo := wsStore.Repo()
 
 	url, err := s.getAuthURL(ctx, ws)
 	if err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPush, err))
 		return err
 	}
 
 	if err := repo.SetRemote(ctx, "origin", url); err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPush, err))
 		return fmt.Errorf("set remote: %w", err)
 	}
 
 	branch := ws.GitRemote.Branch
 	if err := repo.Push(ctx, "origin", branch); err != nil {
-		errStr := err.Error()
-		// "everything up-to-date" is not an error.
-		if errStr == "exit status 0" || strings.Contains(errStr, "up-to-date") || strings.Contains(errStr, "Everything up-to-date") {
-			s.updateLastSync(wsID)
-			return nil
-		}
-		s.setSyncStatus(wsID, "error", errStr)
+		s.setSyncStatus(wsID, "error", syncFailure(opPush, err))
 		return fmt.Errorf("push: %w", err)
 	}
 
@@ -128,7 +124,7 @@ func (s *Service) Push(ctx context.Context, wsID ksid.ID) error {
 
 // Pull syncs the remote branch into the workspace; [content.WorkspaceFileStore.Pull]
 // defines when it is refused. A failure sets the sync status to "conflict" or
-// "error" with the failure's message and leaves LastSync unchanged.
+// "error" with the failure's cause and leaves LastSync unchanged.
 func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 	if !s.tryAcquire(wsID) {
 		return nil
@@ -143,21 +139,21 @@ func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 		return errors.New("no remote configured")
 	}
 
-	s.setSyncStatus(wsID, "syncing", "")
+	s.setSyncStatus(wsID, "syncing", identityv1.SyncFailure{})
 
 	wsStore, err := s.fileStore.GetWorkspaceStore(ctx, wsID)
 	if err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPull, err))
 		return fmt.Errorf("get workspace store: %w", err)
 	}
 	url, err := s.getAuthURL(ctx, ws)
 	if err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPull, err))
 		return err
 	}
 
 	if err := wsStore.Repo().SetRemote(ctx, "origin", url); err != nil {
-		s.setSyncStatus(wsID, "error", err.Error())
+		s.setSyncStatus(wsID, "error", syncFailure(opPull, err))
 		return fmt.Errorf("set remote: %w", err)
 	}
 
@@ -168,11 +164,11 @@ func (s *Service) Pull(ctx context.Context, wsID ksid.ID) error {
 	}
 	err = pullErr
 	if err != nil {
-		errStr := err.Error()
-		if _, ok := errors.AsType[*git.ConflictError](err); ok {
-			s.setSyncStatus(wsID, "conflict", errStr)
+		failure := syncFailure(opPull, err)
+		if failure.Code == string(dto.ErrorCodeConflict) {
+			s.setSyncStatus(wsID, "conflict", failure)
 		} else {
-			s.setSyncStatus(wsID, "error", errStr)
+			s.setSyncStatus(wsID, "error", failure)
 		}
 		return fmt.Errorf("pull: %w", err)
 	}
@@ -217,10 +213,47 @@ func (s *Service) release(wsID ksid.ID) {
 	delete(s.active, wsID)
 }
 
-func (s *Service) setSyncStatus(wsID ksid.ID, status, lastError string) {
+// Sync operations that a [identityv1.SyncFailure] names.
+const (
+	opPush = "push"
+	opPull = "pull"
+)
+
+// syncFailure returns the cause of a sync operation op that failed with err:
+// the code and details of [errmap.Of] err, and, for a remote or a merge
+// conflict, the Git output that diagnoses it.
+func syncFailure(op string, err error) identityv1.SyncFailure {
+	e := errmap.Of(err)
+	f := identityv1.SyncFailure{Operation: op, Code: string(e.Code), Details: jsonDetails(e.Details)}
+	if e.Code == dto.ErrorCodeRemoteFailed || e.Code == dto.ErrorCodeConflict {
+		f.Output = err.Error()
+	}
+	return f
+}
+
+// jsonDetails returns details as JSON decodes them, the form that
+// [identityv1.SyncFailure] Details holds, or nil when they do not encode.
+func jsonDetails(details map[string]any) map[string]any {
+	if len(details) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(details)
+	var out map[string]any
+	if err == nil {
+		err = json.Unmarshal(b, &out)
+	}
+	if err != nil {
+		slog.Error("Failed to encode sync failure details", "err", err)
+		return nil
+	}
+	return out
+}
+
+func (s *Service) setSyncStatus(wsID ksid.ID, status string, failure identityv1.SyncFailure) {
 	if _, err := s.wsSvc.Modify(wsID, func(ws *identityv1.Workspace) error {
 		ws.GitRemote.SyncStatus = status
-		ws.GitRemote.LastSyncError = lastError
+		ws.GitRemote.LastSyncError = ""
+		ws.GitRemote.LastSyncFailure = failure
 		return nil
 	}); err != nil {
 		slog.Error("Failed to update sync status", "wsID", wsID, "err", err)
@@ -231,6 +264,7 @@ func (s *Service) updateLastSync(wsID ksid.ID) {
 	if _, err := s.wsSvc.Modify(wsID, func(ws *identityv1.Workspace) error {
 		ws.GitRemote.SyncStatus = "idle"
 		ws.GitRemote.LastSyncError = ""
+		ws.GitRemote.LastSyncFailure = identityv1.SyncFailure{}
 		ws.GitRemote.LastSync = apidto.Now()
 		return nil
 	}); err != nil {

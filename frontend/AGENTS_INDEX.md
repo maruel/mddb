@@ -18,6 +18,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `src/contexts/AGENTS_INDEX.md`: Context providers: auth, editor drafts and merges, workspace data and tree, events, records, notifications
 - `src/global.css`: Shared mddb appearance, including the semantic palette used by the editor and hosted controls.
 - `src/gomode/AGENTS_INDEX.md`: Go Mode integration: device login, voice panel, conversation focus, workspace resource events
+- `src/hooks/useNavigationError.test.tsx`: Tests that the navigation error hook reads the redirect's error code once and strips it from the URL.
+- `src/hooks/useNavigationError.ts`: Reads the error code that a server redirect puts in the error query parameter, and strips it from the URL.
 - `src/hooks/useUndo.test.ts`: Unit tests for the useUndo hook.
 - `src/hooks/useUndo.ts`: Generic undo/redo stack hook with a maximum depth of 50 actions.
 - `src/i18n/AGENTS_INDEX.md`: Internationalization: provider, types, English, German, Spanish, French dictionaries

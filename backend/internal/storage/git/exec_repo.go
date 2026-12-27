@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -216,7 +217,7 @@ func (r *ExecRepo) Push(ctx context.Context, remoteName, branch string) error {
 	refspec := "HEAD:refs/heads/" + branch
 	out, err := r.gitCombinedOutput(ctx, "push", remoteName, refspec)
 	if err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+		return &RemoteError{Op: "push", Err: fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))}
 	}
 	return nil
 }
@@ -229,7 +230,7 @@ func (r *ExecRepo) Fetch(ctx context.Context, remoteName, branch string) error {
 	}
 	out, err := r.gitCombinedOutput(ctx, args...)
 	if err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+		return &RemoteError{Op: "fetch", Err: fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))}
 	}
 	return nil
 }
@@ -265,16 +266,16 @@ func (r *ExecRepo) Pull(ctx context.Context, remoteName, branch string) (bool, e
 	for i := 0; i+1 < len(fields); i += 2 {
 		// Raw records are ":srcmode dstmode srcoid dstoid status", then the path.
 		if meta := strings.Fields(fields[i]); len(meta) == 5 && (meta[1] == "120000" || meta[1] == "160000") {
-			return false, fmt.Errorf("fetched %s, published nothing: %s is a link or submodule", ref, fields[i+1])
+			return false, &UnsupportedEntryError{Ref: ref, Path: fields[i+1]}
 		}
 	}
 	if out, err = r.gitCombinedOutput(ctx, "merge", "--no-edit", "refs/remotes/"+ref); err != nil {
-		conflicts, inspectErr := r.HasUnmergedFiles(ctx)
+		conflicts, inspectErr := r.UnmergedFiles(ctx)
 		if inspectErr != nil {
 			return false, errors.Join(fmt.Errorf("merge failed: %w", err), inspectErr)
 		}
-		if conflicts {
-			return false, errors.Join(&ConflictError{Err: fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))}, r.gitRun(ctx, "merge", "--abort"))
+		if len(conflicts) != 0 {
+			return false, errors.Join(&ConflictError{Paths: conflicts, Err: fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))}, r.gitRun(ctx, "merge", "--abort"))
 		}
 		return false, fmt.Errorf("merge failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -284,13 +285,13 @@ func (r *ExecRepo) Pull(ctx context.Context, remoteName, branch string) (bool, e
 	return strings.TrimSpace(string(out)) != head, nil
 }
 
-// HasUnmergedFiles returns true if there are unmerged files (merge conflicts).
-func (r *ExecRepo) HasUnmergedFiles(ctx context.Context) (bool, error) {
-	out, err := r.gitCombinedOutput(ctx, "diff", "--name-only", "--diff-filter=U")
+// UnmergedFiles returns the paths of the files that a merge left in conflict.
+func (r *ExecRepo) UnmergedFiles(ctx context.Context) ([]string, error) {
+	out, err := r.gitOutput(ctx, "diff", "--name-only", "-z", "--diff-filter=U")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return strings.TrimSpace(string(out)) != "", nil
+	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(p string) bool { return p == "" }), nil
 }
 
 func (r *ExecRepo) init(ctx context.Context) error {

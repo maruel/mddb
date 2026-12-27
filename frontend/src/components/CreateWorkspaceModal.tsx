@@ -2,7 +2,7 @@
 
 import { createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { useI18n } from "../i18n";
-import { Button, Dialog } from "./shared";
+import { Alert, Button, Dialog } from "./shared";
 import styles from "./CreateWorkspaceModal.module.css";
 
 interface CreateWorkspaceData {
@@ -17,7 +17,7 @@ interface CreateWorkspaceModalProps {
 }
 
 export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -43,7 +43,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
       }
       if ((await props.onOpen(id)) && !disposed) props.onClose();
     } catch (err) {
-      if (!disposed) setError(String(err));
+      if (!disposed) setError(errorMessage(err, { action: createdId() === null ? "create" : "switchWorkspace" }));
     } finally {
       if (!disposed) setLoading(false);
     }
@@ -63,7 +63,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
         </p>
       </header>
 
-      <Show when={error()}>{(message) => <div class={styles.error}>{message()}</div>}</Show>
+      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
       <Show when={createdId()}>
         <p role="status">{t("createWorkspace.created")}</p>
       </Show>

@@ -40,12 +40,8 @@
   margin-bottom: var(--s-5);
 }
 
-.error {
-  padding: var(--s-3);
+.alert {
   margin-bottom: var(--s-4);
-  color: var(--c-text-danger);
-  background: var(--c-surface-danger);
-  border-radius: var(--radius-md);
 }
 
 .success {

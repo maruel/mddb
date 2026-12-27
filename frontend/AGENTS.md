@@ -56,8 +56,9 @@ router state, never `window.location`, which is not reactive.
 
 Every user-visible string goes through `t()` from `useI18n()`. Add each key to `src/i18n/types.ts` and to all
 four dictionaries in `src/i18n/dictionaries/`: en, fr, de, and es. Where a string type is required, use
-`t("key") || "fallback"`. Translate API errors with `translateError(code)`. Keep text short, and check German
-for overflow.
+`t("key") || "fallback"`. Turn any failure into text with `errorMessage(err, { action, flow })` from
+`useI18n()`, and show a page or region error with the shared `Alert`. Keep text short, and check German for
+overflow.
 
 ## Icons
 

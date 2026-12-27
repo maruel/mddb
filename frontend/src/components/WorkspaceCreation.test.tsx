@@ -32,7 +32,7 @@ for (const kind of ["workspace", "import"] as const) {
     const input = await screen.findByLabelText(kind === "workspace" ? "Workspace Name" : "Internal Integration Secret");
     fireEvent.input(input, { target: { value: kind === "workspace" ? "New workspace" : "private-token" } });
     fireEvent.click(screen.getByRole("button", { name: kind === "workspace" ? "Create" : "Start Import" }));
-    await screen.findByText("Error: Opening denied");
+    await screen.findByText("Could not switch workspace. An unexpected error occurred.");
     expect(close).not.toHaveBeenCalled();
     expect(input).toBeDisabled();
     expect(created).toHaveBeenCalledOnce();

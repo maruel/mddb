@@ -17,7 +17,7 @@ import { APIError } from "../useApi";
 import { useAuth } from "./AuthContext";
 import { useEventSource } from "./EventSourceContext";
 import { useWorkspace } from "./WorkspaceContext";
-import { useI18n } from "../i18n";
+import { useI18n, type ErrorAction } from "../i18n";
 import { debounce } from "../utils/debounce";
 import { nodeUrl, parseNodeUrl } from "../utils/urls";
 import { extractLinkedNodeIds, relativeLinksToSpaUrls, spaUrlsToRelativeLinks } from "../utils/markdown-utils";
@@ -58,7 +58,11 @@ interface HistorySnapshot {
 }
 // Follow-ups run only after their edit is removed from pending work and saved.
 export type SavedEditContinuation = (intent: EditorIntent) => Promise<void>;
-export type RunAsyncEdit = (edit: () => Promise<boolean>, afterSave?: SavedEditContinuation) => Promise<void>;
+export type RunAsyncEdit = (
+  action: ErrorAction,
+  edit: () => Promise<boolean>,
+  afterSave?: SavedEditContinuation,
+) => Promise<void>;
 
 type RecoveryState =
   | { kind: "closed" }
@@ -128,7 +132,7 @@ interface EditorContextValue {
 const EditorContext = createContext<EditorContextValue>();
 
 export const EditorProvider: ParentComponent = (props) => {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const { user, wsApi, identity: authIdentity } = useAuth();
   const location = useLocation();
   let action: object | null = {};
@@ -254,7 +258,7 @@ export const EditorProvider: ParentComponent = (props) => {
   // Covers upload AND reference application, not just the network transfer.
   // Departure keeps the originating editor admitted until this work settles.
   const asyncEditPending = () => (saveSession()?.edits().length ?? 0) > 0;
-  const runAsyncEdit: RunAsyncEdit = async (edit, afterSave) => {
+  const runAsyncEdit: RunAsyncEdit = async (errorAction, edit, afterSave) => {
     if (editingLocked()) return;
     const scope = captureSave();
     if (!saveCurrent(scope)) return;
@@ -263,7 +267,7 @@ export const EditorProvider: ParentComponent = (props) => {
     const pending = Promise.resolve()
       .then(() => (saveCurrent(scope) ? edit() : false))
       .catch((err: unknown) => {
-        if (saveCurrent(scope)) setSaveError(`${t("errors.failedToSave")}: ${String(err)}`);
+        if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: errorAction }));
         return false;
       });
     void session.setEdits((current) => [...current, pending]);
@@ -279,7 +283,7 @@ export const EditorProvider: ParentComponent = (props) => {
       try {
         if ((await intent.drain()) && mayContinue()) await afterSave(intent);
       } catch (err) {
-        if (saveCurrent(scope)) setSaveError(`${t("errors.failedToSave")}: ${String(err)}`);
+        if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
       }
     }
   };
@@ -437,7 +441,7 @@ export const EditorProvider: ParentComponent = (props) => {
               : "error",
       );
       if (saveIssue() !== null) setExternalChange(true);
-      setSaveError(saveIssue() !== null ? recoveryMessage() : `${t("errors.autoSaveFailed")}: ${String(err)}`);
+      setSaveError(saveIssue() !== null ? recoveryMessage() : errorMessage(err, { action: "autoSave" }));
       return false;
     }
   };
@@ -532,7 +536,7 @@ export const EditorProvider: ParentComponent = (props) => {
     try {
       await navigator.clipboard.writeText(`# ${title()}\n\n${content()}`);
     } catch (err) {
-      if (saveCurrent(scope)) setSaveError(`${t("editor.copyFailed")}: ${String(err)}`);
+      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "copyDraft" }));
     }
   };
   const closeRecovery = () => {
@@ -722,7 +726,7 @@ export const EditorProvider: ParentComponent = (props) => {
       if (!saveCurrent(scope)) return;
       scope.session.acknowledge({ ...scope.session.acknowledged(), modified: saved.modified });
     } catch (err) {
-      if (saveCurrent(scope)) setSaveError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
     }
   }
 
@@ -739,7 +743,7 @@ export const EditorProvider: ParentComponent = (props) => {
       scope.session.acknowledge({ ...scope.session.acknowledged(), modified: saved.modified });
       return true;
     } catch (err) {
-      if (saveCurrent(scope)) setSaveError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
       return false;
     }
   }
@@ -804,7 +808,7 @@ export const EditorProvider: ParentComponent = (props) => {
       setHistory({ commits: data.history, intent });
       setShowHistory(true);
     } catch (err) {
-      if (current()) setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      if (current()) setLoadError(errorMessage(err, { action: "load" }));
     }
   }
 

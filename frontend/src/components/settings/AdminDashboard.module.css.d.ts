@@ -5,7 +5,6 @@ declare const classes: {
   readonly "cardLabel": string;
   readonly "cardValue": string;
   readonly "dashboard": string;
-  readonly "error": string;
   readonly "metric": string;
   readonly "metricLabel": string;
   readonly "metricRate": string;

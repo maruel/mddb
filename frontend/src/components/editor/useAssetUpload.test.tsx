@@ -1,8 +1,10 @@
-// Tests that a refused asset upload reports the server's reason.
+// Tests that a refused asset upload throws the server's error for errorMessage.
 
 import { afterEach, it } from "node:test";
 import { cleanup, render } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
+import { APIError } from "@sdk/api.gen";
+import { I18nProvider } from "../../i18n";
 import { useAssetUpload, type UseAssetUploadReturn } from "./useAssetUpload";
 
 afterEach(() => {
@@ -10,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shows the server's reason for a refused upload", async () => {
+it("throws the server's error for a refused upload", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     Response.json(
       {
@@ -20,15 +22,18 @@ it("shows the server's reason for a refused upload", async () => {
       { status: 429 },
     ),
   );
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   let upload: UseAssetUploadReturn | undefined;
-  render(() => {
-    upload = useAssetUpload({ wsId: "ws", nodeId: "node" });
-    return null;
-  });
+  render(() => (
+    <I18nProvider>
+      {(() => {
+        upload = useAssetUpload({ wsId: "ws", nodeId: "node" });
+        return null;
+      })()}
+    </I18nProvider>
+  ));
   if (!upload) throw new Error("upload hook not mounted");
   const file = new File(["<svg/>"], "photo.svg", { type: "image/svg+xml" });
-  expect(await upload.uploadFile(file)).toBeNull();
-  expect(logged).toHaveBeenCalled();
-  expect(upload.error()).toBe("Quota exceeded: maximum 1024 asset bytes allowed");
+  const err: unknown = await upload.uploadFile(file).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(APIError);
+  expect(err).toMatchObject({ status: 429, code: "QUOTA_EXCEEDED", details: { resource: "asset bytes", limit: 1024 } });
 });

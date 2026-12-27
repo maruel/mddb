@@ -122,7 +122,7 @@ interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue>();
 
 export const WorkspaceProvider: ParentComponent = (props) => {
-  const { t } = useI18n();
+  const { errorMessage } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const navigation = useWorkspaceNavigation();
@@ -707,7 +707,7 @@ export const WorkspaceProvider: ParentComponent = (props) => {
         if (current()) {
           if (deferredNodeRefresh === refreshIntent) deferredNodeRefresh = null;
           setSelection({ kind: "failed", snapshot: selection().snapshot, id });
-          setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+          setLoadError(errorMessage(err, { action: "load" }));
           throw err;
         }
         return undefined;
@@ -827,7 +827,7 @@ export const WorkspaceProvider: ParentComponent = (props) => {
     } catch (err) {
       // A subsequent deletion event owns removal of a concurrently deleted node.
       if (err instanceof APIError && err.status === 404) return;
-      if (current()) setLoadError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      if (current()) setLoadError(errorMessage(err, { action: "load" }));
     } finally {
       if (metadataRequests.get(id) === controller) metadataRequests.delete(id);
     }

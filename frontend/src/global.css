@@ -51,7 +51,6 @@ body {
   --c-text-danger: #b91c1c;
   --c-text-success: #166534;
   --c-text-warning: #92400e;
-  --c-text-warning-strong: #78350f;
 
   /* Neutral and interaction surfaces. */
   --c-surface: #fff;
@@ -95,7 +94,6 @@ body {
   --c-border-danger-strong: #b91c1c;
   --c-border-success: #218449;
   --c-border-warning: #b45309;
-  --c-border-warning-subtle: #fde68a;
   --c-border-warning-cancelled: #b45309;
 
   /* Mermaid uses the diagram surface for pie labels. Light fills vary in brightness and blue-yellow hue. */
@@ -176,7 +174,6 @@ body {
   --c-text-danger: #ffabab;
   --c-text-success: #9be0b2;
   --c-text-warning: #ffce80;
-  --c-text-warning-strong: #ffe0a6;
   --c-surface: #191831;
   --c-surface-subtle: #22213f;
   --c-surface-sunken: #14132a;
@@ -210,7 +207,6 @@ body {
   --c-border-danger-strong: #fa8c9a;
   --c-border-success: #70c997;
   --c-border-warning: #fbbf24;
-  --c-border-warning-subtle: #684d36;
   --c-border-warning-cancelled: #f0c474;
   --c-chart-series-1: #a5b4fc;
   --c-chart-series-2: #f89eb8;

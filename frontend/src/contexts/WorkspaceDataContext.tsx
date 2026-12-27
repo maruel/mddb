@@ -62,7 +62,7 @@ const WorkspaceDataContext = createContext<WorkspaceDataContextValue>();
 export const WorkspaceDataProvider: ParentComponent = (props) => {
   const auth = useAuth();
   const location = useLocation();
-  const { t, locale, ready: dictionaryReady } = useI18n();
+  const { t, locale, ready: dictionaryReady, errorMessage } = useI18n();
   // Preparation writes translated names, such as a provisioned workspace's, so
   // it needs the account's own dictionary. Until AuthContext applies the
   // account's language, the loaded dictionary can still be English.
@@ -210,7 +210,9 @@ export const WorkspaceDataProvider: ParentComponent = (props) => {
         operation.completion.resolve(await run(operation));
       } catch (error) {
         if (current(operation)) {
-          setState({ kind: "failed", operation, error: `${t("errors.failedToLoad")}: ${String(error)}` });
+          // Provisioning and the welcome page create; the other stages read roots.
+          const creating = operation.kind === "provision" || operation.stage === "welcome";
+          setState({ kind: "failed", operation, error: errorMessage(error, { action: creating ? "create" : "load" }) });
         }
         operation.completion.reject(error);
       }

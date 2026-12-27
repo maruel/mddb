@@ -3,7 +3,7 @@ import { createSignal, createEffect, createMemo, Show } from "solid-js";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { useAuth, useAuthScope } from "../../contexts";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
-import { IconButton } from "../shared";
+import { Alert, IconButton } from "../shared";
 import { useI18n } from "../../i18n";
 import type { UserResponse, OrgInvitationResponse, OrganizationRole, ResourceQuotas } from "@sdk/types.gen";
 import { OrgRoleOwner, OrgRoleAdmin, OrgRoleMember, OrgRoleGuest, type OrganizationSettings } from "@sdk/types.gen";
@@ -20,7 +20,7 @@ interface OrgSettingsPanelProps {
 type Tab = "members" | "settings" | "quotas";
 
 export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, api } = useAuth();
@@ -128,7 +128,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
         await loadOrgData();
       }
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "load" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -159,7 +159,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       setInvitations((items) => [...items, invitation]);
       return true;
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToInvite")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "invite" }));
       return false;
     } finally {
       if (current()) setLoading(false);
@@ -178,7 +178,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       if (!current()) return;
       setInvitations((items) => items.filter((invitation) => invitation.id !== id));
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "save" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -194,7 +194,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       setSuccess(t("success.memberRemoved"));
       void loadData().catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
-      setError(`${t("errors.failedToRemoveMember")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "removeMember" }));
     } finally {
       setLoading(false);
     }
@@ -209,7 +209,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       setSuccess(t("success.roleUpdated") || "Role updated");
       void loadData().catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
-      setError(`${t("errors.failedToUpdateRole")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "updateRole" }));
     } finally {
       setLoading(false);
     }
@@ -241,7 +241,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       await org.updateOrgPreferences({ quotas: buildQuotasPayload(), settings: orgSettings() ?? undefined });
       setSuccess(t("success.orgSettingsSaved") || "Organization settings saved");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -259,7 +259,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       await org.updateOrgPreferences({ quotas: buildQuotasPayload() });
       setSuccess(t("success.orgSettingsSaved") || "Organization settings saved");
     } catch (err) {
-      setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "save" }));
     } finally {
       setLoading(false);
     }
@@ -292,7 +292,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       </div>
 
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

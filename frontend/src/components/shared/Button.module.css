@@ -8,6 +8,12 @@
   outline-offset: 2px;
 }
 
+.touch {
+  min-height: 2.75rem;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--radius-md);
+}
+
 .primary {
   color: var(--c-text-on-accent);
   background: var(--c-action-primary);

@@ -8,7 +8,7 @@ import UploadIcon from "@material-symbols/svg-400/outlined/cloud_upload.svg?soli
 import DownloadIcon from "@material-symbols/svg-400/outlined/cloud_download.svg?solid";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
-import { IconButton } from "../shared";
+import { Alert, IconButton } from "../shared";
 import { useI18n } from "../../i18n";
 import {
   WSRoleAdmin,
@@ -21,9 +21,12 @@ import {
   type GitHubAppRepoResponse,
   type GitHubAppInstallationResponse,
   type ResourceQuotas,
+  type SyncFailure,
   type WorkspaceResponse,
 } from "@sdk/types.gen";
+import { APIError } from "../../useApi";
 import MembersTable from "./MembersTable";
+import { SyncFailureAlert } from "./SyncFailureAlert";
 import InviteForm from "./InviteForm";
 import ResourceQuotaForm from "./ResourceQuotaForm";
 import styles from "./WorkspaceSettingsPanel.module.css";
@@ -46,8 +49,14 @@ const INHERIT_QUOTAS: ResourceQuotas = {
   max_columns_per_table: -1,
 };
 
+// Returns the cause of a failed sync as the error errorMessage explains. The HTTP status of the sync is
+// unknown; its code and details explain it.
+function syncFailureError(failure: SyncFailure): APIError {
+  return new APIError(0, failure.code, failure.details);
+}
+
 export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProps) {
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, api } = useAuth();
@@ -88,7 +97,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
   // Sync status state
   const [syncStatus, setSyncStatus] = createSignal("");
-  const [lastSyncError, setLastSyncError] = createSignal("");
+  const [syncFailure, setSyncFailure] = createSignal<SyncFailure | null>(null);
 
   // Workspace Settings states
   const [wsName, setWsName] = createSignal("");
@@ -106,6 +115,10 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
+  // A push or pull that the user started and that failed; it replaces the recorded sync failure until the next one.
+  const [syncActionFailure, setSyncActionFailure] = createSignal<{ action: "push" | "pull"; error: unknown } | null>(
+    null,
+  );
 
   const isAdmin = () => {
     const account = user();
@@ -126,7 +139,8 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
     setInvitations([]);
     setGitRemote(null);
     setSyncStatus("");
-    setLastSyncError("");
+    setSyncFailure(null);
+    setSyncActionFailure(null);
     setWsName("");
     setOriginalWsName("");
     setGitAutoPush(false);
@@ -226,13 +240,13 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
           const statusData = await ws.getSyncStatus();
           if (!current()) return;
           setSyncStatus(statusData.sync_status || "");
-          setLastSyncError(statusData.last_sync_error || "");
+          setSyncFailure(statusData.last_sync_failure ?? null);
         } catch {
           // Ignore
         }
       }
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "load" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -264,7 +278,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setInvitations((items) => [...items, invitation]);
       return true;
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToInvite")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "invite" }));
       return false;
     } finally {
       if (current()) setLoading(false);
@@ -281,7 +295,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       if (!current()) return;
       setInvitations((items) => items.filter((invitation) => invitation.id !== id));
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "save" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -298,7 +312,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setSuccess(t("success.roleUpdated") || "Role updated");
       void loadData().catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToUpdateRole")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "updateRole" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -326,7 +340,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "save" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -350,7 +364,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setWorkspace(saved);
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "save" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -376,7 +390,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setNewRemoteURL("");
       setNewRemoteToken("");
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "addRemote" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -390,12 +404,13 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setLoading(true);
       setError(null);
       setSuccess(null);
+      setSyncActionFailure(null);
       await ws.pushGit();
       if (!current()) return;
       setSuccess(t("success.pushSuccessful") || "Push successful");
       await loadData();
     } catch (err) {
-      if (current()) setError(`${t("errors.pushFailed")}: ${String(err)}`);
+      if (current()) setSyncActionFailure({ action: "push", error: err });
     } finally {
       if (current()) setLoading(false);
     }
@@ -409,12 +424,13 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setLoading(true);
       setError(null);
       setSuccess(null);
+      setSyncActionFailure(null);
       await ws.pullGit();
       if (!current()) return;
       setSuccess(t("success.pullSuccessful") || "Pull successful");
       await loadData();
     } catch (err) {
-      if (current()) setError(`${t("errors.pullFailed")}: ${String(err)}`);
+      if (current()) setSyncActionFailure({ action: "pull", error: err });
     } finally {
       if (current()) setLoading(false);
     }
@@ -434,7 +450,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setGitRemote(null);
       setSuccess(t("success.remoteRemoved") || "Remote removed");
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToRemoveRemote")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "removeRemote" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -454,7 +470,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
       setGhAppRepos(resp.repos);
     } catch (err) {
-      setError(`${t("errors.failedToLoad")}: ${String(err)}`);
+      setError(errorMessage(err, { action: "load" }));
     } finally {
       setGhLoadingRepos(false);
     }
@@ -484,7 +500,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setGhSelectedInstallation("");
       setGhSelectedRepo("");
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToAddRemote")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "addRemote" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -506,7 +522,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       if (!current()) return;
       setGitAutoPush(saved.settings.git_auto_push);
     } catch (err) {
-      if (current()) setError(`${t("errors.failedToSave")}: ${String(err)}`);
+      if (current()) setError(errorMessage(err, { action: "save" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -552,7 +568,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       </div>
 
       <Show when={error()}>
-        <div class={styles.error}>{error()}</div>
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>
@@ -661,19 +677,32 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
           <h3>{t("settings.gitSynchronization")}</h3>
           <p class={styles.hint}>{t("settings.gitSyncHint")}</p>
 
-          {/* Conflict alert */}
-          <Show when={syncStatus() === "conflict"}>
-            <div class={styles.conflictAlert}>
-              {t("settings.conflictMessage")}
-              <Show when={lastSyncError()}>
-                <pre class={styles.conflictFiles}>{lastSyncError()}</pre>
+          <Show
+            when={syncActionFailure()}
+            fallback={
+              <Show when={(syncStatus() === "error" || syncStatus() === "conflict") && syncFailure()}>
+                {(failure) => (
+                  <SyncFailureAlert
+                    class={styles.alert}
+                    action={failure().operation === "push" ? "push" : "pull"}
+                    error={syncFailureError(failure())}
+                    output={failure().output}
+                    wsId={props.wsId}
+                    wsName={workspace()?.name}
+                  />
+                )}
               </Show>
-            </div>
-          </Show>
-
-          {/* Sync error alert */}
-          <Show when={syncStatus() === "error" && lastSyncError()}>
-            <div class={styles.error}>{lastSyncError()}</div>
+            }
+          >
+            {(failure) => (
+              <SyncFailureAlert
+                class={styles.alert}
+                action={failure().action}
+                error={failure().error}
+                wsId={props.wsId}
+                wsName={workspace()?.name}
+              />
+            )}
           </Show>
 
           <Show when={gitRemote()}>

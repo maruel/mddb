@@ -145,10 +145,3 @@
   font-size: 0.75rem;
   color: var(--c-text-muted);
 }
-
-.error {
-  padding: var(--s-3);
-  color: var(--c-text-danger);
-  background: var(--c-surface-danger);
-  border-radius: var(--radius-md);
-}

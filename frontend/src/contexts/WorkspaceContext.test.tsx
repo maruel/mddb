@@ -943,11 +943,14 @@ describe("WorkspaceContext", () => {
     const current = body("one");
     await metadata("one");
     await current.started;
-    current.reject(new Error("current failure"));
-    await waitFor(() => expect(workspace.loadError()).toContain("current failure"));
+    // Distinct failure kinds tell the current error from the obsolete one.
+    current.reject(new TypeError("current failure"));
+    await waitFor(() =>
+      expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection."),
+    );
     old.reject(new Error("obsolete failure"));
     await setImmediate();
-    expect(workspace.loadError()).toContain("current failure");
+    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
     workspace.clearErrors();
     replies.set("one", [wireResponse({ error: "missing" }, { status: 404 })]);
     await metadata("one");
@@ -1006,11 +1009,13 @@ describe("WorkspaceContext", () => {
     const failed = body("two");
     await metadata("two");
     await failed.started;
-    failed.reject(new Error("unrelated"));
-    await waitFor(() => expect(workspace.loadError()).toContain("unrelated"));
+    failed.reject(new TypeError("unrelated"));
+    await waitFor(() =>
+      expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection."),
+    );
     latest.resolve({ ...node("one"), title: "latest" });
     await waitFor(() => expect(workspace.nodes[0]?.title).toBe("latest"));
-    expect(workspace.loadError()).toContain("unrelated");
+    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
   });
 
   it("leaves canonical preparation failure with its owner when a queued metadata read cannot start", async () => {
@@ -1188,11 +1193,11 @@ describe("WorkspaceContext", () => {
 
   it("rejects a root refresh while canonical preparation keeps its usable snapshot and retry", async () => {
     await mount(true);
-    roots.push(wireResponse({ error: { message: "roots denied" } }, { status: 403 }));
+    roots.push(wireResponse({ error: { code: "FORBIDDEN", message: "roots denied" } }, { status: 403 }));
     await expect(workspace.refreshRoots()).rejects.toThrow("roots denied");
     expect(data.ready()).toBe(true);
     expect(workspace.nodes.map((item) => item.id)).toEqual(["one", "two"]);
-    expect(data.preparationError()).toContain("roots denied");
+    expect(data.preparationError()).toBe("Could not load. You do not have permission to do this.");
     expect(workspace.loadError()).toBeNull();
     roots.push(wireResponse({ nodes: initial() }));
     await data.retryPreparation();
@@ -1201,10 +1206,10 @@ describe("WorkspaceContext", () => {
 
   it("rejects a selected document failure while retaining owned failure feedback", async () => {
     await mount(true);
-    replies.set("one", [wireResponse({ error: { message: "document denied" } }, { status: 403 })]);
+    replies.set("one", [wireResponse({ error: { code: "FORBIDDEN", message: "document denied" } }, { status: 403 })]);
     await expect(workspace.loadNode("one", { refresh: false })).rejects.toThrow("document denied");
     expect(workspace.failedNodeId()).toBe("one");
-    expect(workspace.loadError()).toContain("document denied");
+    expect(workspace.loadError()).toBe("Could not load. You do not have permission to do this.");
   });
 
   it("rejects child reads without replacing roots or publishing a second caller error", async () => {

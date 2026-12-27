@@ -149,7 +149,9 @@ test.describe("Table Creation and Basic Operations", () => {
         expect((await next).postDataJSON()).toMatchObject({ expected_schema_revision: acknowledged.schema_revision });
         await expect(page.locator("th").getByText("Next column", { exact: true })).toBeVisible();
       } else if (outcome === "failure") {
-        await expect(page.getByRole("alert")).toContainText("Schema acknowledgement refused");
+        await expect(page.getByRole("alert")).toContainText(
+          "Could not save. It changed elsewhere. Reload and try again.",
+        );
         await expect(title).toHaveValue("Private title during schema write");
         await expect(page.locator("th").getByText("Acknowledged", { exact: true })).toHaveCount(0);
       } else {
@@ -675,7 +677,7 @@ test.describe("Table Creation and Basic Operations", () => {
     await page.getByRole("button", { name: /Back/ }).click();
     await waitForWorkspace(page);
     await page.locator(`[data-testid="sidebar-node-${tableId}"]`).click();
-    const drafts = page.getByRole("alert").filter({ hasText: "This record could not be saved" });
+    const drafts = page.locator("[data-record-draft]").filter({ hasText: "This record could not be saved" });
     await expect(drafts).toHaveCount(2);
     const draft = drafts.filter({ hasText: "Draft one" });
     await expect(drafts.filter({ hasText: "Draft two" })).toBeVisible();
@@ -719,7 +721,7 @@ test.describe("Table Creation and Basic Operations", () => {
     const replace = draft.getByRole("button", { name: "Replace with my changes" });
     await replace.focus();
     await page.keyboard.press("Enter");
-    await expect(draft.getByText("A conflict occurred with the current state")).toBeVisible();
+    await expect(draft.getByText("It changed elsewhere. Reload and try again.")).toBeVisible();
     await expect(review).toBeFocused();
     expect((await ws.getRecord(tableId, first.id)).data).toEqual({ Name: "Newer remote" });
     await draft.getByRole("button", { name: "Review current record" }).click();
@@ -2057,7 +2059,9 @@ for (const preference of ["default font", "zoom"] as const) {
         expected_schema_revision: schema.schema_revision,
       });
       release();
-      const draft = page.getByRole("alert").filter({ hasText: "Dieser Datensatz konnte nicht gespeichert werden" });
+      const draft = page
+        .locator("[data-record-draft]")
+        .filter({ hasText: "Dieser Datensatz konnte nicht gespeichert werden" });
       await expect(draft).toBeVisible();
       await draft.getByRole("button", { name: "Aktuellen Datensatz prüfen" }).click();
       await expect(draft.locator("pre").filter({ hasText: "Remote" })).toBeVisible();

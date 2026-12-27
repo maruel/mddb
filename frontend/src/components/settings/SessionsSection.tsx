@@ -2,13 +2,13 @@
 
 import { createEffect, createResource, createSignal, For, on, Show } from "solid-js";
 import { useAuth, useAuthScope } from "../../contexts";
-import { Button } from "../shared";
+import { Alert, Button } from "../shared";
 import styles from "./SessionsSection.module.css";
 import { useI18n } from "../../i18n";
 
 export default function SessionsSection() {
   const auth = useAuth();
-  const { t } = useI18n();
+  const { t, errorMessage } = useI18n();
   const captureScope = useAuthScope();
   const [sessions, { refetch }] = createResource(
     () => auth.user()?.session_id,
@@ -51,10 +51,12 @@ export default function SessionsSection() {
       <Show when={sessions.loading}>
         <p role="status">{t("common.loading")}</p>
       </Show>
-      <Show when={sessions.error !== undefined || error() !== null}>
-        <p role="alert">
-          {t("deviceLogin.sessionsError")} {String(error() ?? sessions.error)}
-        </p>
+      <Show when={error() !== null || sessions.error !== undefined}>
+        <Alert>
+          {error() !== null
+            ? errorMessage(error(), { action: "signOutSession" })
+            : errorMessage(sessions.error, { action: "loadSessions" })}
+        </Alert>
       </Show>
       <ul>
         <For each={sessions()?.sessionID === auth.user()?.session_id ? sessions()?.response.sessions : []}>

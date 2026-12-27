@@ -33,8 +33,10 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `SettingsNavItem.tsx`: Expandable navigation item for settings sidebar.
 - `SettingsSidebar.module.css`: Settings sidebar navigation styles.
 - `SettingsSidebar.tsx`: Settings sidebar navigation with expandable workspace and organization items.
+- `SyncFailureAlert.module.css`: Styles for the list of conflicting pages and files in a failed sync's alert.
+- `SyncFailureAlert.tsx`: Reports a failed Git push or pull with its translated cause and, for a conflict, the pages it involves.
 - `WorkspaceSettingsPanel.module.css`: Workspace settings panel styles.
-- `WorkspaceSettingsPanel.test.tsx`: Tests that invitations and quotas belong to the selected workspace, and workspace-admin-only management.
+- `WorkspaceSettingsPanel.test.tsx`: Tests that invitations and quotas belong to the selected workspace, workspace-admin-only management, and sync failures.
 - `WorkspaceSettingsPanel.tsx`: Workspace settings panel for managing workspace members, settings, and git sync.
 - `index.ts`: Settings components barrel export.
 - `settingsTabs.ts`: Tab definitions shared between settings panels and the sidebar navigation.

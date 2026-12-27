@@ -4,13 +4,11 @@ declare const classes: {
   readonly "activeSetupTab": string;
   readonly "activeTab": string;
   readonly "addRemoteSection": string;
+  readonly "alert": string;
   readonly "autoPushRow": string;
   readonly "checkboxLabel": string;
-  readonly "conflictAlert": string;
-  readonly "conflictFiles": string;
   readonly "deleteButtonSmall": string;
   readonly "disabledSetupTab": string;
-  readonly "error": string;
   readonly "formItem": string;
   readonly "hint": string;
   readonly "linkButton": string;

@@ -282,13 +282,20 @@ func (ws *WorkspaceFileStore) StageAsset(ctx context.Context, nodeID ksid.ID, ne
 // pool already exceeds its storage ceiling. It then may overshoot every
 // ceiling by what it brings. Repository.Pull refuses links and
 // submodules in the pulled content and leaves HEAD unchanged on any failure; a
-// conflict wraps a *[git.ConflictError]. The caller must retire workspace
-// indexes after a pull that moved HEAD or failed.
+// conflict is a *[ConflictError]. The caller must retire workspace indexes
+// after a pull that moved HEAD or failed.
 func (ws *WorkspaceFileStore) Pull(ctx context.Context, remote, branch string) (bool, error) {
 	if err := ws.repo.ReadTx(ctx, func(*git.SavedFiles) error { return ws.admitGrowth(0, 0, 0) }); err != nil {
 		return false, err
 	}
 	changed, err := ws.repo.Pull(ctx, remote, branch)
+	if conflict, ok := errors.AsType[*git.ConflictError](err); ok {
+		// The aborted merge left HEAD and the working tree unchanged, so the
+		// conflicting files still name the nodes they hold.
+		e := &ConflictError{Err: err}
+		e.Nodes, e.Files = ws.conflictNodes(ctx, conflict.Paths)
+		err = e
+	}
 	if changed || err != nil {
 		// The pull holds the mutation gate inside the repository, so its
 		// usage is measured in a new gated read right after.
@@ -1509,6 +1516,27 @@ func (ws *WorkspaceFileStore) ReadNodeSummary(ctx context.Context, id ksid.ID) (
 	return out, err
 }
 
+// conflictNodes returns the existing nodes that hold the conflicting files at
+// Git paths, each once, and the files that belong to none. A node's files sit
+// in a directory named after its ID.
+func (ws *WorkspaceFileStore) conflictNodes(ctx context.Context, paths []string) (nodes []ConflictNode, files []string) {
+	seen := map[ksid.ID]struct{}{}
+	for _, p := range paths {
+		if id, err := ksid.Parse(path.Base(path.Dir(p))); err == nil && !id.IsZero() {
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			if node, err := ws.ReadNode(ctx, id); err == nil {
+				seen[id] = struct{}{}
+				nodes = append(nodes, ConflictNode{ID: id, Title: node.Title})
+				continue
+			}
+		}
+		files = append(files, p)
+	}
+	return nodes, files
+}
+
 // refreshCache rebuilds only the legacy parent cache. It must never change
 // the published bounded index or the ancestry used by bounded readers.
 func (ws *WorkspaceFileStore) refreshCache() error {
@@ -2563,6 +2591,30 @@ func (ws *WorkspaceFileStore) assetPath(nodeID, parentID ksid.ID, name string) (
 		return "", errors.New("invalid asset name")
 	}
 	return filepath.Join(ws.pageDir(nodeID, parentID), name), nil
+}
+
+// ConflictError reports a pull whose merge conflicted. It names the existing
+// pages and tables that hold a conflicting file and wraps the error with the
+// *[git.ConflictError].
+type ConflictError struct {
+	// Nodes are the pages and tables, in the order of their first conflicting
+	// file.
+	Nodes []ConflictNode
+	// Files are the conflicting files that belong to no existing node.
+	Files []string
+	Err   error
+}
+
+// Error describes the conflict.
+func (e *ConflictError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the pull's error.
+func (e *ConflictError) Unwrap() error { return e.Err }
+
+// ConflictNode is a page or table that holds a conflicting file.
+type ConflictNode struct {
+	ID    ksid.ID
+	Title string
 }
 
 // isAssetName reports whether name can name an asset: one path element inside
