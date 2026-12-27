@@ -8,6 +8,7 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import type { NodeResponse, UpdatePageRequest, UserResponse } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import { sessionFromMe } from "@tests/session";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
@@ -80,6 +81,7 @@ let firstTitle: string;
 let firstIcon: string;
 let firstHasPage: boolean;
 let firstHasTable: boolean;
+let routes: FetchRoutes;
 
 class FakeEventSource extends EventTarget {
   static current: FakeEventSource;
@@ -211,7 +213,7 @@ describe("EditorContext", () => {
     firstHasTable = false;
     localStorage.clear();
     delete window.goModeHost;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    routes = new FetchRoutes(async (input, init) => {
       const url = String(input);
       const me = () =>
         wireResponse({
@@ -220,7 +222,6 @@ describe("EditorContext", () => {
           settings: { ...account.settings, language: accountLocale },
         });
       if (url.endsWith("/auth/session")) return sessionFromMe(me());
-      if (url.endsWith("/auth/me")) return me();
       if (url.endsWith("/auth/browser/logout")) return wireResponse({ ok: true });
       if (url.endsWith("/switch-workspace")) {
         switches++;
@@ -252,8 +253,9 @@ describe("EditorContext", () => {
           )
         );
       if (url.endsWith("/notifications/unread-count")) return wireResponse({ count: 0 });
-      return wireResponse({ titles: {}, assets: [], history: [], nodes: [] });
+      return routes.unexpected(url, init);
     });
+    vi.spyOn(globalThis, "fetch").mockImplementation(routes.fetch);
   });
 
   for (const field of ["title", "content"] as const) {
@@ -1021,6 +1023,7 @@ describe("EditorContext", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    routes.verify();
   });
 
   it("applies the canonical acknowledged title to the editor and sidebar together", async () => {

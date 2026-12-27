@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi, waitFor } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
 import { sessionFromMe } from "@tests/session";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
@@ -25,14 +26,9 @@ import { WSRoleViewer } from "@sdk/types.gen";
 
 // --- Network seam -------------------------------------------------------------
 
-const fetchCalls: Array<{ url: string; init?: RequestInit }> = [];
 const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
 
-let fetchRoutes: Array<{
-  match: string | RegExp;
-  method?: string;
-  respond: (url: string, init?: RequestInit | undefined) => unknown;
-}> = [];
+let routes: FetchRoutes;
 
 function jsonResponse(body: unknown, ok = true): Response {
   return {
@@ -43,42 +39,44 @@ function jsonResponse(body: unknown, ok = true): Response {
   } as unknown as Response;
 }
 
-function routeResponse(url: string, init?: RequestInit): Promise<Response> {
-  for (const route of fetchRoutes) {
-    if (route.method && (init?.method ?? "GET") !== route.method) continue;
-    if (typeof route.match === "string" ? url === route.match : route.match.test(url)) {
-      const response = route.respond(url, init);
-      return Promise.resolve(response instanceof Response ? response : jsonResponse(response));
-    }
-  }
+// Answers a request no route serves as the server does: signed out for /auth/me, otherwise not found.
+function notFound(url: string): Response {
   const unauthenticated = url.endsWith("/auth/me");
-  return Promise.resolve(
-    wireResponse(
-      {
-        error: {
-          code: unauthenticated ? "UNAUTHORIZED" : "NOT_FOUND",
-          message: unauthenticated ? "Sign in required" : "Not found",
-        },
+  return wireResponse(
+    {
+      error: {
+        code: unauthenticated ? "UNAUTHORIZED" : "NOT_FOUND",
+        message: unauthenticated ? "Sign in required" : "Not found",
       },
-      { status: unauthenticated ? 401 : 404 },
-    ),
+    },
+    { status: unauthenticated ? 401 : 404 },
   );
 }
 
-const appFetch = ((request: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
-  fetchCalls.push({ url, init });
-  // The startup session probe reports the account that the /auth/me routes describe.
-  if (url === "/api/mddb/v1/auth/session") return routeResponse("/api/mddb/v1/auth/me", init).then(sessionFromMe);
-  return routeResponse(url, init);
-}) as typeof fetch;
+function respondWith(respond: (url: string, init?: RequestInit) => unknown) {
+  return (url: string, init?: RequestInit) => {
+    const response = respond(url, init);
+    return response instanceof Response ? response : jsonResponse(response);
+  };
+}
 
+// Serves a request the test makes; the test fails if it never does.
 function api(method: string, match: string | RegExp, respond: (url: string, init?: RequestInit) => unknown): void {
-  fetchRoutes.push({ method, match, respond });
+  routes.route(method, match, respondWith(respond));
 }
 
 function apiGet(match: string | RegExp, respond: (url: string) => unknown): void {
   api("GET", match, (url) => respond(url));
+}
+
+// Serves a request that a test may not make, such as a shared fixture or one
+// the test asserts never happens.
+function serve(method: string, match: string | RegExp, respond: (url: string, init?: RequestInit) => unknown): void {
+  routes.serve(method, match, respondWith(respond));
+}
+
+function serveGet(match: string | RegExp, respond: (url: string) => unknown): void {
+  serve("GET", match, (url) => respond(url));
 }
 
 function nativeAuthSpy() {
@@ -166,8 +164,8 @@ const mockNodes = [
 
 // Routes serving a logged-in workspace: current user, the root node, and its children.
 function stubWorkspace(user: UserResponse = mockUser, nodes = mockNodes): void {
-  apiGet("/api/mddb/v1/auth/me", () => user);
-  apiGet(/\/nodes\/0$/, () => ({
+  serveGet("/api/mddb/v1/auth/me", () => user);
+  serveGet(/\/nodes\/0$/, () => ({
     id: "0",
     title: "Root",
     created: 1704067200,
@@ -176,8 +174,8 @@ function stubWorkspace(user: UserResponse = mockUser, nodes = mockNodes): void {
     has_table: false,
     children: [],
   }));
-  apiGet(/\/nodes\/0\/children$/, () => ({ nodes }));
-  for (const node of nodes) apiGet(new RegExp(`/nodes/${node.id}$`), () => node);
+  serveGet(/\/nodes\/0\/children$/, () => ({ nodes }));
+  for (const node of nodes) serveGet(new RegExp(`/nodes/${node.id}$`), () => node);
 }
 
 // --- Harness ------------------------------------------------------------------
@@ -195,10 +193,13 @@ describe("App", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
-    vi.stubGlobal("fetch", appFetch);
-    fetchCalls.length = 0;
-    fetchRoutes = [];
-    apiGet("/api/mddb/v1/auth/providers", () => ({ providers: [] }));
+    routes = new FetchRoutes(notFound);
+    vi.stubGlobal("fetch", routes.fetch);
+    // The startup session probe reports the account that the /auth/me routes describe.
+    routes.serve("GET", "/api/mddb/v1/auth/session", (_url, init) =>
+      routes.dispatch("/api/mddb/v1/auth/me", init).then(sessionFromMe),
+    );
+    serveGet("/api/mddb/v1/auth/providers", () => ({ providers: [] }));
     localStorage.clear();
     delete window.goModeHost;
     delete window.gomodeAuth;
@@ -214,6 +215,7 @@ describe("App", () => {
     vi.unstubAllGlobals();
     if (originalServiceWorker) Object.defineProperty(navigator, "serviceWorker", originalServiceWorker);
     else Reflect.deleteProperty(navigator, "serviceWorker");
+    routes.verify();
   });
 
   describe("Authentication", () => {
@@ -249,12 +251,12 @@ describe("App", () => {
         />
       ));
       const pending = context.enablePush();
-      await waitFor(() => expect(fetchCalls.some(({ url }) => url.endsWith("/vapid-key"))).toBe(true));
+      await waitFor(() => expect(routes.calls.some(({ url }) => url.endsWith("/vapid-key"))).toBe(true));
       client = createApi(undefined, "session-B");
       resolveVapid({ public_key: "AQ" });
       expect(await pending).toBe(false);
       expect(subscribe).not.toHaveBeenCalled();
-      expect(fetchCalls.filter(({ url }) => url.endsWith("/notifications/subscribe"))).toHaveLength(0);
+      expect(routes.calls.filter(({ url }) => url.endsWith("/notifications/subscribe"))).toHaveLength(0);
     });
     it("registers the browser's existing push subscription for each login", async () => {
       // A browser keeps its subscription across sign-ins; the server must learn
@@ -285,7 +287,7 @@ describe("App", () => {
         />
       ));
       const registrations = () =>
-        fetchCalls
+        routes.calls
           .filter(({ url }) => url.endsWith("/notifications/subscribe"))
           .map(({ init }) => [
             new Headers(init?.headers).get("X-MDDB-Session"),
@@ -379,9 +381,9 @@ describe("App", () => {
               ? workspace.createOrganization({ name: "Old org" })
               : workspace.createWorkspace({ name: "Old workspace" });
         await waitFor(() =>
-          expect(fetchCalls.some(({ url, init }) => url === path && init?.method === "POST")).toBe(true),
+          expect(routes.calls.some(({ url, init }) => url === path && init?.method === "POST")).toBe(true),
         );
-        const count = fetchCalls.length;
+        const count = routes.calls.length;
         auth.login({ ...mockUser, id: "replacement", session_id: "session-B" });
         resolveOperation(
           operation === "switch" ? { user: { ...initial, workspace_id: "ws-old" } } : { id: "created-old" },
@@ -390,12 +392,12 @@ describe("App", () => {
         expect(auth.user()?.id).toBe("replacement");
         expect(auth.user()?.session_id).toBe("session-B");
         expect(
-          fetchCalls
+          routes.calls
             .slice(count)
             .filter(({ url }) => url === "/api/mddb/v1/auth/me" || url === "/api/mddb/v1/auth/switch-workspace"),
         ).toHaveLength(0);
         expect(
-          new Headers(fetchCalls.find(({ url, init }) => url === path && init?.method === "POST")?.init?.headers).get(
+          new Headers(routes.calls.find(({ url, init }) => url === path && init?.method === "POST")?.init?.headers).get(
             "X-MDDB-Session",
           ),
         ).toBe("session-A");
@@ -443,7 +445,7 @@ describe("App", () => {
       );
 
       await waitFor(() => {
-        const calls = fetchCalls.filter(({ url }) => url === "/api/mddb/v1/auth/session");
+        const calls = routes.calls.filter(({ url }) => url === "/api/mddb/v1/auth/session");
         expect(calls.length).toBeGreaterThan(1);
       });
       await waitFor(() => expect(screen.getByTestId("user-menu-button")).toHaveAttribute("title", "Other User"));
@@ -489,9 +491,9 @@ describe("App", () => {
       await auth.refreshUser();
       expect(auth.identity()).toBeGreaterThan(epoch);
       await originalApi.getMe();
-      expect(new Headers(fetchCalls.at(-1)?.init?.headers).get("X-MDDB-Session")).toBe("session-2");
+      expect(new Headers(routes.calls.at(-1)?.init?.headers).get("X-MDDB-Session")).toBe("session-2");
       await auth.api().getMe();
-      expect(new Headers(fetchCalls.at(-1)?.init?.headers).get("X-MDDB-Session")).toBe("session-3");
+      expect(new Headers(routes.calls.at(-1)?.init?.headers).get("X-MDDB-Session")).toBe("session-3");
     });
 
     it("signals settled cookie authentication to Go Mode and pauses it on logout", async () => {
@@ -551,7 +553,7 @@ describe("App", () => {
         },
       }));
       const subscriptionSignals: AbortSignal[] = [];
-      api("POST", /\/api\/mddb\/v1\/gomode\/mcp\?/, (url, init) => {
+      serve("POST", /\/api\/mddb\/v1\/gomode\/mcp\?/, (url, init) => {
         expect(new URL(url, "http://localhost").searchParams.get("workspaceId")).toBe(mockUser.workspace_id);
         expect(new Headers(init?.headers).get("Mcp-Method")).toBe("subscriptions/listen");
         const signal = init?.signal;
@@ -730,18 +732,18 @@ describe("App", () => {
       });
       api("POST", "/api/mddb/v1/auth/switch-workspace", () => ({ user: userAfterWorkspaceCreation }));
       apiGet(/\/nodes\/0\/children$/, () => ({ nodes: mockNodes }));
-      for (const node of mockNodes) apiGet(new RegExp(`/nodes/${node.id}$`), () => node);
+      for (const node of mockNodes) serveGet(new RegExp(`/nodes/${node.id}$`), () => node);
 
       renderWithI18n(() => <App />);
 
       await waitFor(
         () => {
-          const createOrgCalls = fetchCalls.filter(
+          const createOrgCalls = routes.calls.filter(
             ({ url, init }) => url === "/api/mddb/v1/organizations" && init?.method === "POST",
           );
           expect(createOrgCalls).toHaveLength(1);
           expect(
-            fetchCalls.filter(({ url }) => url === "/api/mddb/v1/organizations/new-org-1/workspaces"),
+            routes.calls.filter(({ url }) => url === "/api/mddb/v1/organizations/new-org-1/workspaces"),
           ).toHaveLength(1);
         },
         { timeout: 3000 },

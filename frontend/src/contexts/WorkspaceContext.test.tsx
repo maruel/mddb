@@ -10,6 +10,7 @@ import type { NodeResponse, UserResponse } from "@sdk/types.gen";
 import { WSRoleViewer } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
@@ -93,6 +94,7 @@ let roots: Array<Response | Promise<Response>>;
 let childResponses: Array<Response | Promise<Response>>;
 const nativeFetch = globalThis.fetch;
 let networkOrigin: string | null;
+let routes: FetchRoutes;
 const initial = () => [{ ...node("one"), icon: "old", has_children: true }, node("two")];
 function Probe() {
   workspace = useWorkspace();
@@ -166,18 +168,20 @@ describe("WorkspaceContext", () => {
     roots = [wireResponse({ nodes: initial() })];
     childResponses = [];
     vi.stubGlobal("EventSource", Events);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    routes = new FetchRoutes(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/auth/session")) return wireResponse({ user: account });
-      if (url.endsWith("/auth/me")) return wireResponse(account);
       if (url.endsWith("/nodes/0/children")) {
         const response = roots.shift();
-        if (!response) throw new Error("Unexpected root request");
+        if (!response) return routes.unexpected(url, init);
         return response;
       }
       if (url.endsWith("/children"))
         return childResponses.shift() ?? wireResponse({ nodes: [{ ...node("child"), parent_id: "one" }] });
       if (init?.method === "POST") return wireResponse({});
+      if (!url.includes("/nodes/")) {
+        return routes.unexpected(url, init);
+      }
       const id = url.split("/").at(-1)!;
       const signal = init?.signal;
       if (!signal) throw new Error("Missing SDK signal");
@@ -198,6 +202,7 @@ describe("WorkspaceContext", () => {
         Promise.resolve(reply).then(resolve, reject);
       });
     });
+    vi.spyOn(globalThis, "fetch").mockImplementation(routes.fetch);
   });
 
   it("keeps the deep-linked document independent of delayed preparation failure and retry", async () => {
@@ -807,6 +812,7 @@ describe("WorkspaceContext", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    routes.verify();
   });
 
   it("retires same-node metadata before its transport gate opens while unrelated nodes remain live", async () => {

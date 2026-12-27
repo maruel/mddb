@@ -1,19 +1,19 @@
 // Tests that a rejected record draft remembers which recovery step failed.
 
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { cleanup, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import type { UserResponse } from "@sdk/types.gen";
 import { APIError, createApi } from "../useApi";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
 import { RecordDraftProvider, useRecordDrafts } from "./RecordDraftContext";
 
+const TABLE = "/api/mddb/v1/workspaces/workspace/nodes/table/table";
+
+let routes: FetchRoutes;
 const fetchOriginal = globalThis.fetch;
-afterEach(() => {
-  cleanup();
-  globalThis.fetch = fetchOriginal;
-});
 
 const account: UserResponse = {
   id: "user",
@@ -63,8 +63,19 @@ function mount(): ReturnType<typeof useRecordDrafts> {
 const notFound = () => wireResponse({ error: { code: "NOT_FOUND", message: "Gone" } }, { status: 404 });
 
 describe("RecordDraftContext", () => {
+  beforeEach(() => {
+    routes = new FetchRoutes();
+    globalThis.fetch = routes.fetch;
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = fetchOriginal;
+    routes.verify();
+  });
+
   it("reports a failed review as a failed load", async () => {
-    globalThis.fetch = async () => notFound();
+    routes.table({ [`GET ${TABLE}/records/record`]: notFound, [`GET ${TABLE}`]: notFound });
     const drafts = mount();
     const [draft] = drafts.drafts();
     await drafts.review(draft!.id);
@@ -74,13 +85,11 @@ describe("RecordDraftContext", () => {
   });
 
   it("reports a failed replacement as a failed save", async () => {
-    globalThis.fetch = async (input, init) => {
-      if (init?.method === "POST") return notFound();
-      const url = String(input);
-      if (url.endsWith("/records/record"))
-        return wireResponse({ id: "record", data: { Name: "Theirs" }, revision: "r1" });
-      return wireResponse({ schema_revision: "s1" });
-    };
+    routes.table({
+      [`GET ${TABLE}/records/record`]: () => wireResponse({ id: "record", data: { Name: "Theirs" }, revision: "r1" }),
+      [`GET ${TABLE}`]: () => wireResponse({ schema_revision: "s1" }),
+      [`POST ${TABLE}/records/record`]: notFound,
+    });
     const drafts = mount();
     const id = drafts.drafts()[0]!.id;
     await drafts.review(id);

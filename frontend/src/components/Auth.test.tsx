@@ -2,6 +2,7 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import { render, screen, fireEvent, waitFor, cleanup } from "@solidjs/testing-library";
 import type { JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
@@ -11,8 +12,9 @@ import type { UserResponse, ErrorResponse, ProvidersResponse } from "@sdk/types.
 
 const providers: ProvidersResponse = { providers: ["google", "microsoft"] };
 
-// Mock fetch
-const mockFetch = vi.fn<typeof globalThis.fetch>();
+const PROVIDERS = "/api/mddb/v1/auth/providers";
+
+let routes: FetchRoutes;
 
 // Note: @solidjs/router uses browser's History API directly.
 // We spy on history methods but don't mock them since the router needs real navigation.
@@ -32,22 +34,18 @@ describe("Auth", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
-    vi.stubGlobal("fetch", mockFetch);
-    mockFetch.mockReset();
+    routes = new FetchRoutes();
+    vi.stubGlobal("fetch", routes.fetch);
     historyPushStateSpy.mockClear();
     // Default mock for providers endpoint (called on component mount)
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      throw new Error(`Unexpected fetch to ${String(url)}`);
-    });
+    routes.route("GET", PROVIDERS, () => wireResponse(providers));
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    routes.verify();
   });
 
   it("renders login form by default", async () => {
@@ -94,15 +92,7 @@ describe("Auth", () => {
       modified: new Date(1704067200 * 1000),
     };
 
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      if (url === "/api/mddb/v1/auth/browser/login") {
-        return wireResponse(mockUser);
-      }
-      throw new Error(`Unexpected fetch to ${String(url)}`);
-    });
+    routes.route("POST", "/api/mddb/v1/auth/browser/login", () => wireResponse(mockUser));
 
     renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
@@ -123,11 +113,18 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/mddb/v1/auth/browser/login", {
+      expect(routes.calls).toContainEqual({
         method: "POST",
-        headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
-        body: JSON.stringify({ email: "test@example.com", password: "password123" }),
-        signal: expect.any(AbortSignal),
+        url: "/api/mddb/v1/auth/browser/login",
+        init: {
+          method: "POST",
+          headers: expect.objectContaining({
+            "Content-Type": "application/json",
+            "Idempotency-Key": expect.any(String),
+          }),
+          body: JSON.stringify({ email: "test@example.com", password: "password123" }),
+          signal: expect.any(AbortSignal),
+        },
       });
     });
 
@@ -144,15 +141,7 @@ describe("Auth", () => {
       },
     };
 
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      if (url === "/api/mddb/v1/auth/browser/login") {
-        return wireResponse(errorResponse, { status: 401 });
-      }
-      throw new Error(`Unexpected fetch to ${String(url)}`);
-    });
+    routes.route("POST", "/api/mddb/v1/auth/browser/login", () => wireResponse(errorResponse, { status: 401 }));
 
     renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
@@ -178,10 +167,7 @@ describe("Auth", () => {
   });
 
   it("handles network error", async () => {
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
+    routes.route("POST", "/api/mddb/v1/auth/browser/login", () => {
       throw new TypeError("Failed to fetch");
     });
 
@@ -228,13 +214,7 @@ describe("Auth", () => {
     ];
     for (const tc of cases) {
       it(tc.name, async () => {
-        mockFetch.mockImplementation(async (url) => {
-          if (url === "/api/mddb/v1/auth/providers") return wireResponse(providers);
-          if (url === "/api/mddb/v1/auth/browser/register") {
-            return wireResponse(tc.body, { status: tc.status });
-          }
-          throw new Error(`Unexpected fetch to ${String(url)}`);
-        });
+        routes.route("POST", "/api/mddb/v1/auth/browser/register", () => wireResponse(tc.body, { status: tc.status }));
         renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
         await waitFor(() => {
           expect(screen.getByLabelText(/email/i)).toBeTruthy();
@@ -266,15 +246,7 @@ describe("Auth", () => {
       modified: new Date(1704067200 * 1000),
     };
 
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      if (url === "/api/mddb/v1/auth/browser/register") {
-        return wireResponse(mockUser);
-      }
-      throw new Error(`Unexpected fetch to ${String(url)}`);
-    });
+    routes.route("POST", "/api/mddb/v1/auth/browser/register", () => wireResponse(mockUser));
 
     renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
@@ -314,15 +286,22 @@ describe("Auth", () => {
     }
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/mddb/v1/auth/browser/register", {
+      expect(routes.calls).toContainEqual({
         method: "POST",
-        headers: expect.objectContaining({ "Content-Type": "application/json", "Idempotency-Key": expect.any(String) }),
-        body: JSON.stringify({
-          email: "new@example.com",
-          password: "newpassword123",
-          name: "New User",
-        }),
-        signal: expect.any(AbortSignal),
+        url: "/api/mddb/v1/auth/browser/register",
+        init: {
+          method: "POST",
+          headers: expect.objectContaining({
+            "Content-Type": "application/json",
+            "Idempotency-Key": expect.any(String),
+          }),
+          body: JSON.stringify({
+            email: "new@example.com",
+            password: "newpassword123",
+            name: "New User",
+          }),
+          signal: expect.any(AbortSignal),
+        },
       });
     });
   });
@@ -363,12 +342,7 @@ describe("Auth", () => {
     });
 
     it("clears the explanation on the next attempt", async () => {
-      mockFetch.mockImplementation(async (url) => {
-        if (url === "/api/mddb/v1/auth/providers") {
-          return wireResponse(providers);
-        }
-        return new Promise(() => {});
-      });
+      routes.route("POST", "/api/mddb/v1/auth/browser/login", () => new Promise(() => {}));
       renderWithProviders(() => <Auth navigationError="OAUTH_ERROR" onLogin={mockOnLogin} />);
       await waitFor(() => {
         expect(screen.getByRole("alert")).toBeTruthy();
@@ -399,13 +373,7 @@ describe("Auth", () => {
 
   it("disables submit button while loading", async () => {
     // Make login fetch hang
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      // Make login request hang
-      return new Promise(() => {});
-    });
+    routes.route("POST", "/api/mddb/v1/auth/browser/login", () => new Promise(() => {}));
 
     renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 
@@ -429,15 +397,7 @@ describe("Auth", () => {
   });
 
   it("handles response without token or user", async () => {
-    mockFetch.mockImplementation(async (url) => {
-      if (url === "/api/mddb/v1/auth/providers") {
-        return wireResponse(providers);
-      }
-      if (url === "/api/mddb/v1/auth/browser/login") {
-        return wireResponse({});
-      }
-      throw new Error(`Unexpected fetch to ${String(url)}`);
-    });
+    routes.route("POST", "/api/mddb/v1/auth/browser/login", () => wireResponse({}));
 
     renderWithProviders(() => <Auth navigationError={null} onLogin={mockOnLogin} />);
 

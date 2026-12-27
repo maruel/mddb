@@ -161,10 +161,11 @@ async function settleWorkspace(page: Page) {
   await settle(page);
 }
 
-// Park the pointer and focus where they draw no hover or focus state.
+// Park the pointer and focus where they draw no hover or focus state, then wait for every transition to end.
 async function settle(page: Page) {
   await page.mouse.move(1279, 799);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForFunction(() => document.getAnimations().length === 0);
 }
 
 // Switch the browser preference on the same page so both captures share the viewport and fixture.
@@ -280,6 +281,9 @@ test.screenshot("voice settings over a document", async ({ page, request, baseUR
   await expect(
     page.getByRole("radiogroup", { name: "Model", exact: true }).locator('input[value="live"]'),
   ).toBeChecked();
+  // The open panel leaves the page tree a strip that cuts its rows; the scene is the panel over the document.
+  await page.getByTitle("Collapse sidebar").click();
+  await expect(page.getByRole("button", { name: "Toggle menu" })).toBeVisible();
   await settleWorkspace(page);
   await capturePair(page, "voice-settings", takeScreenshot);
 });

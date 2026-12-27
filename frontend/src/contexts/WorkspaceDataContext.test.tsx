@@ -9,6 +9,7 @@ import type { NodeResponse, UserResponse } from "@sdk/types.gen";
 import { OrgRoleOwner, WSRoleAdmin, WSRoleViewer } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { WorkspaceDataProvider, useWorkspaceData } from "./WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "./WorkspaceNavigationContext";
@@ -81,6 +82,7 @@ class InitialEventSource extends EventTarget {
 }
 let rootResponses: Array<Promise<Response> | Response>;
 let rootRequests: string[];
+let routes: FetchRoutes;
 let rootSignals: AbortSignal[];
 let welcomeResponses: Array<Promise<Response> | Response>;
 let welcomeSignals: AbortSignal[];
@@ -159,7 +161,7 @@ describe("WorkspaceDataContext", () => {
     welcomeSignals = [];
     writes = [];
     window.goModeHost = {};
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    routes = new FetchRoutes(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/auth/session")) return wireResponse({ user });
       if (url.endsWith("/auth/me")) return wireResponse(user);
@@ -167,24 +169,31 @@ describe("WorkspaceDataContext", () => {
         rootRequests.push(url);
         if (init?.signal) rootSignals.push(init.signal);
         const response = rootResponses.shift();
-        if (!response) throw new Error("Unexpected root request");
+        if (!response) return routes.unexpected(url, init);
         return response;
       }
-      if (init?.method === "POST") {
+      // A user without a workspace provisions by creating an organization; one with a workspace writes its welcome
+      // page.
+      if (
+        init?.method === "POST" &&
+        (url === "/api/mddb/v1/organizations" || url === "/api/mddb/v1/workspaces/workspace/nodes/0/page/create")
+      ) {
         writes.push(url);
         if (init.signal) welcomeSignals.push(init.signal);
         const response = welcomeResponses.shift();
-        if (!response) throw new Error("Unexpected provisioning write");
+        if (!response) return routes.unexpected(url, init);
         return response;
       }
-      throw new Error(`Unexpected request ${url}`);
+      return routes.unexpected(url, init);
     });
+    vi.spyOn(globalThis, "fetch").mockImplementation(routes.fetch);
   });
   afterEach(() => {
     cleanup();
     delete window.goModeHost;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    routes.verify();
   });
 
   it("completes a cold-settings empty snapshot without route-owned provisioning and caches empty success", async () => {
@@ -606,7 +615,7 @@ describe("WorkspaceDataContext", () => {
           user = { ...account, workspace_role: WSRoleAdmin };
           return wireResponse({ user });
         }
-        throw new Error(`Unexpected provisioning request ${url}`);
+        return routes.unexpected(url, init);
       }
       return original(input, init);
     });

@@ -1,23 +1,23 @@
 // Tests that invitations and quotas belong to the selected workspace, workspace-admin-only management, and sync failures.
 
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
+import { FetchRoutes } from "@tests/fetchRoutes";
 import type { ResourceQuotas, UserResponse, WorkspaceResponse, WorkspaceRole } from "@sdk/types.gen";
 import { AuthContext, type AuthContextValue } from "../../contexts/AuthContext";
 import { createApi } from "../../useApi";
 import { I18nProvider } from "../../i18n";
 import WorkspaceSettingsPanel from "./WorkspaceSettingsPanel";
 
+const WS_A = "/api/mddb/v1/workspaces/workspace-a";
+const WS_B = "/api/mddb/v1/workspaces/workspace-b";
+
+let routes: FetchRoutes;
 const fetchOriginal = globalThis.fetch;
-afterEach(() => {
-  cleanup();
-  globalThis.fetch = fetchOriginal;
-  vi.restoreAllMocks();
-});
 
 function mount(roleB: WorkspaceRole, section?: string) {
   const user: UserResponse = {
@@ -119,13 +119,24 @@ function workspaceResponse(id: string, own: number, parent: number): WorkspaceRe
 }
 
 describe("WorkspaceSettingsPanel", () => {
+  beforeEach(() => {
+    routes = new FetchRoutes();
+    globalThis.fetch = routes.fetch;
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = fetchOriginal;
+    vi.restoreAllMocks();
+    routes.verify();
+  });
+
   it("can create the first invitation when none is pending", async () => {
-    globalThis.fetch = async (input, init) => {
-      const url = String(input);
-      if (url.endsWith("/members")) return wireResponse({ members: [] });
-      if (init?.method === "POST") return wireResponse(invitation("workspace-b"));
-      return wireResponse({ invitations: [] });
-    };
+    routes.table({
+      [`GET ${WS_B}/members`]: () => wireResponse({ members: [] }),
+      [`GET ${WS_B}/invitations`]: () => wireResponse({ invitations: [] }),
+      [`POST ${WS_B}/invitations`]: () => wireResponse(invitation("workspace-b")),
+    });
     mount("ws:admin");
     const create = await screen.findByRole("button", { name: "Create invite link" });
     await waitFor(() => expect(create).toBeEnabled());
@@ -134,27 +145,18 @@ describe("WorkspaceSettingsPanel", () => {
   });
 
   it("loads, copies and revokes selected-workspace links without organization-admin access", async () => {
-    const calls: string[] = [];
     const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
     const oldClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
-      globalThis.fetch = async (input, init) => {
-        const url = String(input);
-        calls.push(`${init?.method || "GET"} ${url}`);
-        if (url.endsWith("/members"))
-          return wireResponse({
+      routes.table({
+        [`GET ${WS_B}/members`]: () =>
+          wireResponse({
             members: [{ id: "user", name: "Member", email: "user@example.test", role: "ws:admin" }],
-          });
-        if (url.endsWith("/users"))
-          return wireResponse({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 });
-        if (url.endsWith("/delete")) return wireResponse({ ok: true });
-        if (url.endsWith("/invitations"))
-          return wireResponse({
-            invitations: [invitation(url.includes("workspace-b") ? "workspace-b" : "workspace-a")],
-          });
-        throw new Error(`Unexpected request ${url}`);
-      };
+          }),
+        [`GET ${WS_B}/invitations`]: () => wireResponse({ invitations: [invitation("workspace-b")] }),
+        [`POST ${WS_B}/invitations/invitation-workspace-b/delete`]: () => wireResponse({ ok: true }),
+      });
       mount("ws:admin");
       const link = await screen.findByRole("textbox", { name: "Invite link" });
       expect(link).toHaveValue("https://example.test/accept-invitation/ws?token=workspace-b");
@@ -164,8 +166,7 @@ describe("WorkspaceSettingsPanel", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: "Revoke invite link" }));
       await waitFor(() => expect(screen.queryByRole("textbox", { name: "Invite link" })).toBeNull());
-      expect(calls).toContain("POST /api/mddb/v1/workspaces/workspace-b/invitations/invitation-workspace-b/delete");
-      expect(calls.some((call) => call.includes("/organizations/") || call.includes("/workspace-a/"))).toBe(false);
+      expect(routes.requested("POST", `${WS_B}/invitations/invitation-workspace-b/delete`)).toBe(true);
     } finally {
       if (oldClipboard) Object.defineProperty(navigator, "clipboard", oldClipboard);
       else Reflect.deleteProperty(navigator, "clipboard");
@@ -174,19 +175,18 @@ describe("WorkspaceSettingsPanel", () => {
 
   it("creates for the selected workspace and ignores a response after the selection changes", async () => {
     const created = Promise.withResolvers<Response>();
-    const calls: string[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = String(input);
-      calls.push(`${init?.method || "GET"} ${url}`);
-      if (url.endsWith("/members") || url.endsWith("/users")) return wireResponse({ members: [], users: [] });
-      if (init?.method === "POST") return created.promise;
-      return wireResponse({ invitations: [] });
-    };
+    routes.table({
+      [`GET ${WS_B}/members`]: () => wireResponse({ members: [] }),
+      [`GET ${WS_B}/invitations`]: () => wireResponse({ invitations: [] }),
+      [`POST ${WS_B}/invitations`]: () => created.promise,
+      [`GET ${WS_A}/members`]: () => wireResponse({ members: [] }),
+      [`GET ${WS_A}/invitations`]: () => wireResponse({ invitations: [] }),
+    });
     const select = mount("ws:admin");
     const create = await screen.findByRole("button", { name: "Create invite link" });
     await waitFor(() => expect(create).toBeEnabled());
     fireEvent.click(create);
-    await waitFor(() => expect(calls).toContain("POST /api/mddb/v1/workspaces/workspace-b/invitations"));
+    await waitFor(() => expect(routes.requested("POST", `${WS_B}/invitations`)).toBe(true));
     select("workspace-a");
     await waitFor(() => expect(screen.getByTestId("selected-workspace")).toHaveTextContent("workspace-a"));
     created.resolve(wireResponse(invitation("workspace-b")));
@@ -195,7 +195,6 @@ describe("WorkspaceSettingsPanel", () => {
   });
 
   it("does not inherit active-workspace administrator rights for a selected viewer workspace", async () => {
-    globalThis.fetch = async () => wireResponse({ invitations: [], users: [] });
     mount("ws:viewer");
     await screen.findByText("Only admins can view member list.");
     expect(screen.queryByRole("button", { name: "Create invite link" })).toBeNull();
@@ -205,28 +204,25 @@ describe("WorkspaceSettingsPanel", () => {
     // Serves the sync tab with a recorded sync whose cause is failure, or an idle one for null, and answers a
     // pull with pull.
     const serveSync = (failure: Record<string, unknown> | null, pull?: () => Response) => {
-      globalThis.fetch = async (input) => {
-        const url = String(input);
-        if (url.endsWith("/github-app/available")) return wireResponse({ available: false });
-        if (url.endsWith("/settings/git/pull") && pull) return pull();
-        if (url.endsWith("/settings/git/status")) {
-          if (!failure) return wireResponse({ sync_status: "idle" });
-          return wireResponse({
-            sync_status: failure.code === "CONFLICT" ? "conflict" : "error",
-            last_sync_failure: failure,
-          });
-        }
-        if (url.endsWith("/settings/git")) {
-          return wireResponse({
+      routes.table({
+        "GET /api/mddb/v1/github-app/available": () => wireResponse({ available: false }),
+        [`GET ${WS_B}/settings/git`]: () =>
+          wireResponse({
             workspace_id: "workspace-b",
             url: "https://example.test/notes.git",
             type: "custom",
             auth_type: "token",
             created: 1000,
-          });
-        }
-        return wireResponse(workspaceResponse("workspace-b", 1, 1));
-      };
+          }),
+        [`GET ${WS_B}/settings/git/status`]: () =>
+          failure
+            ? wireResponse({
+                sync_status: failure.code === "CONFLICT" ? "conflict" : "error",
+                last_sync_failure: failure,
+              })
+            : wireResponse({ sync_status: "idle" }),
+        ...(pull && { [`POST ${WS_B}/settings/git/pull`]: pull }),
+      });
       mount("ws:admin", "sync");
     };
 
@@ -285,19 +281,15 @@ describe("WorkspaceSettingsPanel", () => {
 
   describe("quotas after the selection changes", () => {
     // Serves workspace-b's GET only when released, and workspace-a's with reply.
-    const serve = (reply: () => Response) => {
+    const serveQuotas = (reply: () => Response) => {
       const pending = Promise.withResolvers<Response>();
       const writes: { url: string; body: unknown }[] = [];
-      globalThis.fetch = async (input, init) => {
-        const url = String(input);
-        if (init?.method === "POST") {
-          writes.push({ url, body: JSON.parse(String(init.body)) });
-          return wireResponse(workspaceResponse("workspace-a", 2222, 4444));
-        }
-        if (url.endsWith("/workspaces/workspace-b")) return pending.promise;
-        if (url.endsWith("/workspaces/workspace-a")) return reply();
-        throw new Error(`Unexpected request ${url}`);
-      };
+      routes.table({ [`GET ${WS_B}`]: () => pending.promise, [`GET ${WS_A}`]: reply });
+      // A test that offers no save asserts no write arrives.
+      routes.serve("POST", WS_A, (url, init) => {
+        writes.push({ url, body: JSON.parse(String(init?.body)) });
+        return wireResponse(workspaceResponse("workspace-a", 2222, 4444));
+      });
       return { release: () => pending.resolve(wireResponse(workspaceResponse("workspace-b", 1111, 3333))), writes };
     };
     // Reports whether any of workspace-b's values is on screen.
@@ -307,7 +299,7 @@ describe("WorkspaceSettingsPanel", () => {
       screen.queryByDisplayValue("Name of workspace-b") !== null;
 
     it("shows and saves only the selected workspace's values when the previous read lands late", async () => {
-      const { release, writes } = serve(() => wireResponse(workspaceResponse("workspace-a", 2222, 4444)));
+      const { release, writes } = serveQuotas(() => wireResponse(workspaceResponse("workspace-a", 2222, 4444)));
       const select = mount("ws:admin", "quotas");
       select("workspace-a");
       await waitFor(() => expect(screen.getAllByDisplayValue("2222")).toHaveLength(6));
@@ -318,12 +310,12 @@ describe("WorkspaceSettingsPanel", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(writes).toHaveLength(1));
-      expect(writes[0]).toEqual({ url: "/api/mddb/v1/workspaces/workspace-a", body: { quotas: quotas(2222) } });
+      expect(writes[0]).toEqual({ url: WS_A, body: { quotas: quotas(2222) } });
       expect(showsB()).toBe(false);
     });
 
     it("offers no save when the selected workspace cannot be read", async () => {
-      const { release, writes } = serve(() =>
+      const { release, writes } = serveQuotas(() =>
         wireResponse({ error: { code: "FORBIDDEN", message: "Forbidden" } }, { status: 403 }),
       );
       const select = mount("ws:admin", "quotas");
