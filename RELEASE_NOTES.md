@@ -82,6 +82,8 @@
   sync, and actions instead of overflowing the screen.
 - Profile settings list sessions as rows: the device on one line, "This device" on the current session, and
   **Sign out session** beside it, or below it on a narrow screen.
+- Open voice settings leave the app half the window, so the sidebar's page tree keeps its rows on a laptop-height
+  screen, such as 1280×800, instead of a strip that showed two of them.
 - Member tables keep each role on whole words beside a long email, such as "Administrateur", instead of breaking it
   mid-word.
 - The Git remote's **Push to remote** and **Pull from remote** show an upload and a download arrow instead of two

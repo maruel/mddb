@@ -285,9 +285,6 @@ test("voice settings over a document", { tag: "@screenshot" }, async ({ page, re
   await expect(
     page.getByRole("radiogroup", { name: "Model", exact: true }).locator('input[value="live"]'),
   ).toBeChecked();
-  // The open panel leaves the page tree a strip that cuts its rows; the scene is the panel over the document.
-  await page.getByTitle("Collapse sidebar").click();
-  await expect(page.getByRole("button", { name: "Toggle menu" })).toBeVisible();
   await settleWorkspace(page);
   await capturePair(page, "voice-settings", takeScreenshot);
 });

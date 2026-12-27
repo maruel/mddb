@@ -1,4 +1,4 @@
-// Verifies browser voice reserves viewport space while document, table and settings bottoms remain reachable.
+// Verifies browser voice reserves viewport space while document, table, settings and page tree stay reachable.
 
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { test, expect, registerUser, createClient, waitForWorkspace, gotoWithSession } from "./helpers";
@@ -23,6 +23,32 @@ async function scrollToBottom(page: Page, target: Locator, panel: Locator) {
     .toBeLessThanOrEqual((await panel.boundingBox())!.y + 1);
 }
 
+// Point the Go Mode manifest at this server's voice gateway and offer one model, so the browser voice bar appears.
+async function enableBrowserVoice(page: Page, baseURL: string) {
+  await page.route("**/.well-known/gomode.json", async (route) => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    manifest.webShell.voiceGateway = { url: baseURL };
+    await route.fulfill({ response, json: manifest });
+  });
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
+    route.fulfill({
+      json: {
+        choices: [{ id: "layout", label: "Layout voice", transports: ["webrtc"] }],
+        defaults: [{ transport: "webrtc", id: "layout" }],
+      },
+    }),
+  );
+  await page.route("**/api/voicegateway/v3/voice/info", (route) => route.fulfill({ json: {} }));
+}
+
+async function openVoiceSettings(page: Page) {
+  await page.getByRole("button", { name: "Voice settings", exact: true }).click();
+  await expect(
+    page.getByRole("radiogroup", { name: "Model", exact: true }).locator('input[value="layout"]'),
+  ).toBeChecked();
+}
+
 async function exerciseReservedViewport(page: Page, request: APIRequestContext, baseURL: string) {
   // Model an already dismissed installation offer; it has its own foreground journey.
   await page.addInitScript(() => localStorage.setItem("mddb_pwa_dismissed", new Date().toISOString()));
@@ -41,27 +67,10 @@ async function exerciseReservedViewport(page: Page, request: APIRequestContext, 
     failedRequests.push({ url: failed.url(), error: failed.failure()?.errorText ?? null }),
   );
   const { token } = await registerUser(request, "voice-layout");
-  await page.route("**/.well-known/gomode.json", async (route) => {
-    const response = await route.fetch();
-    const manifest = await response.json();
-    manifest.webShell.voiceGateway = { url: baseURL };
-    await route.fulfill({ response, json: manifest });
-  });
-  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
-    route.fulfill({
-      json: {
-        choices: [{ id: "layout", label: "Layout voice", transports: ["webrtc"] }],
-        defaults: [{ transport: "webrtc", id: "layout" }],
-      },
-    }),
-  );
-  await page.route("**/api/voicegateway/v3/voice/info", (route) => route.fulfill({ json: {} }));
+  await enableBrowserVoice(page, baseURL);
   await gotoWithSession(page, token);
   await expect(page.getByTestId("user-menu-button")).toBeVisible();
-  await page.getByRole("button", { name: "Voice settings", exact: true }).click();
-  await expect(
-    page.getByRole("radiogroup", { name: "Model", exact: true }).locator('input[value="layout"]'),
-  ).toBeChecked();
+  await openVoiceSettings(page);
   await page.getByRole("button", { name: "Close voice settings", exact: true }).click();
   await expect(page.getByTestId("voice-overlay").getByRole("alert")).toHaveCount(0);
   const workspaceId = await waitForWorkspace(page);
@@ -156,3 +165,42 @@ test("browser voice reserves usable route space at native 200% browser zoom", as
     await context.close();
   }
 });
+
+// The panel reserves its height above the whole app, so open settings must leave the sidebar's page tree rows.
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 390, height: 844 },
+]) {
+  test(`open voice settings leave the page tree three rows at ${viewport.width}x${viewport.height}`, async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem("mddb_pwa_dismissed", new Date().toISOString()));
+    const { token } = await registerUser(request, "voice-tree");
+    await enableBrowserVoice(page, baseURL!);
+    await gotoWithSession(page, token);
+    const workspace = createClient(request, token).ws(await waitForWorkspace(page));
+    for (let i = 1; i <= 8; i++) await workspace.createPage("0", { title: `Tree page ${i}`, content: "" });
+    await page.reload();
+    await waitForWorkspace(page);
+    await openVoiceSettings(page);
+    if (viewport.width < 768) await page.getByRole("button", { name: "Toggle menu", exact: true }).click();
+    const tree = page.getByTestId("workspace-tree");
+    await expect(tree.getByRole("treeitem", { name: "Tree page 8" })).toBeAttached();
+    await expect(tree).toBeInViewport();
+    await expect
+      .poll(() =>
+        tree.evaluate((list) => {
+          const bounds = list.getBoundingClientRect();
+          return [...list.querySelectorAll('[role="treeitem"]')].filter((item) => {
+            const rect = item.closest("li")!.getBoundingClientRect();
+            return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+          }).length;
+        }),
+      )
+      .toBeGreaterThanOrEqual(3);
+    await page.screenshot({ path: test.info().outputPath("tree-with-voice-settings.png") });
+  });
+}

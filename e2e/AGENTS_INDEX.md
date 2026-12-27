@@ -26,7 +26,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `frontend-preparation.spec.ts`: Verifies built mddb publishes explicit zero-tool readiness only for its validated identity.
 - `global-setup.ts`: Registers the e2e server's first account, which the server makes its global administrator, before any spec.
 - `gomode-fixtures.ts`: Drives the production asynchronous native frontend-tool envelope in built-browser host journeys.
-- `gomode-layout.spec.ts`: Verifies browser voice reserves viewport space while document, table and settings bottoms remain reachable.
+- `gomode-layout.spec.ts`: Verifies browser voice reserves viewport space while document, table, settings and page tree stay reachable.
 - `gomode-mcp.spec.ts`: Verifies Go Mode discovery, resource reads, and browser MCP writes updating the open page.
 - `gomode-voice.spec.ts`: Exercises voice settings, microphone permissions, and scoped authorization across gateway origins.
 - `guest-access.spec.ts`: Verifies that an outsider joining through a workspace invitation is a guest: marked, kept below admin, kept out of organization settings.
