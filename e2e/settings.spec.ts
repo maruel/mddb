@@ -1,6 +1,6 @@
 // Exercises profile, appearance, and workspace settings through the browser.
 import type { Page } from "@playwright/test";
-import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession } from "./helpers";
+import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession, joinWorkspace } from "./helpers";
 
 // Helper to open user menu and click an option
 async function openUserMenuAndClick(page: Page, optionText: string) {
@@ -275,6 +275,36 @@ test.describe("Workspace Settings", () => {
     // Current user should be in the list
     await expect(page.getByText(email)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText("members-list Test User", { exact: true })).toBeVisible();
+  });
+
+  test("member roles break only between words beside long emails", async ({ page, request }) => {
+    const admin = await registerUser(request, "member-role-wrap");
+    const adminClient = createClient(request, admin.token);
+    // French has the longest admin role; a long email leaves its column the least room.
+    await adminClient.updateUserSettings({ settings: { theme: "light", language: "fr" } });
+    await gotoWithSession(page, admin.token);
+    await waitForWorkspace(page);
+    const wsId = (await adminClient.getMe()).workspace_id!;
+    const editor = await registerUser(request, "Averylongmembernamewithoutspacesforresponsivememberlayout");
+    await joinWorkspace(adminClient, createClient(request, editor.token), wsId, "ws:editor");
+    await page.goto(`/settings/workspace/${wsId}`);
+    await expect(page.getByText(editor.email)).toBeVisible();
+    const adminRole = page
+      .getByRole("row")
+      .filter({ hasText: admin.email })
+      .getByRole("cell")
+      .filter({ hasText: "Administrateur" });
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      // A word broken across lines renders as one client rect per line.
+      const lines = await adminRole.evaluate((cell) => {
+        const text = [...cell.childNodes].find((node) => node.textContent?.includes("Administrateur"))!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+      });
+      expect(lines, `role lines at ${width}px`).toBe(1);
+    }
   });
 
   test("rename workspace", async ({ page, request }) => {

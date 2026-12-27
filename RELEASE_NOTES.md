@@ -82,6 +82,8 @@
   sync, and actions instead of overflowing the screen.
 - Profile settings list sessions as rows: the device on one line, "This device" on the current session, and
   **Sign out session** beside it, or below it on a narrow screen.
+- Member tables keep each role on whole words beside a long email, such as "Administrateur", instead of breaking it
+  mid-word.
 - The Git remote's **Push to remote** and **Pull from remote** show an upload and a download arrow instead of two
   near-identical clouds.
 - The slash command menu opens only when you type "/". A menu you closed, with Escape or by clicking elsewhere, stays closed when the cursor returns to its "/" text, so **Enter** starts a new line there instead of running a command, such as creating a subpage.

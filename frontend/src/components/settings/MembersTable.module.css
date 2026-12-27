@@ -20,8 +20,13 @@
   padding: var(--s-3);
   vertical-align: top;
   text-align: left;
-  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--c-border);
+}
+
+/* Names and emails are unbounded user text; roles and headings break only between words. */
+.name,
+.email {
+  overflow-wrap: anywhere;
 }
 
 .table th {
