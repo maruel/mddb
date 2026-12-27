@@ -1,4 +1,4 @@
-// E2E tests for workspace and organization creation flow.
+// E2E tests for first login, workspace switching, the user menu, and the sidebar header.
 import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
 
 test.describe("First Login Flow", () => {
@@ -45,47 +45,6 @@ test.describe("First Login Flow", () => {
 });
 
 test.describe("Workspace Switching", () => {
-  test("create and switch to a new workspace", async ({ page, request }) => {
-    const { token } = await registerUser(request, "ws-switch");
-    await gotoWithSession(page, token);
-    await waitForWorkspace(page);
-
-    // Get current user info
-    const meResponse = await request.get("/api/mddb/v1/auth/me", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const userData = await meResponse.json();
-    const orgId = userData.organization_id;
-
-    // Create a second workspace via API
-    const wsCreateResponse = await request.post(`/api/mddb/v1/organizations/${orgId}/workspaces`, {
-      headers: { Authorization: `Bearer ${token}` },
-      data: { name: "Second Workspace" },
-    });
-    expect(wsCreateResponse.ok()).toBe(true);
-    const newWsData = await wsCreateResponse.json();
-
-    // Reload to see the new workspace
-    await page.reload();
-    await waitForWorkspace(page);
-
-    // Open workspace menu
-    const wsMenu = page.locator('[class*="WorkspaceMenu"]').locator("button").first();
-    if (await wsMenu.isVisible()) {
-      await wsMenu.click();
-
-      // Should see both workspaces
-      const secondWsOption = page.getByText("Second Workspace", { exact: true });
-      await expect(secondWsOption).toBeVisible({ timeout: 3000 });
-
-      // Click to switch
-      await secondWsOption.click();
-
-      // URL should update to new workspace
-      await expect(page).toHaveURL(new RegExp(`/w/@${newWsData.id}`), { timeout: 5000 });
-    }
-  });
-
   test("switching workspace clears selected node", async ({ page, request }) => {
     const { token } = await registerUser(request, "ws-clear");
     await gotoWithSession(page, token);
@@ -132,45 +91,6 @@ test.describe("Workspace Switching", () => {
 
     // The first workspace page should NOT be visible (we're now in WS2)
     await expect(page.getByText("Content in workspace 1", { exact: true })).not.toBeVisible({ timeout: 3000 });
-  });
-});
-
-test.describe("Organization Features", () => {
-  test("create a new organization", async ({ page, request }) => {
-    const { token } = await registerUser(request, "org-create");
-    await gotoWithSession(page, token);
-    await waitForWorkspace(page);
-
-    // Look for org menu or create org button
-    const orgMenu = page.locator('[class*="OrgMenu"]').locator("button").first();
-
-    // If org menu is visible (user has multiple orgs), use it
-    // Otherwise, we need to find another way to create orgs
-    // Note: UI might hide org menu if only one org exists
-    if (await orgMenu.isVisible()) {
-      await orgMenu.click();
-      const createOrgOption = page.getByText(/Create|New.*Organization/i);
-      if (await createOrgOption.isVisible()) {
-        await createOrgOption.click();
-
-        // Fill in org name in modal
-        const orgNameInput = page.locator('input[type="text"]');
-        await orgNameInput.fill("My New Organization");
-
-        const createButton = page.locator("button", { hasText: /Create/ });
-        await createButton.click();
-
-        // Should switch to new org
-        await waitForWorkspace(page);
-      }
-    }
-
-    // Verify org exists via API
-    const meResponse = await request.get("/api/mddb/v1/auth/me", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const userData = await meResponse.json();
-    expect(userData.organizations?.length).toBeGreaterThanOrEqual(1);
   });
 });
 

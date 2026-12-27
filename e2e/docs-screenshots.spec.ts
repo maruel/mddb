@@ -178,7 +178,7 @@ async function capturePair(page: Page, name: string, takeScreenshot: (name: stri
   await takeScreenshot(`${name}-dark`);
 }
 
-test.screenshot("document page in the editor", async ({ page, request, takeScreenshot }) => {
+test("document page in the editor", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   const demo = await openDemoWorkspace(page, request);
   await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
   const editor = page.getByTestId("wysiwyg-editor");
@@ -188,7 +188,7 @@ test.screenshot("document page in the editor", async ({ page, request, takeScree
   await capturePair(page, "document-editor", takeScreenshot);
 });
 
-test.screenshot("roadmap table view", async ({ page, request, takeScreenshot }) => {
+test("roadmap table view", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   const demo = await openDemoWorkspace(page, request);
   await page.goto(`${nodeUrl(demo.workspaceId, undefined, demo.roadmapId)}?view=${demo.tableViewId}`);
   await expect(page.locator("table").getByText("Shared templates")).toBeVisible();
@@ -196,7 +196,7 @@ test.screenshot("roadmap table view", async ({ page, request, takeScreenshot }) 
   await capturePair(page, "table-view", takeScreenshot);
 });
 
-test.screenshot("roadmap board view", async ({ page, request, takeScreenshot }) => {
+test("roadmap board view", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   const demo = await openDemoWorkspace(page, request);
   await page.goto(`${nodeUrl(demo.workspaceId, undefined, demo.roadmapId)}?view=${demo.boardViewId}`);
   await expect(page.getByTestId("board-column")).toHaveCount(3);
@@ -204,7 +204,7 @@ test.screenshot("roadmap board view", async ({ page, request, takeScreenshot }) 
   await capturePair(page, "board-view", takeScreenshot);
 });
 
-test.screenshot("workspace Git sync settings", async ({ page, request, takeScreenshot }) => {
+test("workspace Git sync settings", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   const demo = await openDemoWorkspace(page, request);
   await page.goto(`/settings/workspace/${demo.workspaceId}`);
   const gitTab = page.getByRole("button", { name: "Git Sync", exact: true });
@@ -214,7 +214,7 @@ test.screenshot("workspace Git sync settings", async ({ page, request, takeScree
   await capturePair(page, "settings-git-sync", takeScreenshot);
 });
 
-test.screenshot("workspace members with a guest", async ({ page, request, takeScreenshot }) => {
+test("workspace members with a guest", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   // The member table shows emails, so this scene's accounts use fixed ones; each run starts a fresh server.
   const demo = await openDemoWorkspace(page, request, "alex.morgan@example.com");
   const org = demo.client.org((await demo.client.getMe()).organization_id!);
@@ -259,19 +259,23 @@ const LIVE_VOICE: VoiceChoicesResp = {
   defaults: [{ transport: "webrtc", id: "live" }],
 };
 
-test.screenshot("document page with the idle voice bar", async ({ page, request, baseURL, takeScreenshot }) => {
-  await enableBrowserVoice(page, baseURL!, LIVE_VOICE);
-  const demo = await openDemoWorkspace(page, request);
-  await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
-  await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
-  await expect(
-    page.getByTestId("voice-overlay").getByRole("button", { name: "Voice settings", exact: true }),
-  ).toBeVisible();
-  await settleWorkspace(page);
-  await capturePair(page, "document-editor-voice", takeScreenshot);
-});
+test(
+  "document page with the idle voice bar",
+  { tag: "@screenshot" },
+  async ({ page, request, baseURL, takeScreenshot }) => {
+    await enableBrowserVoice(page, baseURL!, LIVE_VOICE);
+    const demo = await openDemoWorkspace(page, request);
+    await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
+    await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
+    await expect(
+      page.getByTestId("voice-overlay").getByRole("button", { name: "Voice settings", exact: true }),
+    ).toBeVisible();
+    await settleWorkspace(page);
+    await capturePair(page, "document-editor-voice", takeScreenshot);
+  },
+);
 
-test.screenshot("voice settings over a document", async ({ page, request, baseURL, takeScreenshot }) => {
+test("voice settings over a document", { tag: "@screenshot" }, async ({ page, request, baseURL, takeScreenshot }) => {
   await enableBrowserVoice(page, baseURL!, LIVE_VOICE);
   const demo = await openDemoWorkspace(page, request);
   await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
@@ -328,8 +332,9 @@ const TEXT_VOICE: VoiceChoicesResp = {
 // The user asks what is left on the open plan, then checks an item off by voice. Recognition hears both
 // requests; the scripted model calls the session's real mddb tools, words each reply from their results, and the
 // open page shows the edit as it lands.
-test.screenshot(
+test(
   "live voice session that reads and edits a document",
+  { tag: "@screenshot" },
   async ({ page, request, baseURL, takeScreenshot }) => {
     await enableBrowserVoice(page, baseURL!, TEXT_VOICE);
     await fakeBrowserSpeech(page, [

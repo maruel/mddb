@@ -15,7 +15,7 @@ test.use({
 });
 
 test.describe("Mobile UI - Sidebar Toggle", () => {
-  test.screenshot("hamburger menu shows and hides sidebar", async ({ page, request, takeScreenshot }) => {
+  test("hamburger menu shows and hides sidebar", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
     const { token } = await registerUser(request, "mobile-sidebar");
     await gotoWithSession(page, token);
 
@@ -116,7 +116,7 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
 });
 
 test.describe("Mobile UI - Layout", () => {
-  test.screenshot("content area uses full width on mobile", async ({ page, request, takeScreenshot }) => {
+  test("content area uses full width on mobile", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
     const { token } = await registerUser(request, "mobile-layout");
     await gotoWithSession(page, token);
 

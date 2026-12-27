@@ -39,7 +39,7 @@ Import `test`, `expect`, and helpers from `./helpers`:
   host cookie for unrelated UI setup. Authentication tests must exercise the actual browser login routes.
 - `waitForWorkspace(page)` waits for the usable workspace tree and returns its ID.
 - `switchToMarkdownMode`, `getEditorContent`, and `fillEditorContent` drive the editor.
-- `test.screenshot(title, fn)` tags a test `@screenshot`; the `takeScreenshot` fixture captures images.
+- The `takeScreenshot` fixture captures images. Declare a test that uses it with `{ tag: "@screenshot" }`.
 
 ## App Behavior
 

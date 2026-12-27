@@ -3,78 +3,82 @@
 import { test, expect, registerUser, waitForWorkspace, createClient, gotoWithSession } from "./helpers";
 
 test.describe("Page Links with Dynamic Titles", () => {
-  test.screenshot("link displays current title of linked page", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "page-links");
-    const client = createClient(request, token);
-    await gotoWithSession(page, token);
+  test(
+    "link displays current title of linked page",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "page-links");
+      const client = createClient(request, token);
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
+      const wsID = await waitForWorkspace(page);
 
-    // Create parent page
-    const parentData = await client.ws(wsID).createPage("0", {
-      title: "Parent Page",
-      content: "",
-    });
+      // Create parent page
+      const parentData = await client.ws(wsID).createPage("0", {
+        title: "Parent Page",
+        content: "",
+      });
 
-    // Create child page with initial title
-    const childData = await client.ws(wsID).createPage(parentData.id, {
-      title: "Original Child Title",
-      content: "Child content",
-    });
+      // Create child page with initial title
+      const childData = await client.ws(wsID).createPage(parentData.id, {
+        title: "Original Child Title",
+        content: "Child content",
+      });
 
-    // Update parent page with a link to child using the correct format
-    // Format: [DisplayText](/w/@{wsId}+{slug}/@{nodeId}+{slug})
-    const linkContent = `Check out [Original Child Title](/w/@${wsID}+workspace/@${childData.id}+original-child-title)`;
-    await client.ws(wsID).updatePage(parentData.id, {
-      expected_revision: (await client.ws(wsID).getNode(parentData.id)).revision ?? "",
-      title: "Parent Page",
-      content: linkContent,
-    });
+      // Update parent page with a link to child using the correct format
+      // Format: [DisplayText](/w/@{wsId}+{slug}/@{nodeId}+{slug})
+      const linkContent = `Check out [Original Child Title](/w/@${wsID}+workspace/@${childData.id}+original-child-title)`;
+      await client.ws(wsID).updatePage(parentData.id, {
+        expected_revision: (await client.ws(wsID).getNode(parentData.id)).revision ?? "",
+        title: "Parent Page",
+        content: linkContent,
+      });
 
-    await page.reload();
-    await waitForWorkspace(page);
+      await page.reload();
+      await waitForWorkspace(page);
 
-    // Navigate to parent page - click specifically on the pageItem, not the whole node (which includes children)
-    const parentNode = page.locator(`[data-testid="sidebar-node-${parentData.id}"]`);
-    const parentPageItem = parentNode.locator('> [class*="pageItem"]');
-    await parentPageItem.click();
+      // Navigate to parent page - click specifically on the pageItem, not the whole node (which includes children)
+      const parentNode = page.locator(`[data-testid="sidebar-node-${parentData.id}"]`);
+      const parentPageItem = parentNode.locator('> [class*="pageItem"]');
+      await parentPageItem.click();
 
-    // Wait for editor to load
-    const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
-    await expect(editor).toBeVisible({ timeout: 5000 });
+      // Wait for editor to load
+      const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
+      await expect(editor).toBeVisible({ timeout: 5000 });
 
-    // Wait for title to confirm we're on parent page
-    const titleInput = page.locator('input[placeholder*="Title"]');
-    await expect(titleInput).toHaveValue("Parent Page", { timeout: 5000 });
+      // Wait for title to confirm we're on parent page
+      const titleInput = page.locator('input[placeholder*="Title"]');
+      await expect(titleInput).toHaveValue("Parent Page", { timeout: 5000 });
 
-    await takeScreenshot("parent-page-with-link");
+      await takeScreenshot("parent-page-with-link");
 
-    // The link should be visible with the child's title
-    const link = editor.locator("a");
-    await expect(link).toBeVisible({ timeout: 5000 });
-    await expect(link).toContainText("Original Child Title");
+      // The link should be visible with the child's title
+      const link = editor.locator("a");
+      await expect(link).toBeVisible({ timeout: 5000 });
+      await expect(link).toContainText("Original Child Title");
 
-    // Now rename the child page
-    await client.ws(wsID).updatePage(childData.id, {
-      expected_revision: (await client.ws(wsID).getNode(childData.id)).revision ?? "",
-      title: "Updated Child Title",
-      content: "Child content",
-    });
+      // Now rename the child page
+      await client.ws(wsID).updatePage(childData.id, {
+        expected_revision: (await client.ws(wsID).getNode(childData.id)).revision ?? "",
+        title: "Updated Child Title",
+        content: "Child content",
+      });
 
-    // Reload parent page
-    await page.reload();
-    await waitForWorkspace(page);
+      // Reload parent page
+      await page.reload();
+      await waitForWorkspace(page);
 
-    // Navigate back to parent page
-    await parentPageItem.click();
-    await expect(titleInput).toHaveValue("Parent Page", { timeout: 5000 });
-    await expect(editor).toBeVisible({ timeout: 5000 });
+      // Navigate back to parent page
+      await parentPageItem.click();
+      await expect(titleInput).toHaveValue("Parent Page", { timeout: 5000 });
+      await expect(editor).toBeVisible({ timeout: 5000 });
 
-    await takeScreenshot("parent-page-after-child-rename");
+      await takeScreenshot("parent-page-after-child-rename");
 
-    // The link should now show the updated title (resolved dynamically)
-    await expect(link).toContainText("Updated Child Title", { timeout: 5000 });
-  });
+      // The link should now show the updated title (resolved dynamically)
+      await expect(link).toContainText("Updated Child Title", { timeout: 5000 });
+    },
+  );
 
   test("verify GetNodeTitles API returns titles correctly", async ({ page, request }) => {
     const { token } = await registerUser(request, "titles-api");
@@ -202,8 +206,9 @@ test.describe("Page Links with Dynamic Titles", () => {
     expect(linkText === "Untitled" || linkText === "My Subpage").toBe(true);
   });
 
-  test.screenshot(
+  test(
     "invalid link is highlighted in red after target page is deleted",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot }) => {
       const { token } = await registerUser(request, "invalid-link");
       await gotoWithSession(page, token);

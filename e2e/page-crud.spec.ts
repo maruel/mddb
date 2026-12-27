@@ -202,48 +202,52 @@ test.describe("Page CRUD Operations", () => {
 // specs. table-operations.spec.ts (1952 lines) splits the same way along its
 // describe blocks.
 test.describe("Page Navigation", () => {
-  test.screenshot("browser back button navigates between pages", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "browser-nav");
-    const client = createClient(request, token);
-    await gotoWithSession(page, token);
+  test(
+    "browser back button navigates between pages",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "browser-nav");
+      const client = createClient(request, token);
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
+      const wsID = await waitForWorkspace(page);
 
-    // Create two pages
-    const page1Data = await client.ws(wsID).createPage("0", {
-      title: "Nav Page 1",
-      content: "Content of page 1",
-    });
+      // Create two pages
+      const page1Data = await client.ws(wsID).createPage("0", {
+        title: "Nav Page 1",
+        content: "Content of page 1",
+      });
 
-    const page2Data = await client.ws(wsID).createPage("0", {
-      title: "Nav Page 2",
-      content: "Content of page 2",
-    });
+      const page2Data = await client.ws(wsID).createPage("0", {
+        title: "Nav Page 2",
+        content: "Content of page 2",
+      });
 
-    await page.reload();
-    await waitForWorkspace(page);
-    await takeScreenshot("workspace-with-pages");
+      await page.reload();
+      await waitForWorkspace(page);
+      await takeScreenshot("workspace-with-pages");
 
-    // Navigate to page 1
-    await page.locator(`[data-testid="sidebar-node-${page1Data.id}"]`).click();
-    await expect(page.getByText("Content of page 1", { exact: true })).toBeVisible({ timeout: 5000 });
-    await takeScreenshot("page1-view");
+      // Navigate to page 1
+      await page.locator(`[data-testid="sidebar-node-${page1Data.id}"]`).click();
+      await expect(page.getByText("Content of page 1", { exact: true })).toBeVisible({ timeout: 5000 });
+      await takeScreenshot("page1-view");
 
-    // Navigate to page 2
-    await page.locator(`[data-testid="sidebar-node-${page2Data.id}"]`).click();
-    await expect(page.getByText("Content of page 2", { exact: true })).toBeVisible({ timeout: 5000 });
-    await takeScreenshot("page2-view");
+      // Navigate to page 2
+      await page.locator(`[data-testid="sidebar-node-${page2Data.id}"]`).click();
+      await expect(page.getByText("Content of page 2", { exact: true })).toBeVisible({ timeout: 5000 });
+      await takeScreenshot("page2-view");
 
-    // Click browser back button
-    await page.goBack();
+      // Click browser back button
+      await page.goBack();
 
-    // Should show page 1 again
-    await expect(page.getByText("Content of page 1", { exact: true })).toBeVisible({ timeout: 5000 });
+      // Should show page 1 again
+      await expect(page.getByText("Content of page 1", { exact: true })).toBeVisible({ timeout: 5000 });
 
-    // Forward button should return to page 2
-    await page.goForward();
-    await expect(page.getByText("Content of page 2", { exact: true })).toBeVisible({ timeout: 5000 });
-  });
+      // Forward button should return to page 2
+      await page.goForward();
+      await expect(page.getByText("Content of page 2", { exact: true })).toBeVisible({ timeout: 5000 });
+    },
+  );
 
   test("URL updates with page slug when navigating", async ({ page, request }) => {
     const { token } = await registerUser(request, "url-slug");
@@ -294,8 +298,9 @@ test.describe("Page Navigation", () => {
     await expect(titleInput).toHaveValue("Direct URL Page");
   });
 
-  test.screenshot(
+  test(
     "direct URL navigation to grandchild expands sidebar ancestors",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot }) => {
       const { token } = await registerUser(request, "direct-grandchild");
       const client = createClient(request, token);
@@ -447,40 +452,45 @@ test.describe("Page Navigation", () => {
 });
 
 test.describe("Editor Features", () => {
-  test.screenshot("WYSIWYG editor renders markdown correctly", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "wysiwyg-editor");
-    const client = createClient(request, token);
-    await gotoWithSession(page, token);
+  test(
+    "WYSIWYG editor renders markdown correctly",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "wysiwyg-editor");
+      const client = createClient(request, token);
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
+      const wsID = await waitForWorkspace(page);
 
-    // Create a page with markdown content
-    const pageData = await client.ws(wsID).createPage("0", {
-      title: "Markdown Test",
-      content: "# Heading 1\n\n**Bold text**\n\n- List item 1\n- List item 2\n\n`code inline`",
-    });
+      // Create a page with markdown content
+      const pageData = await client.ws(wsID).createPage("0", {
+        title: "Markdown Test",
+        content: "# Heading 1\n\n**Bold text**\n\n- List item 1\n- List item 2\n\n`code inline`",
+      });
 
-    await page.reload();
-    await waitForWorkspace(page);
+      await page.reload();
+      await waitForWorkspace(page);
 
-    await page.locator(`[data-testid="sidebar-node-${pageData.id}"]`).click();
+      await page.locator(`[data-testid="sidebar-node-${pageData.id}"]`).click();
 
-    // Wait for WYSIWYG editor to load and render content
-    const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
-    await expect(editor).toBeVisible({ timeout: 5000 });
+      // Wait for WYSIWYG editor to load and render content
+      const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
+      await expect(editor).toBeVisible({ timeout: 5000 });
 
-    // Check for rendered markdown elements in WYSIWYG editor
-    await expect(editor.locator("h1")).toContainText("Heading 1");
-    await expect(editor.locator("strong")).toContainText("Bold text");
-    await expect(editor.locator('.block-row[data-type="bullet"]').first()).toContainText("List item 1");
-    // Expect inline code to be rendered as <code> tag, not necessarily a code block
-    await expect(editor.locator("code").first()).toContainText("code inline");
+      // Check for rendered markdown elements in WYSIWYG editor
+      await expect(editor.locator("h1")).toContainText("Heading 1");
+      await expect(editor.locator("strong")).toContainText("Bold text");
+      await expect(editor.locator('.block-row[data-type="bullet"]').first()).toContainText("List item 1");
+      // Expect inline code to be rendered as <code> tag, not necessarily a code block
+      await expect(editor.locator("code").first()).toContainText("code inline");
 
-    await takeScreenshot("wysiwyg-editor");
-  });
+      await takeScreenshot("wysiwyg-editor");
+    },
+  );
 
-  test.screenshot(
+  test(
     "WYSIWYG to markdown round-trip preserves all formatting",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot }) => {
       const { token } = await registerUser(request, "round-trip");
       const client = createClient(request, token);
@@ -688,154 +698,159 @@ function hello() {
     expect(bottomGap).toBeLessThan(20);
   });
 
-  test.screenshot("slash command menu appears and applies block types", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "slash-cmd");
-    const client = createClient(request, token);
-    await gotoWithSession(page, token);
+  test(
+    "slash command menu appears and applies block types",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "slash-cmd");
+      const client = createClient(request, token);
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
+      const wsID = await waitForWorkspace(page);
 
-    // Create an empty page
-    const pageData = await client.ws(wsID).createPage("0", {
-      title: "Slash Command Test",
-      content: "",
-    });
+      // Create an empty page
+      const pageData = await client.ws(wsID).createPage("0", {
+        title: "Slash Command Test",
+        content: "",
+      });
 
-    await page.reload();
-    await waitForWorkspace(page);
+      await page.reload();
+      await waitForWorkspace(page);
 
-    // Navigate to the page
-    await page.locator(`[data-testid="sidebar-node-${pageData.id}"]`).click();
+      // Navigate to the page
+      await page.locator(`[data-testid="sidebar-node-${pageData.id}"]`).click();
 
-    // Wait for WYSIWYG editor to load
-    const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
-    await expect(editor).toBeVisible({ timeout: 5000 });
+      // Wait for WYSIWYG editor to load
+      const editor = page.locator('[data-testid="wysiwyg-editor"] .ProseMirror');
+      await expect(editor).toBeVisible({ timeout: 5000 });
 
-    // Click in the editor to focus it
-    await editor.click();
+      // Click in the editor to focus it
+      await editor.click();
 
-    // Type "/" to trigger slash menu
-    await page.keyboard.type("/");
+      // Type "/" to trigger slash menu
+      await page.keyboard.type("/");
 
-    // Slash menu should appear
-    const slashMenu = page.locator('[data-testid="slash-command-menu"]');
-    await expect(slashMenu).toBeVisible({ timeout: 3000 });
-    await takeScreenshot("slash-menu-visible");
+      // Slash menu should appear
+      const slashMenu = page.locator('[data-testid="slash-command-menu"]');
+      await expect(slashMenu).toBeVisible({ timeout: 3000 });
+      await takeScreenshot("slash-menu-visible");
 
-    // Menu should show command options (11 including subpage)
-    const menuItems = slashMenu.locator('[class*="slashMenuItem"]');
-    await expect(menuItems).toHaveCount(11, { timeout: 3000 });
+      // Menu should show command options (11 including subpage)
+      const menuItems = slashMenu.locator('[class*="slashMenuItem"]');
+      await expect(menuItems).toHaveCount(11, { timeout: 3000 });
 
-    // First item should be selected by default
-    await expect(menuItems.first()).toHaveClass(/selected/);
+      // First item should be selected by default
+      await expect(menuItems.first()).toHaveClass(/selected/);
 
-    // Arrow down should move selection to second item
-    await page.keyboard.press("ArrowDown");
-    await expect(menuItems.nth(0)).not.toHaveClass(/selected/);
-    await expect(menuItems.nth(1)).toHaveClass(/selected/);
+      // Arrow down should move selection to second item
+      await page.keyboard.press("ArrowDown");
+      await expect(menuItems.nth(0)).not.toHaveClass(/selected/);
+      await expect(menuItems.nth(1)).toHaveClass(/selected/);
 
-    // Arrow down again to third item
-    await page.keyboard.press("ArrowDown");
-    await expect(menuItems.nth(2)).toHaveClass(/selected/);
+      // Arrow down again to third item
+      await page.keyboard.press("ArrowDown");
+      await expect(menuItems.nth(2)).toHaveClass(/selected/);
 
-    // Arrow up should go back to second item
-    await page.keyboard.press("ArrowUp");
-    await expect(menuItems.nth(1)).toHaveClass(/selected/);
+      // Arrow up should go back to second item
+      await page.keyboard.press("ArrowUp");
+      await expect(menuItems.nth(1)).toHaveClass(/selected/);
 
-    // Type to filter commands (this will reset selection)
-    await page.keyboard.type("head");
-    await takeScreenshot("slash-menu-filtered");
+      // Type to filter commands (this will reset selection)
+      await page.keyboard.type("head");
+      await takeScreenshot("slash-menu-filtered");
 
-    // Should show only heading commands (heading1, heading2, heading3)
-    await expect(slashMenu.locator('[class*="slashMenuItem"]')).toHaveCount(3, { timeout: 3000 });
+      // Should show only heading commands (heading1, heading2, heading3)
+      await expect(slashMenu.locator('[class*="slashMenuItem"]')).toHaveCount(3, { timeout: 3000 });
 
-    // Press Enter to select first option (Heading 1)
-    await page.keyboard.press("Enter");
+      // Press Enter to select first option (Heading 1)
+      await page.keyboard.press("Enter");
 
-    // Menu should close
-    await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
+      // Menu should close
+      await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
 
-    // Editor should now have an h1 element
-    await expect(editor.locator("h1")).toBeVisible({ timeout: 3000 });
-    await takeScreenshot("heading1-applied");
+      // Editor should now have an h1 element
+      await expect(editor.locator("h1")).toBeVisible({ timeout: 3000 });
+      await takeScreenshot("heading1-applied");
 
-    // Type some content in the heading
-    await page.keyboard.type("My Heading");
-    await expect(editor.locator("h1")).toContainText("My Heading");
+      // Type some content in the heading
+      await page.keyboard.type("My Heading");
+      await expect(editor.locator("h1")).toContainText("My Heading");
 
-    // Press Enter to create new paragraph, then type "/" again
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("/");
-    await expect(slashMenu).toBeVisible({ timeout: 3000 });
+      // Press Enter to create new paragraph, then type "/" again
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await expect(slashMenu).toBeVisible({ timeout: 3000 });
 
-    // Use arrow keys to navigate and select "Bullet List"
-    await page.keyboard.type("bullet");
-    await expect(slashMenu.locator('[class*="slashMenuItem"]')).toHaveCount(1, { timeout: 3000 });
-    await page.keyboard.press("Enter");
+      // Use arrow keys to navigate and select "Bullet List"
+      await page.keyboard.type("bullet");
+      await expect(slashMenu.locator('[class*="slashMenuItem"]')).toHaveCount(1, { timeout: 3000 });
+      await page.keyboard.press("Enter");
 
-    // Menu should close
-    await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
+      // Menu should close
+      await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
 
-    // Editor should have a bullet list
-    await expect(editor.locator('.block-row[data-type="bullet"]')).toBeVisible({ timeout: 3000 });
-    await takeScreenshot("bullet-list-applied");
+      // Editor should have a bullet list
+      await expect(editor.locator('.block-row[data-type="bullet"]')).toBeVisible({ timeout: 3000 });
+      await takeScreenshot("bullet-list-applied");
 
-    // Test Escape to close menu without selecting
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("/");
-    await expect(slashMenu).toBeVisible({ timeout: 3000 });
-    await page.keyboard.press("Escape");
-    await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
-    await takeScreenshot("slash-menu-escaped");
+      // Test Escape to close menu without selecting
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await expect(slashMenu).toBeVisible({ timeout: 3000 });
+      await page.keyboard.press("Escape");
+      await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
+      await takeScreenshot("slash-menu-escaped");
 
-    // Test clicking outside to close menu. A "/" typed right after the
-    // dismissed one is inside a word, so start a new line first.
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("/");
-    await expect(slashMenu).toBeVisible({ timeout: 3000 });
-    // Click on the title input to close menu
-    await page.locator('input[placeholder*="Title"]').click();
-    await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
+      // Test clicking outside to close menu. A "/" typed right after the
+      // dismissed one is inside a word, so start a new line first.
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await expect(slashMenu).toBeVisible({ timeout: 3000 });
+      // Click on the title input to close menu
+      await page.locator('input[placeholder*="Title"]').click();
+      await expect(slashMenu).not.toBeVisible({ timeout: 3000 });
 
-    // Test menu position is correct when filtering with "/pag"
-    // Type characters one by one to test position stability during filtering
-    await editor.click();
-    await page.keyboard.press("End");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("/");
-    await expect(slashMenu).toBeVisible({ timeout: 3000 });
-    await page.keyboard.type("p");
-    await page.keyboard.type("a");
-    await page.keyboard.type("g");
+      // Test menu position is correct when filtering with "/pag"
+      // Type characters one by one to test position stability during filtering
+      await editor.click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await expect(slashMenu).toBeVisible({ timeout: 3000 });
+      await page.keyboard.type("p");
+      await page.keyboard.type("a");
+      await page.keyboard.type("g");
 
-    // Verify menu is positioned near the cursor, not at (0, 0)
-    // Wait for menu to have valid position (it starts hidden while calculating)
-    await expect(async () => {
-      const menuBox = await slashMenu.boundingBox();
-      expect(menuBox).toBeTruthy();
-      // Menu should not be at top-left corner (0, 0) - it should be within the editor area
-      // The editor starts after the sidebar (~260px) and below the toolbar (~140px)
-      expect(menuBox!.x).toBeGreaterThan(200);
-      expect(menuBox!.y).toBeGreaterThan(100);
-    }).toPass({ timeout: 3000 });
-    await takeScreenshot("slash-menu-pag-position");
+      // Verify menu is positioned near the cursor, not at (0, 0)
+      // Wait for menu to have valid position (it starts hidden while calculating)
+      await expect(async () => {
+        const menuBox = await slashMenu.boundingBox();
+        expect(menuBox).toBeTruthy();
+        // Menu should not be at top-left corner (0, 0) - it should be within the editor area
+        // The editor starts after the sidebar (~260px) and below the toolbar (~140px)
+        expect(menuBox!.x).toBeGreaterThan(200);
+        expect(menuBox!.y).toBeGreaterThan(100);
+      }).toPass({ timeout: 3000 });
+      await takeScreenshot("slash-menu-pag-position");
 
-    // Should show matches for "pag" (Subpage, Paragraph, Code Block via fuzzy match on "programming")
-    const pagMenuItems = slashMenu.locator('[class*="slashMenuItem"]');
-    const pagItemCount = await pagMenuItems.count();
-    expect(pagItemCount).toBeGreaterThan(0);
-    await page.keyboard.press("Escape");
+      // Should show matches for "pag" (Subpage, Paragraph, Code Block via fuzzy match on "programming")
+      const pagMenuItems = slashMenu.locator('[class*="slashMenuItem"]');
+      const pagItemCount = await pagMenuItems.count();
+      expect(pagItemCount).toBeGreaterThan(0);
+      await page.keyboard.press("Escape");
 
-    // Verify slash command does NOT trigger mid-word
-    await editor.click();
-    await page.keyboard.press("End"); // Go to end of current line
-    await page.keyboard.press("Enter"); // Start a fresh line
-    await page.keyboard.type("test/noslash");
-    await expect(slashMenu).not.toBeVisible({ timeout: 1000 });
-  });
+      // Verify slash command does NOT trigger mid-word
+      await editor.click();
+      await page.keyboard.press("End"); // Go to end of current line
+      await page.keyboard.press("Enter"); // Start a fresh line
+      await page.keyboard.type("test/noslash");
+      await expect(slashMenu).not.toBeVisible({ timeout: 1000 });
+    },
+  );
 
-  test.screenshot(
+  test(
     "slash menu stays visible when cursor is near bottom of viewport",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot }) => {
       const { token } = await registerUser(request, "slash-bottom");
       const client = createClient(request, token);
@@ -908,8 +923,9 @@ function hello() {
     },
   );
 
-  test.screenshot(
+  test(
     "slash command /page creates subpage and shows in sidebar",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot }) => {
       const { token } = await registerUser(request, "slash-subpage");
       const client = createClient(request, token);
@@ -1009,49 +1025,53 @@ function hello() {
     },
   );
 
-  test.screenshot("version history loads and displays commits", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "version-history");
-    const client = createClient(request, token);
-    await gotoWithSession(page, token);
+  test(
+    "version history loads and displays commits",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "version-history");
+      const client = createClient(request, token);
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
+      const wsID = await waitForWorkspace(page);
 
-    // Create a page
-    const pageData = await client.ws(wsID).createPage("0", {
-      title: "History Test",
-      content: "Initial content",
-    });
-    expect(pageData.id).toBeTruthy();
-
-    // Update the page a few times to create history
-    for (let i = 1; i <= 3; i++) {
-      await client.ws(wsID).updatePage(pageData.id, {
-        expected_revision: (await client.ws(wsID).getNode(pageData.id)).revision ?? "",
+      // Create a page
+      const pageData = await client.ws(wsID).createPage("0", {
         title: "History Test",
-        content: `Content version ${i}`,
+        content: "Initial content",
       });
-    }
+      expect(pageData.id).toBeTruthy();
 
-    await page.reload();
-    await waitForWorkspace(page);
+      // Update the page a few times to create history
+      for (let i = 1; i <= 3; i++) {
+        await client.ws(wsID).updatePage(pageData.id, {
+          expected_revision: (await client.ws(wsID).getNode(pageData.id)).revision ?? "",
+          title: "History Test",
+          content: `Content version ${i}`,
+        });
+      }
 
-    // Right-click on the sidebar node to open context menu
-    const sidebarNode = page.locator(`[data-testid="sidebar-node-${pageData.id}"]`);
-    await sidebarNode.click({ button: "right" });
+      await page.reload();
+      await waitForWorkspace(page);
 
-    // Click History option in context menu
-    const historyButton = page.locator('[data-testid="context-menu-history"]');
-    await expect(historyButton).toBeVisible({ timeout: 3000 });
-    await historyButton.click();
+      // Right-click on the sidebar node to open context menu
+      const sidebarNode = page.locator(`[data-testid="sidebar-node-${pageData.id}"]`);
+      await sidebarNode.click({ button: "right" });
 
-    // History panel should appear
-    const historyPanel = page.locator('[class*="historyPanel"]');
-    await expect(historyPanel).toBeVisible({ timeout: 5000 });
+      // Click History option in context menu
+      const historyButton = page.locator('[data-testid="context-menu-history"]');
+      await expect(historyButton).toBeVisible({ timeout: 3000 });
+      await historyButton.click();
 
-    // Should show commits (initial create + 3 updates = 4 commits)
-    const historyItems = historyPanel.locator('li[class*="historyItem"]');
-    await expect(historyItems).toHaveCount(4, { timeout: 5000 });
+      // History panel should appear
+      const historyPanel = page.locator('[class*="historyPanel"]');
+      await expect(historyPanel).toBeVisible({ timeout: 5000 });
 
-    await takeScreenshot("version-history-panel");
-  });
+      // Should show commits (initial create + 3 updates = 4 commits)
+      const historyItems = historyPanel.locator('li[class*="historyItem"]');
+      await expect(historyItems).toHaveCount(4, { timeout: 5000 });
+
+      await takeScreenshot("version-history-panel");
+    },
+  );
 });

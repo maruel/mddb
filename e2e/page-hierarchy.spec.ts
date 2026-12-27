@@ -2,7 +2,7 @@
 import { test, expect, registerUser, createClient, waitForWorkspace, gotoWithSession } from "./helpers";
 
 test.describe("Page Hierarchy", () => {
-  test.screenshot("create and navigate page hierarchy", async ({ page, request, takeScreenshot }) => {
+  test("create and navigate page hierarchy", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
     // 1. Register a new user (with retry logic for rate limiting)
     const { token } = await registerUser(request, "hierarchy");
     const client = createClient(request, token);

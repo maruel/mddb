@@ -120,7 +120,6 @@ body {
   --c-on-brand-surface-subtle: rgb(255 255 255 / 10%);
   --c-on-brand-control: rgb(255 255 255 / 8%);
   --c-on-brand-control-strong: rgb(255 255 255 / 12%);
-  --c-on-brand-control-hover: rgb(255 255 255 / 14%);
   --c-on-brand-border: rgb(255 255 255 / 30%);
   --c-on-brand-border-strong: rgb(255 255 255 / 50%);
   --c-on-brand-border-hover: rgb(255 255 255 / 60%);
@@ -218,7 +217,6 @@ body {
   --c-chart-series-8: #d5a8e8;
   --c-on-brand-control: rgb(255 255 255 / 15%);
   --c-on-brand-control-strong: rgb(255 255 255 / 20%);
-  --c-on-brand-control-hover: rgb(255 255 255 / 25%);
 }
 
 :root[data-theme="light"] {

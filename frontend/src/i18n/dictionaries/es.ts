@@ -43,7 +43,6 @@ export const dict: Dictionary = {
     moveNodeHere: "Mover página aquí",
     moveToRoot: "Mover página a la raíz del espacio",
     otherWorkspaces: "Otros espacios",
-    switchWorkspace: "Cambiar espacio",
     workspaceTree: "Páginas del espacio",
     keyboardShortcuts: "Atajos de teclado",
     keyboardShortcutsDescription: "Usa estos atajos fuera de los campos de texto y del editor.",

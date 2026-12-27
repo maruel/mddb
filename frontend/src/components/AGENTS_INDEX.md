@@ -65,8 +65,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `VerifyEmail.test.tsx`: Tests the verification link outcome page for signed-in and signed-out browsers.
 - `VerifyEmail.tsx`: Shows the outcome of an email verification link, signed in or not, with a new link as recovery.
 - `WorkspaceCreation.test.tsx`: Tests acknowledged workspace creation and import retry without repeating successful mutations.
-- `WorkspaceMenu.module.css`: Styles for the WorkspaceMenu component.
-- `WorkspaceMenu.tsx`: Dropdown menu for switching workspaces and accessing workspace settings.
 - `editor/AGENTS_INDEX.md`: ProseMirror editor: block views, commands, keymaps, drag and drop, Markdown parsing, slash commands, toolbar
 - `settings/AGENTS_INDEX.md`: Settings panels: profile, sessions, password, linked accounts, members, invitations, notifications, quotas, admin
 - `shared/AGENTS_INDEX.md`: Shared UI primitives: buttons, icon buttons, dialogs, menus, context menus, row handles

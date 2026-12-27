@@ -48,7 +48,6 @@ export interface Dictionary {
     moveNodeHere: string;
     moveToRoot: string;
     otherWorkspaces: string;
-    switchWorkspace: string;
     workspaceTree: string;
     keyboardShortcuts: string;
     keyboardShortcutsDescription: string;

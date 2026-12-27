@@ -480,45 +480,49 @@ test.describe("Table Creation and Basic Operations", () => {
       });
     }
   }
-  test.screenshot("create a table with properties and view it", async ({ page, request, takeScreenshot }) => {
-    const { token } = await registerUser(request, "table-create");
-    await gotoWithSession(page, token);
+  test(
+    "create a table with properties and view it",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { token } = await registerUser(request, "table-create");
+      await gotoWithSession(page, token);
 
-    const wsID = await waitForWorkspace(page);
-    const client = createClient(request, token);
-    const tableData = await client.ws(wsID).createTable("0", {
-      title: "Test Table",
-      properties: [
-        { name: "Name", type: "text", required: true },
-        {
-          name: "Status",
-          type: "select",
-          options: [
-            { id: "todo", name: "To Do" },
-            { id: "done", name: "Done" },
-          ],
-        },
-        { name: "Priority", type: "number" },
-        { name: "Due Date", type: "date" },
-      ],
-    });
+      const wsID = await waitForWorkspace(page);
+      const client = createClient(request, token);
+      const tableData = await client.ws(wsID).createTable("0", {
+        title: "Test Table",
+        properties: [
+          { name: "Name", type: "text", required: true },
+          {
+            name: "Status",
+            type: "select",
+            options: [
+              { id: "todo", name: "To Do" },
+              { id: "done", name: "Done" },
+            ],
+          },
+          { name: "Priority", type: "number" },
+          { name: "Due Date", type: "date" },
+        ],
+      });
 
-    await page.reload();
-    await waitForWorkspace(page);
-    await page.locator(`[data-testid="sidebar-node-${tableData.id}"]`).click();
+      await page.reload();
+      await waitForWorkspace(page);
+      await page.locator(`[data-testid="sidebar-node-${tableData.id}"]`).click();
 
-    const tableElement = page.locator("table");
-    await expect(tableElement).toBeVisible({ timeout: 5000 });
+      const tableElement = page.locator("table");
+      await expect(tableElement).toBeVisible({ timeout: 5000 });
 
-    const tableHeaders = page.locator("th");
-    // Use exact:false since required columns append '*' to the name
-    await expect(tableHeaders.getByText("Name", { exact: false })).toBeVisible();
-    await expect(tableHeaders.getByText("Status", { exact: true })).toBeVisible();
-    await expect(tableHeaders.getByText("Priority", { exact: true })).toBeVisible();
-    await expect(tableHeaders.getByText("Due Date", { exact: true })).toBeVisible();
+      const tableHeaders = page.locator("th");
+      // Use exact:false since required columns append '*' to the name
+      await expect(tableHeaders.getByText("Name", { exact: false })).toBeVisible();
+      await expect(tableHeaders.getByText("Status", { exact: true })).toBeVisible();
+      await expect(tableHeaders.getByText("Priority", { exact: true })).toBeVisible();
+      await expect(tableHeaders.getByText("Due Date", { exact: true })).toBeVisible();
 
-    await takeScreenshot("table-view");
-  });
+      await takeScreenshot("table-view");
+    },
+  );
 
   test("add and edit records in table", async ({ page, request, sharedWorkspace }) => {
     const { client, wsID, tableId } = await setupTable(
@@ -1530,8 +1534,9 @@ test.describe("Table Creation and Basic Operations", () => {
 });
 
 test.describe("Table View Modes", () => {
-  test.screenshot(
+  test(
     "table has view tabs and add view dropdown",
+    { tag: "@screenshot" },
     async ({ page, request, takeScreenshot, sharedWorkspace }) => {
       await setupTable(
         page,

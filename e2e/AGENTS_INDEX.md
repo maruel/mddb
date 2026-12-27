@@ -64,7 +64,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `voice-setup.spec.ts`: Exercises production voice setup recovery, resource ownership, translated text, and native browser preferences.
 - `workspace-errors.spec.ts`: Exercises workspace command failures, acknowledged mutation recovery, and guarded success continuations.
 - `workspace-navigation.spec.ts`: End-to-end keyboard navigation coverage for the workspace sidebar tree.
-- `workspace-org.spec.ts`: E2E tests for workspace and organization creation flow.
+- `workspace-org.spec.ts`: E2E tests for first login, workspace switching, the user menu, and the sidebar header.
 - `workspace-quotas.spec.ts`: Exercises actionable quota refusals without resends, recovery, and deleting imported tables over quota.
 - `workspace-startup.spec.ts`: Exercises visible first-workspace retry, canonical readiness, and idempotent provisioning on mobile and desktop.
 - `workspace-switch-loop.spec.ts`: E2E test for workspace switch 404 loop bug.

@@ -9,13 +9,6 @@ import {
   type APIResponse,
   type TestInfo,
 } from "@playwright/test";
-import type {
-  TestType,
-  PlaywrightTestArgs,
-  PlaywrightTestOptions,
-  PlaywrightWorkerArgs,
-  PlaywrightWorkerOptions,
-} from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { DeviceLoginCode, DeviceLoginRequest } from "@gomodedev/gomode/web/DeviceLogin";
 import { APIError, createApiClient, type APIClient, type FetchFn } from "../sdk/mddb/ts/v1/api.gen";
@@ -287,23 +280,8 @@ type ScreenshotFn = (name: string, options?: { fullPage?: boolean }) => Promise<
 type CustomFixtures = { takeScreenshot: ScreenshotFn };
 type CustomWorkerFixtures = { sharedWorkspace: SharedWorkspace };
 
-// All fixtures combined
-type AllFixtures = PlaywrightTestArgs & PlaywrightTestOptions & CustomFixtures;
-type AllWorkerFixtures = PlaywrightWorkerArgs & PlaywrightWorkerOptions & CustomWorkerFixtures;
-
-// Test callback type for screenshot tests
-type ScreenshotTestFn = (args: AllFixtures & AllWorkerFixtures, testInfo: TestInfo) => void | Promise<void>;
-
-// Base extended test type
-type ExtendedTestType = TestType<AllFixtures, AllWorkerFixtures>;
-
-// Extended test type with screenshot helper method
-interface TestWithScreenshot extends ExtendedTestType {
-  screenshot: (title: string, fn: ScreenshotTestFn) => void;
-}
-
 // Extended test with takeScreenshot and sharedWorkspace fixtures
-const baseTest = base.extend<CustomFixtures, CustomWorkerFixtures>({
+export const test = base.extend<CustomFixtures, CustomWorkerFixtures>({
   sharedWorkspace: [
     async ({ playwright }, use, workerInfo) => {
       const baseURL = workerInfo.project.use.baseURL;
@@ -366,20 +344,6 @@ const baseTest = base.extend<CustomFixtures, CustomWorkerFixtures>({
     { scope: "test" },
   ],
 });
-
-// TODO: Report screenshot tests at their spec location. Playwright records
-// a test's location from where it is declared, and this wrapper declares every
-// screenshot test here, so reports and `--list` show e2e/helpers.ts instead
-// of the spec file. Pass the caller's location (Playwright's test.info() is
-// unavailable at declaration time), or declare with
-// test(title, { tag: "@screenshot" }, fn) in each spec and drop the wrapper.
-// Helper to create a test with @screenshot tag visible in test list
-// Usage: test.screenshot('test name', async ({ page, takeScreenshot }) => { ... })
-(baseTest as TestWithScreenshot).screenshot = (title: string, fn: ScreenshotTestFn) => {
-  return baseTest(title, { tag: "@screenshot" }, fn);
-};
-
-export const test: TestWithScreenshot = baseTest as TestWithScreenshot;
 
 // TODO: specs repeat two setup patterns that belong here. About 40 locate
 // '[data-testid="wysiwyg-editor"] .ProseMirror' and then wait for it to be

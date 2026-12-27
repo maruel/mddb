@@ -66,7 +66,7 @@ const SAMPLE_RECORDS = [
   },
 ];
 
-test.screenshot("all column types in all view modes", async ({ page, request, takeScreenshot }) => {
+test("all column types in all view modes", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
   const { token } = await registerUser(request, "all-col-views");
   await gotoWithSession(page, token);
 

@@ -66,22 +66,26 @@ test("member invitation forms send the API role values", async ({ page, request 
 });
 
 test.describe("User Profile Settings", () => {
-  test.screenshot("navigate to profile and verify user info displayed", async ({ page, request, takeScreenshot }) => {
-    const { email, token } = await registerUser(request, "profile-view");
-    await gotoWithSession(page, token);
-    await waitForWorkspace(page);
+  test(
+    "navigate to profile and verify user info displayed",
+    { tag: "@screenshot" },
+    async ({ page, request, takeScreenshot }) => {
+      const { email, token } = await registerUser(request, "profile-view");
+      await gotoWithSession(page, token);
+      await waitForWorkspace(page);
 
-    await openUserMenuAndClick(page, "Profile");
+      await openUserMenuAndClick(page, "Profile");
 
-    // Should navigate to profile page
-    await expect(page).toHaveURL("/settings/user", { timeout: 5000 });
+      // Should navigate to profile page
+      await expect(page).toHaveURL("/settings/user", { timeout: 5000 });
 
-    // User info should be displayed
-    await expect(page.getByText(email)).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("profile-view Test User", { exact: true })).toBeVisible();
+      // User info should be displayed
+      await expect(page.getByText(email)).toBeVisible({ timeout: 5000 });
+      await expect(page.getByText("profile-view Test User", { exact: true })).toBeVisible();
 
-    await takeScreenshot("profile-page");
-  });
+      await takeScreenshot("profile-page");
+    },
+  );
 
   test("change language setting and verify UI updates", async ({ page, request }) => {
     const { token } = await registerUser(request, "language-change");
@@ -219,7 +223,7 @@ test.describe("Workspace Settings", () => {
     await expect(page.getByRole("button", { name: "Workspace", exact: true })).toBeVisible();
   });
 
-  test.screenshot("workspace settings tabs navigation", async ({ page, request, takeScreenshot }) => {
+  test("workspace settings tabs navigation", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
     const { token } = await registerUser(request, "ws-tabs");
     await gotoWithSession(page, token);
     await waitForWorkspace(page);
@@ -244,13 +248,11 @@ test.describe("Workspace Settings", () => {
     await expect(workspaceTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
     await takeScreenshot("settings-workspace");
 
-    // Git Sync tab (only for admins)
+    // The registered user administers the workspace, which Git Sync requires.
     const gitTab = page.getByRole("button", { name: "Git Sync", exact: true });
-    if (await gitTab.isVisible()) {
-      await gitTab.click();
-      await expect(gitTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
-      await takeScreenshot("settings-git-sync");
-    }
+    await gitTab.click();
+    await expect(gitTab).toHaveAttribute("aria-current", "true", { timeout: 3000 });
+    await takeScreenshot("settings-git-sync");
   });
 
   test("members list shows current user", async ({ page, request }) => {
@@ -328,7 +330,7 @@ test.describe("Authentication", () => {
     await expect(page.locator("form")).toBeVisible({ timeout: 10000 });
   });
 
-  test.screenshot("invalid token redirects to login", async ({ page, takeScreenshot }) => {
+  test("invalid token redirects to login", { tag: "@screenshot" }, async ({ page, takeScreenshot }) => {
     // Try to access with an invalid token
     await page.goto("/?token=invalid_token_12345");
 
