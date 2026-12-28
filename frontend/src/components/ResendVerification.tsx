@@ -1,5 +1,6 @@
 // Sends the signed-in account a new email verification link and reports the outcome.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, Show } from "solid-js";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
@@ -12,7 +13,7 @@ export default function ResendVerification() {
   const captureScope = useAuthScope();
   const [sending, setSending] = createSignal(false);
   const [sentTo, setSentTo] = createSignal<string | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
 
   const send = async () => {
     const isCurrent = captureScope();
@@ -41,9 +42,7 @@ export default function ResendVerification() {
       >
         {(email) => <p role="status">{t("verifyEmail.sent", { email: email() })}</p>}
       </Show>
-      <Show when={error()}>
-        <Alert>{error()}</Alert>
-      </Show>
+      <Show when={error()}>{(message) => <Alert details={message().details}>{message().text}</Alert>}</Show>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { afterEach, it } from "node:test";
 import { cleanup, render } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
-import { APIError } from "@sdk/api.gen";
+import { isAPIError } from "@gomodedev/gomode/web/Errors";
 import { I18nProvider } from "../../i18n";
 import { useAssetUpload, type UseAssetUploadReturn } from "./useAssetUpload";
 
@@ -34,6 +34,6 @@ it("throws the server's error for a refused upload", async () => {
   if (!upload) throw new Error("upload hook not mounted");
   const file = new File(["<svg/>"], "photo.svg", { type: "image/svg+xml" });
   const err: unknown = await upload.uploadFile(file).catch((e: unknown) => e);
-  expect(err).toBeInstanceOf(APIError);
+  expect(isAPIError(err)).toBe(true);
   expect(err).toMatchObject({ status: 429, code: "QUOTA_EXCEEDED", details: { resource: "asset bytes", limit: 1024 } });
 });

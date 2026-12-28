@@ -1,5 +1,6 @@
 // Modal component for creating a new organization.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createUniqueId, Show } from "solid-js";
 import { useI18n } from "../i18n";
 import { Alert, Button, Dialog } from "./shared";
@@ -19,7 +20,7 @@ export default function CreateOrgModal(props: CreateOrgModalProps) {
   const { t, errorMessage } = useI18n();
   const [name, setName] = createSignal("");
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const nameInputId = createUniqueId();
 
   const handleSubmit = async (e: Event) => {
@@ -34,7 +35,7 @@ export default function CreateOrgModal(props: CreateOrgModalProps) {
       });
       props.onClose();
     } catch (err) {
-      setError(errorMessage(err, { action: "create" }));
+      setError(errorMessage(err, { action: "createOrganization" }));
     } finally {
       setLoading(false);
     }
@@ -52,7 +53,13 @@ export default function CreateOrgModal(props: CreateOrgModalProps) {
         <p>{props.isFirstOrg ? t("createOrg.firstOrgDescription") : t("createOrg.description")}</p>
       </header>
 
-      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
+      <Show when={error()}>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
+      </Show>
 
       <form onSubmit={handleSubmit}>
         <div class={styles.formGroup}>

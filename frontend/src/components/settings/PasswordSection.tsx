@@ -1,5 +1,6 @@
 // Password management section for adding or changing password.
 
+import { CauseError, type ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, Show } from "solid-js";
 import { useAuth, useAuthScope } from "../../contexts";
 import { useI18n } from "../../i18n";
@@ -8,7 +9,7 @@ import styles from "./PasswordSection.module.css";
 interface Props {
   hasPassword: boolean;
   onSuccess: (message: string) => void;
-  onError: (message: string) => void;
+  onError: (message: ErrorMessage) => void;
 }
 
 export default function PasswordSection(props: Props) {
@@ -27,7 +28,7 @@ export default function PasswordSection(props: Props) {
 
     // Validate passwords match
     if (newPassword() !== confirmPassword()) {
-      props.onError(t("settings.passwordMismatch"));
+      props.onError(errorMessage(new CauseError(t("settings.passwordMismatch")), { action: "changePassword" }));
       return;
     }
 
@@ -49,7 +50,7 @@ export default function PasswordSection(props: Props) {
       // Reload to update has_password state
       window.location.reload();
     } catch (err) {
-      props.onError(errorMessage(err, { action: "save", flow: "password" }));
+      props.onError(errorMessage(err, { action: "changePassword", flow: "password" }));
     } finally {
       setLoading(false);
     }

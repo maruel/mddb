@@ -1,5 +1,6 @@
 // Workspace settings panel for managing workspace members, settings, and git sync.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, createMemo, on, Show, For } from "solid-js";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { useAuth, useAuthScope } from "../../contexts";
@@ -10,6 +11,7 @@ import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
 import { Alert, IconButton } from "../shared";
 import { useI18n } from "../../i18n";
+import { CodeError } from "../../i18n/errors";
 import {
   WSRoleAdmin,
   WSRoleEditor,
@@ -24,7 +26,6 @@ import {
   type SyncFailure,
   type WorkspaceResponse,
 } from "@sdk/types.gen";
-import { APIError } from "../../useApi";
 import MembersTable from "./MembersTable";
 import { SyncFailureAlert } from "./SyncFailureAlert";
 import InviteForm from "./InviteForm";
@@ -50,10 +51,10 @@ const INHERIT_QUOTAS: ResourceQuotas = {
   max_columns_per_table: -1,
 };
 
-// Returns the cause of a failed sync as the error errorMessage explains. The HTTP status of the sync is
-// unknown; its code and details explain it.
-function syncFailureError(failure: SyncFailure): APIError {
-  return new APIError(0, failure.code, failure.details);
+// Returns the cause of a failed sync that the sync status recorded, for errorMessage; its code and details
+// explain it.
+function syncFailureError(failure: SyncFailure): CodeError {
+  return new CodeError(failure.code, failure.details ?? null);
 }
 
 export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProps) {
@@ -114,7 +115,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
   const [workspace, setWorkspace] = createSignal<WorkspaceResponse | null>(null);
 
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
   // A push or pull that the user started and that failed; it replaces the recorded sync failure until the next one.
   const [syncActionFailure, setSyncActionFailure] = createSignal<{ action: "push" | "pull"; error: unknown } | null>(
@@ -178,12 +179,12 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
             })),
           );
         } else {
-          setError(`${t("errors.failedToLoad")}: ${membersResult.reason}`);
+          setError(errorMessage(membersResult.reason, { action: "loadMembers" }));
         }
         if (invitationResult.status === "fulfilled") {
           setInvitations(invitationResult.value.invitations);
         } else {
-          setError(`${t("errors.failedToLoad")}: ${invitationResult.reason}`);
+          setError(errorMessage(invitationResult.reason, { action: "loadInvitations" }));
         }
       }
 
@@ -247,7 +248,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
         }
       }
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "load" }));
+      if (current()) setError(errorMessage(err, { action: "loadWorkspaceSettings" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -296,7 +297,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       if (!current()) return;
       setInvitations((items) => items.filter((invitation) => invitation.id !== id));
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "save" }));
+      if (current()) setError(errorMessage(err, { action: "revokeInvitation" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -341,7 +342,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "save" }));
+      if (current()) setError(errorMessage(err, { action: "saveWorkspaceSettings" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -365,7 +366,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       setWorkspace(saved);
       setSuccess(t("success.workspaceSettingsSaved") || "Workspace settings saved successfully");
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "save" }));
+      if (current()) setError(errorMessage(err, { action: "saveQuotas" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -471,7 +472,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
 
       setGhAppRepos(resp.repos);
     } catch (err) {
-      setError(errorMessage(err, { action: "load" }));
+      setError(errorMessage(err, { action: "loadRepositories" }));
     } finally {
       setGhLoadingRepos(false);
     }
@@ -523,7 +524,7 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       if (!current()) return;
       setGitAutoPush(saved.settings.git_auto_push);
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "save" }));
+      if (current()) setError(errorMessage(err, { action: "saveSyncSettings" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -564,7 +565,11 @@ export default function WorkspaceSettingsPanel(props: WorkspaceSettingsPanelProp
       />
 
       <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

@@ -58,9 +58,11 @@ for (const kind of ["creation", "import"] as const) {
       .getByLabel(kind === "creation" ? "Workspace Name" : "Internal Integration Secret")
       .fill(kind === "creation" ? "Created once" : "private-token");
     await dialog.getByRole("button", { name: kind === "creation" ? "Create" : "Start Import", exact: true }).click();
-    await expect(dialog.getByRole("alert")).toHaveText(
-      "Could not switch workspace. You do not have permission to do this.",
-    );
+    await expect(
+      dialog
+        .getByRole("alert")
+        .getByText("Could not switch workspace. Your account is not allowed to do this.", { exact: true }),
+    ).toBeVisible();
     await expect(dialog.getByRole("status")).toContainText(
       kind === "creation" ? "Workspace created" : "Import started",
     );
@@ -102,7 +104,12 @@ test("an acknowledged page creation keeps its document when canonical root refre
   );
   await page.getByRole("treeitem", { name: "Creation parent", exact: true }).click({ button: "right" });
   await page.getByTestId("context-menu-create-subpage").click();
-  await expect(page.getByRole("alert")).toContainText("Could not load. You do not have permission to do this.");
+  await expect(
+    page
+      .getByRole("alert")
+      .getByText("Could not load the workspace. Your account is not allowed to do this.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert").locator("pre")).toContainText("FORBIDDEN");
   await expect(page).toHaveURL(new RegExp(`/@${createdId}`));
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).not.toHaveValue("Creation parent");
   expect(creates).toBe(1);
@@ -140,7 +147,7 @@ test("a failed child refresh stops subpage departure without losing the saved pa
   await expect(page.getByTestId("slash-command-menu")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("workspace-feedback")).toContainText(
-    "Could not load. You do not have permission to do this.",
+    "Could not load the subpages. Your account is not allowed to do this.",
   );
   await expect(page).toHaveURL(new RegExp(`/@${parent.id}`));
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Subpage parent");
@@ -170,7 +177,7 @@ test("a rejected move leaves hierarchy and selected document unchanged with one 
   await page.getByRole("treeitem", { name: "Move destination", exact: true }).focus();
   await page.keyboard.press("Control+v");
   await expect(page.getByTestId("workspace-feedback")).toContainText(
-    "Could not move. You do not have permission to do this.",
+    "Could not move the page. Your account is not allowed to do this.",
   );
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page).toHaveURL(new RegExp(`/@${source.id}`));
@@ -199,9 +206,11 @@ test("German acknowledged-workspace recovery stays usable at narrow width", asyn
   const dialog = page.getByRole("dialog", { name: "Arbeitsbereich erstellen", exact: true });
   await dialog.getByLabel("Name des Arbeitsbereichs").fill("Ein neuer Arbeitsbereich");
   await dialog.getByRole("button", { name: "Erstellen", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Der Arbeitsbereich konnte nicht gewechselt werden. Sie haben dafür keine Berechtigung.",
-  );
+  await expect(
+    dialog
+      .getByRole("alert")
+      .getByText("Der Arbeitsbereich konnte nicht gewechselt werden. Ihr Konto darf das nicht.", { exact: true }),
+  ).toBeVisible();
   await expect(dialog.getByRole("status")).toContainText("Arbeitsbereich erstellt");
   const retry = dialog.getByRole("button", { name: "Erneut versuchen", exact: true });
   await retry.focus();

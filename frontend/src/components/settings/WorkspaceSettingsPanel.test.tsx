@@ -1,5 +1,6 @@
 // Tests that invitations and quotas belong to the selected workspace, workspace-admin-only management, and sync failures.
 
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
@@ -226,11 +227,11 @@ describe("WorkspaceSettingsPanel", () => {
       mount("ws:admin", "sync");
     };
 
-    it("explains a quota refusal in the user's language without diagnostics", async () => {
+    it("explains a quota refusal in the user's language with its code under details", async () => {
       serveSync({ operation: "pull", code: "QUOTA_EXCEEDED", details: { resource: "storage bytes", limit: 1024 } });
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent("Could not pull. This workspace reached its storage limit: 1.0 KB.");
-      expect(alert.querySelector("details")).toBeNull();
+      expect(alert.querySelector("details pre")).toHaveTextContent("QUOTA_EXCEEDED");
     });
 
     // Checks that alert explains a conflicting pull and links its page by title before its other file.
@@ -320,7 +321,7 @@ describe("WorkspaceSettingsPanel", () => {
       );
       const select = mount("ws:admin", "quotas");
       select("workspace-a");
-      await screen.findByText("Could not load. You do not have permission to do this.");
+      await screen.findByText(`Could not load the workspace settings. ${defaultErrorMessages.errorForbidden}`);
       release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(showsB()).toBe(false);

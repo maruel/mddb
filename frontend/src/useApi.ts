@@ -1,5 +1,6 @@
 // Creates authenticated API clients with cancellable transport retries and UI write correlation.
 
+import { fetchServer, retryAfterMs, validatedClient } from "@gomodedev/gomode/web/Errors";
 import { createApiClient, APIError, type FetchFn } from "@sdk/api.gen";
 
 export { APIError };
@@ -37,8 +38,21 @@ export function isLocalWriteRequest(id: string | undefined): boolean {
   return id !== undefined && localWriteRequestIDs.has(id);
 }
 
-/** Type alias for the API client returned by createApi */
-export type Api = ReturnType<typeof createApi>;
+/** The generated API client. */
+export type Api = ReturnType<typeof createApiClient>;
+
+/**
+ * Returns the generated client whose calls, including those of its org and ws scopes, send through fetchFn and
+ * reject an answer that fails the client's validation with Go Mode's InvalidResponseError.
+ */
+export function validatedApiClient(fetchFn: FetchFn): Api {
+  // validatedClient wraps the client's own methods; a scope's methods are those of the plain object it returns.
+  return {
+    ...validatedClient(createApiClient, fetchFn),
+    org: (orgID: string) => validatedClient((scoped) => createApiClient(scoped).org(orgID), fetchFn),
+    ws: (wsID: string) => validatedClient((scoped) => createApiClient(scoped).ws(wsID), fetchFn),
+  };
+}
 
 /** Default retry configuration */
 const RETRY_CONFIG = {
@@ -65,26 +79,10 @@ function isRetryable(response: Response, method: string): boolean {
   return (method === "GET" || method === "HEAD") && response.status >= 500 && response.status < 600;
 }
 
-/** Parses Retry-After header value (seconds or HTTP date) */
-function parseRetryAfter(header: string | null): number | null {
-  if (!header) return null;
-  // Try parsing as seconds
-  const seconds = parseInt(header, 10);
-  if (!isNaN(seconds)) {
-    return seconds * 1000;
-  }
-  // Try parsing as HTTP date
-  const date = Date.parse(header);
-  if (!isNaN(date)) {
-    return Math.max(0, date - Date.now());
-  }
-  return null;
-}
-
 /** Calculates delay for next retry with exponential backoff */
-function getRetryDelay(attempt: number, retryAfterMs: number | null): number {
-  if (retryAfterMs !== null) {
-    return Math.min(retryAfterMs, RETRY_CONFIG.maxDelayMs);
+function getRetryDelay(attempt: number, retryAfter: number | null): number {
+  if (retryAfter !== null) {
+    return Math.min(retryAfter, RETRY_CONFIG.maxDelayMs);
   }
   // Exponential backoff: 1s, 2s, 4s...
   const delay = RETRY_CONFIG.baseDelayMs * Math.pow(2, attempt);
@@ -104,8 +102,7 @@ function withRetry(fetchFn: FetchFn): FetchFn {
       if (!isRetryable(response, method) || attempt >= RETRY_CONFIG.maxRetries) {
         return response;
       }
-      const retryAfterMs = parseRetryAfter(response.headers.get("Retry-After"));
-      const delay = getRetryDelay(attempt, retryAfterMs);
+      const delay = getRetryDelay(attempt, retryAfterMs(response.headers.get("Retry-After")));
       await response.body?.cancel();
       await waitForRetry(delay, signal);
       attempt++;
@@ -137,7 +134,7 @@ export function createAuthFetch(onUnauthorized?: () => void, expectedSession?: s
   const baseFetch: FetchFn = async (url, init) => {
     const headers = new Headers(init?.headers);
     if (expectedSession) headers.set("X-MDDB-Session", expectedSession);
-    const response = await fetch(url, { ...init, headers, credentials: "same-origin", cache: "no-store" });
+    const response = await fetchServer(url, { ...init, headers, credentials: "same-origin", cache: "no-store" });
     if (response.status === 401) onUnauthorized?.();
     return response;
   };
@@ -148,9 +145,9 @@ export function createAuthFetch(onUnauthorized?: () => void, expectedSession?: s
  * Creates an API client with authentication.
  * @param onUnauthorized - Callback when a 401 response is received
  */
-export function createApi(onUnauthorized?: () => void, expectedSession?: string) {
+export function createApi(onUnauthorized?: () => void, expectedSession?: string): Api {
   const authFetch = createAuthFetch(onUnauthorized, expectedSession);
-  return createApiClient((url, init) => {
+  return validatedApiClient((url, init) => {
     // Only the generated UI mutation methods own optimistic updates. Generic
     // authenticated fetches (including MCP transports) must remain observable.
     if (init?.method && ["DELETE", "PATCH", "POST", "PUT"].includes(init.method.toUpperCase())) {

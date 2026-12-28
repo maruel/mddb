@@ -149,9 +149,11 @@ test.describe("Table Creation and Basic Operations", () => {
         expect((await next).postDataJSON()).toMatchObject({ expected_schema_revision: acknowledged.schema_revision });
         await expect(page.locator("th").getByText("Next column", { exact: true })).toBeVisible();
       } else if (outcome === "failure") {
-        await expect(page.getByRole("alert")).toContainText(
-          "Could not save. It changed elsewhere. Reload and try again.",
-        );
+        await expect(
+          page
+            .getByRole("alert")
+            .getByText("Could not save the table. It changed in the meantime. Reload and try again.", { exact: true }),
+        ).toBeVisible();
         await expect(title).toHaveValue("Private title during schema write");
         await expect(page.locator("th").getByText("Acknowledged", { exact: true })).toHaveCount(0);
       } else {
@@ -725,7 +727,7 @@ test.describe("Table Creation and Basic Operations", () => {
     const replace = draft.getByRole("button", { name: "Replace with my changes" });
     await replace.focus();
     await page.keyboard.press("Enter");
-    await expect(draft.getByText("It changed elsewhere. Reload and try again.")).toBeVisible();
+    await expect(draft.getByText("It changed in the meantime. Reload and try again.")).toBeVisible();
     await expect(review).toBeFocused();
     expect((await ws.getRecord(tableId, first.id)).data).toEqual({ Name: "Newer remote" });
     await draft.getByRole("button", { name: "Review current record" }).click();

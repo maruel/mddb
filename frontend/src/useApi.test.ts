@@ -2,6 +2,7 @@
 
 import { nodeResponse } from "@tests/responses";
 import { wireResponse } from "@tests/wire";
+import { InvalidResponseError } from "@gomodedev/gomode/web/Errors";
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { createApi, createAuthFetch, isLocalWriteRequest, localWriteHeaders } from "./useApi";
@@ -150,6 +151,15 @@ describe("UI write request IDs", () => {
     expect(isLocalWriteRequest(readID ?? undefined)).toBe(false);
     expect(seen[1]!.get("X-Request-ID")).toBe("gomode-operation");
     expect(isLocalWriteRequest("gomode-operation")).toBe(false);
+  });
+
+  it("reports an invalid answer from an organization or workspace scope as one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async () => Response.json({ id: 17 })),
+    );
+    await expect(createApi().ws("workspace").getNode("node")).rejects.toBeInstanceOf(InvalidResponseError);
+    await expect(createApi().org("org").getOrganization()).rejects.toBeInstanceOf(InvalidResponseError);
   });
 
   it("bounds retained writes while preserving recent upload and delayed-event IDs", () => {

@@ -218,7 +218,7 @@ export default function NodeView() {
     const ws = wsApi();
     if (!nodeData || nodeData.id !== nodeId || selectedNodeId() !== nodeId || !ws) return;
     if (!nodeData.schema_revision) {
-      setSaveError(t("errors.failedToSave"));
+      setSaveError(errorMessage(new Error("The table has no schema revision"), { action: "saveTable" }));
       return;
     }
     const ownsNode = () =>
@@ -248,7 +248,7 @@ export default function NodeView() {
       setSaveError(null);
     } catch (err) {
       if (ownsNode()) {
-        setSaveError(errorMessage(err, { action: "save" }));
+        setSaveError(errorMessage(err, { action: "saveTable" }));
         if (err instanceof APIError && err.status === 409) await refreshTableSchema();
       }
     } finally {
@@ -346,7 +346,7 @@ export default function NodeView() {
       setPreviewContent(relativeLinksToSpaUrls(data.content || "", wsId));
       setPreviewCommit(commit);
     } catch (err) {
-      if (ownsPreview()) setLoadError(errorMessage(err, { action: "load" }));
+      if (ownsPreview()) setLoadError(errorMessage(err, { action: "loadVersion" }));
     }
   }
 
@@ -517,25 +517,33 @@ export default function NodeView() {
 
               <Show when={selectedNodeData()?.has_table}>
                 <div class={styles.tableView} ref={tableView} tabIndex={-1}>
-                  <Show when={saveError()}>{(error) => <Alert>{error()}</Alert>}</Show>
+                  <Show when={saveError()}>{(error) => <Alert details={error().details}>{error().text}</Alert>}</Show>
                   <For each={viewErrors()}>
-                    {(failure) => (
-                      <Alert
-                        actions={
-                          <Button size="touch" onClick={() => void discardViewError(failure.id)}>
-                            {t("errors.discardViewChanges")}
-                          </Button>
-                        }
-                      >
-                        {t("errors.viewSaveFailed", { name: failure.name })} {errorMessage(failure.error, {})}
-                      </Alert>
-                    )}
+                    {(failure) => {
+                      const message = () => errorMessage(failure.error, { action: "saveView", name: failure.name });
+                      return (
+                        <Alert
+                          details={message().details}
+                          actions={
+                            <Button size="touch" onClick={() => void discardViewError(failure.id)}>
+                              {t("errors.discardViewChanges")}
+                            </Button>
+                          }
+                        >
+                          {message().text}
+                        </Alert>
+                      );
+                    }}
                   </For>
                   <For each={failedRecordDrafts().map((draft) => draft.id)}>
                     {(id) => {
                       const initial = failedRecordDrafts().find((item) => item.id === id);
                       if (!initial) throw new Error("Record draft is missing");
                       const draft = createMemo(() => failedRecordDrafts().find((item) => item.id === id) ?? initial);
+                      const failureMessage = () => {
+                        const failure = draft().failure;
+                        return failure === null ? null : errorMessage(failure.error, { action: failure.action });
+                      };
                       let section: HTMLElement | undefined;
                       let reviewButton: HTMLButtonElement | undefined;
                       onCleanup(() => {
@@ -557,6 +565,7 @@ export default function NodeView() {
                       return (
                         <section class={styles.recordDraft} data-record-draft ref={section}>
                           <Alert
+                            details={failureMessage()?.details}
                             actions={
                               <>
                                 <Button
@@ -620,9 +629,7 @@ export default function NodeView() {
                             }
                           >
                             {t("errors.recordDraft")}
-                            <Show when={draft().failure}>
-                              {(failure) => ` ${errorMessage(failure().error, { action: failure().action })}`}
-                            </Show>
+                            <Show when={failureMessage()}>{(message) => ` ${message().text}`}</Show>
                           </Alert>
                           <div class={styles.recordDraftComparison}>
                             <p>{t("errors.recordYourChanges")}</p>

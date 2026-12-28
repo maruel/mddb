@@ -1,5 +1,7 @@
 // Tests invitation recovery, partial membership feedback, and reactive error messages.
 
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
+import { NetworkRequestError } from "@gomodedev/gomode/web/Errors";
 import { afterEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
@@ -107,9 +109,9 @@ describe("AcceptInvitation", () => {
       createApi(undefined, "session"),
       wireResponse({ error: { code: "NOT_FOUND", message: "Missing invitation" } }, { status: 404 }),
     );
-    await screen.findByText("Could not load. This invitation is unavailable or expired.");
+    await screen.findByText("Could not open the invitation. This invitation is unavailable or expired.");
     fireEvent.click(screen.getByRole("button", { name: "French" }));
-    await screen.findByText("Impossible de charger. Cette invitation est indisponible ou expirée.");
+    await screen.findByText("Impossible d'ouvrir l'invitation. Cette invitation est indisponible ou expirée.");
   });
 
   it("retries workspace opening without accepting an already-consumed invitation again", async () => {
@@ -125,7 +127,7 @@ describe("AcceptInvitation", () => {
     vi.spyOn(api, "getMe").mockResolvedValue(granted);
     mount(api, null);
     fireEvent.click(await screen.findByRole("button", { name: "Join" }));
-    await screen.findByText("You joined, but the workspace could not open. Try again.");
+    await screen.findByText(`You joined, but the workspace could not open. ${defaultErrorMessages.errorServer}`);
     fireEvent.click(screen.getByRole("button", { name: "Open workspace" }));
     await screen.findByText("Opened workspace");
     expect(accept).toHaveBeenCalledTimes(1);
@@ -134,12 +136,12 @@ describe("AcceptInvitation", () => {
 
   it("reconciles access after a lost acceptance response before retrying workspace opening", async () => {
     const api = createApi(undefined, "session");
-    const accept = vi.spyOn(api, "acceptWSInvitation").mockRejectedValue(new TypeError("Connection lost"));
+    const accept = vi.spyOn(api, "acceptWSInvitation").mockRejectedValue(new NetworkRequestError("Connection lost"));
     const reconcile = vi.spyOn(api, "getMe").mockResolvedValue(granted);
     const open = vi.spyOn(api, "switchWorkspace").mockResolvedValue({ user: granted });
     mount(api, null);
     fireEvent.click(await screen.findByRole("button", { name: "Join" }));
-    await screen.findByText("You joined, but the workspace could not open. Try again.");
+    await screen.findByText(`You joined, but the workspace could not open. ${defaultErrorMessages.errorNetwork}`);
     fireEvent.click(screen.getByRole("button", { name: "Open workspace" }));
     await screen.findByText("Opened workspace");
     expect(reconcile).toHaveBeenCalledTimes(1);
@@ -167,7 +169,7 @@ describe("AcceptInvitation", () => {
     vi.spyOn(api, "switchWorkspace").mockResolvedValue({ user: granted });
     mount(api, null);
     fireEvent.click(await screen.findByRole("button", { name: "Join" }));
-    await screen.findByText("You joined the organization, but workspace access is not complete. Try again.");
+    await screen.findByText(`You joined the organization, but not the workspace. ${defaultErrorMessages.errorServer}`);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Opened workspace");
     expect(accept).toHaveBeenCalledTimes(2);
@@ -192,7 +194,9 @@ describe("AcceptInvitation", () => {
     const open = vi.spyOn(api, "switchWorkspace").mockResolvedValue({ user: granted });
     mount(api, null);
     fireEvent.click(await screen.findByRole("button", { name: "Join" }));
-    await screen.findByText("Some access changes are visible, but saving could not be confirmed. Try again.");
+    await screen.findByText(
+      `Some access changes are visible, but saving could not be confirmed. ${defaultErrorMessages.errorServer}`,
+    );
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Opened workspace");

@@ -1,14 +1,17 @@
-// Fixed live-region feedback for transient workspace operation failures.
+// Live-region feedback for workspace operation failures: dismissed on a timer, or by the user when it has details.
 
-import { createEffect, on, onCleanup } from "solid-js";
+import { createEffect, on, onCleanup, Show } from "solid-js";
 import { useI18n } from "../i18n";
-import { Button } from "./shared";
+import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+import { ErrorDetails, IconButton } from "./shared";
 import styles from "./TransientFeedback.module.css";
 
 const DISMISS_AFTER_MS = 8_000;
 
 interface TransientFeedbackProps {
   message: string;
+  /** The failure's technical details, shown collapsed; feedback with details stays until the user dismisses it. */
+  details?: string | null;
   onDismiss: () => void;
 }
 
@@ -25,10 +28,10 @@ export function TransientFeedback(props: TransientFeedbackProps) {
 
   createEffect(
     on(
-      () => props.message,
+      () => [props.message, props.details],
       () => {
         clearDismissTimer();
-        dismissTimer = window.setTimeout(props.onDismiss, DISMISS_AFTER_MS);
+        if (!props.details) dismissTimer = window.setTimeout(props.onDismiss, DISMISS_AFTER_MS);
       },
     ),
   );
@@ -40,9 +43,16 @@ export function TransientFeedback(props: TransientFeedbackProps) {
   return (
     <div class={styles.feedback} role="alert" aria-live="assertive" aria-atomic="true" data-testid="workspace-feedback">
       <span class={styles.message}>{props.message}</span>
-      <Button variant="ghost" class={styles.dismiss} onClick={props.onDismiss}>
-        {t("common.close") || "Close"}
-      </Button>
+      <IconButton
+        variant="ghost"
+        class={styles.dismiss}
+        onClick={props.onDismiss}
+        aria-label={t("common.close") || "Close"}
+        title={t("common.close") || "Close"}
+      >
+        <CloseIcon aria-hidden="true" />
+      </IconButton>
+      <Show when={props.details}>{(details) => <ErrorDetails details={details()} />}</Show>
     </div>
   );
 }

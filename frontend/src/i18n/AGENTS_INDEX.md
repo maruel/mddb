@@ -6,8 +6,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `dictionaries/en.ts`: English translation dictionary (default).
 - `dictionaries/es.ts`: Spanish translation dictionary.
 - `dictionaries/fr.ts`: French translation dictionary.
-- `errors.test.ts`: Tests that errorMessage explains each family of failures in the user's language.
-- `errors.ts`: Turns any error, such as an APIError, a network failure, or a navigation error code, into translated text.
+- `errors.test.ts`: Tests that errorMessage words mddb's codes, flows, limits, and navigation codes in the user's language.
+- `errors.ts`: mddb's causes for its server error codes, its action sentences, and its navigation error codes, on Go Mode's error model.
 - `index.test.tsx`: Tests for the i18n provider and translations.
 - `index.tsx`: Internationalization provider and context hooks.
 - `types.ts`: Type definitions for internationalization (dictionaries and locales).

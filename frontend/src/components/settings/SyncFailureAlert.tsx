@@ -3,7 +3,8 @@
 import { For, Show } from "solid-js";
 import { A } from "@solidjs/router";
 import { useI18n } from "../../i18n";
-import { APIError } from "../../useApi";
+import { isAPIError } from "@gomodedev/gomode/web/Errors";
+import { CodeError } from "../../i18n/errors";
 import { nodeUrl } from "../../utils/urls";
 import { Alert } from "../shared";
 import styles from "./SyncFailureAlert.module.css";
@@ -15,9 +16,12 @@ interface ConflictPage {
 
 export interface SyncFailureAlertProps {
   action: "push" | "pull";
-  /** Why the sync failed, for errorMessage; a CONFLICT APIError lists its pages and files in its details. */
+  /**
+   * Why the sync failed, for errorMessage; a CONFLICT APIError or CodeError lists its pages and files in its
+   * details.
+   */
   error: unknown;
-  /** Untranslated Git output, shown under Technical details. */
+  /** Untranslated Git output, shown under the alert's details after the error's own. */
   output?: string;
   wsId: string;
   wsName?: string;
@@ -30,7 +34,9 @@ export interface SyncFailureAlertProps {
  */
 export function SyncFailureAlert(props: SyncFailureAlertProps) {
   const { t, errorMessage } = useI18n();
-  const details = () => (props.error instanceof APIError ? props.error.details : undefined);
+  const details = () =>
+    isAPIError(props.error) || props.error instanceof CodeError ? (props.error.details ?? null) : null;
+  const message = () => errorMessage(props.error, { action: props.action, flow: "sync" });
   const pages = (): ConflictPage[] => {
     const list = details()?.pages;
     if (!Array.isArray(list)) return [];
@@ -45,8 +51,13 @@ export function SyncFailureAlert(props: SyncFailureAlertProps) {
     return Array.isArray(list) ? list.filter((file: unknown): file is string => typeof file === "string") : [];
   };
   return (
-    <Alert class={props.class} details={props.output}>
-      <p>{errorMessage(props.error, { action: props.action, flow: "sync" })}</p>
+    <Alert
+      class={props.class}
+      details={[message().details, props.output]
+        .filter((text) => text !== null && text !== undefined && text !== "")
+        .join("\n\n")}
+    >
+      <p>{message().text}</p>
       <Show when={pages().length > 0 || files().length > 0}>
         <ul class={styles.conflicts}>
           <For each={pages()}>

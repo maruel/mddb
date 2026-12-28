@@ -80,7 +80,7 @@ describe("RecordDraftContext", () => {
     const [draft] = drafts.drafts();
     await drafts.review(draft!.id);
     const failure = drafts.drafts()[0]?.failure;
-    expect(failure?.action).toBe("load");
+    expect(failure?.action).toBe("loadRecord");
     expect(failure?.error).toBeInstanceOf(APIError);
   });
 
@@ -110,6 +110,6 @@ describe("RecordDraftContext", () => {
     await drafts.review(id);
     await waitFor(() => expect(drafts.drafts()[0]?.review).not.toBeNull());
     expect(await drafts.save(id)).toBe(false);
-    expect(drafts.drafts()[0]?.failure?.action).toBe("save");
+    expect(drafts.drafts()[0]?.failure?.action).toBe("saveRecord");
   });
 });

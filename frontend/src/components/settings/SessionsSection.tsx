@@ -51,12 +51,16 @@ export default function SessionsSection() {
       <Show when={sessions.loading}>
         <p role="status">{t("common.loading")}</p>
       </Show>
-      <Show when={error() !== null || sessions.error !== undefined}>
-        <Alert>
-          {error() !== null
+      <Show
+        when={
+          error() !== null
             ? errorMessage(error(), { action: "signOutSession" })
-            : errorMessage(sessions.error, { action: "loadSessions" })}
-        </Alert>
+            : sessions.error !== undefined
+              ? errorMessage(sessions.error, { action: "loadSessions" })
+              : null
+        }
+      >
+        {(message) => <Alert details={message().details}>{message().text}</Alert>}
       </Show>
       <ul class={styles.list}>
         <For each={sessions()?.sessionID === auth.user()?.session_id ? sessions()?.response.sessions : []}>

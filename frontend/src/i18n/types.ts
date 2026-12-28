@@ -1,8 +1,9 @@
 // Type definitions for internationalization (dictionaries and locales).
 
+import type { ErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import type { VoiceMessages } from "@gomodedev/gomode/web/VoiceMessages";
 import type { ErrorCode } from "@sdk/types.gen";
-import type { ErrorAction } from "./errors";
+import type { ErrorAction, GenericErrorCode } from "./errors";
 
 // Supported locales
 export type Locale = "en" | "fr" | "de" | "es";
@@ -98,10 +99,7 @@ export interface Dictionary {
   };
 
   invitations: {
-    organizationJoinedOnly: string;
     openWorkspace: string;
-    organizationJoined: string;
-    persistenceUncertain: string;
     accessCheckFailed: string;
     returnToInvitation: string;
     verifyWithProvider: string;
@@ -126,7 +124,6 @@ export interface Dictionary {
     accept: string;
     changeAccount: string;
     manageAccount: string;
-    openFailed: string;
   };
 
   verifyEmail: {
@@ -216,7 +213,6 @@ export interface Dictionary {
   recovery: {
     title: string;
     message: string;
-    technicalDetails: string;
     retry: string;
     reload: string;
     copyDetails: string;
@@ -487,15 +483,10 @@ export interface Dictionary {
   };
 
   /**
-   * The cause of each ErrorCode and failure kind, the sentence of each ErrorAction, and the overrides of each
-   * ErrorFlow; errorMessage in errors.ts combines them.
+   * The cause of each mddb ErrorCode, the sentence of each ErrorAction, and the overrides of each ErrorFlow;
+   * errorMessage in errors.ts combines them. Go Mode's errorMessages word the generic causes.
    */
-  errors: Record<ErrorCode, string> & {
-    unknown: string;
-    network: string;
-    timeout: string;
-    serverUnavailable: string;
-    rateLimitedWait: string;
+  errors: Record<Exclude<ErrorCode, GenericErrorCode>, string> & {
     payloadTooLargeLimit: string;
     unsupportedContentPath: string;
     actions: Record<ErrorAction, string>;
@@ -532,7 +523,6 @@ export interface Dictionary {
     recordReview: string;
     recordReplace: string;
     recordDiscard: string;
-    viewSaveFailed: string;
     discardViewChanges: string;
     autoSaveFailed: string;
   };
@@ -707,6 +697,9 @@ export interface Dictionary {
   };
 
   voice: VoiceMessages;
+
+  /** Go Mode's causes of generic failures and the technical details' labels. */
+  errorMessages: ErrorMessages;
 
   /** Sizes in binary multiples; {{value}} is the locale-formatted number. */
   units: {

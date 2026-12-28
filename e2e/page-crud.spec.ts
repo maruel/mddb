@@ -156,7 +156,10 @@ test.describe("Page CRUD Operations", () => {
     expect(savedData.content).toBe("Modified content");
   });
 
-  test("shows fixed recovery feedback when autosave cannot be confirmed", async ({ page, request }) => {
+  test("shows recovery feedback below the editor's controls when autosave cannot be confirmed", async ({
+    page,
+    request,
+  }) => {
     const { token } = await registerUser(request, "autosave-feedback");
     const client = createClient(request, token);
     await gotoWithSession(page, token);
@@ -189,7 +192,10 @@ test.describe("Page CRUD Operations", () => {
     const feedback = page.getByTestId("workspace-feedback");
     await expect(feedback).toBeVisible({ timeout: 10000 });
     await expect(feedback).toContainText("The save could not be confirmed.");
-    await expect(feedback).toHaveCSS("position", "fixed");
+    // The feedback takes its own space below the content instead of covering the editor's mode toggle.
+    const toggle = await page.getByTestId("editor-mode-visual").boundingBox();
+    const box = await feedback.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(toggle!.y + toggle!.height);
     await expect(page.locator('[class*="saveErrorIndicator"]')).toContainText("Auto-save failed");
     await expect(page.getByRole("button", { name: "Copy draft", exact: true })).toBeVisible();
     // A write that fails with a server error may have committed, so the client does not resend it.

@@ -1,4 +1,5 @@
 // Organization settings panel for managing organization members and preferences.
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, createMemo, Show } from "solid-js";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { useAuth, useAuthScope } from "../../contexts";
@@ -62,7 +63,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
   const [serverLimits, setServerLimits] = createSignal<ResourceQuotas | null>(null);
 
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
 
   const orgApi = createMemo(() => api().org(props.orgId));
@@ -129,7 +130,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
         await loadOrgData();
       }
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "load" }));
+      if (current()) setError(errorMessage(err, { action: "loadOrganization" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -179,7 +180,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       if (!current()) return;
       setInvitations((items) => items.filter((invitation) => invitation.id !== id));
     } catch (err) {
-      if (current()) setError(errorMessage(err, { action: "save" }));
+      if (current()) setError(errorMessage(err, { action: "revokeInvitation" }));
     } finally {
       if (current()) setLoading(false);
     }
@@ -242,7 +243,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       await org.updateOrgPreferences({ quotas: buildQuotasPayload(), settings: orgSettings() ?? undefined });
       setSuccess(t("success.orgSettingsSaved") || "Organization settings saved");
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveOrganization" }));
     } finally {
       setLoading(false);
     }
@@ -260,7 +261,7 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       await org.updateOrgPreferences({ quotas: buildQuotasPayload() });
       setSuccess(t("success.orgSettingsSaved") || "Organization settings saved");
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveQuotas" }));
     } finally {
       setLoading(false);
     }
@@ -292,7 +293,11 @@ export default function OrgSettingsPanel(props: OrgSettingsPanelProps) {
       />
 
       <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

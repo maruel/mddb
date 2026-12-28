@@ -23,6 +23,7 @@ export default function Onboarding() {
       <Show when={data.preparationError()}>
         <Alert
           class={styles.alert}
+          details={data.preparationError()?.details}
           actions={
             <Button
               size="touch"
@@ -35,7 +36,7 @@ export default function Onboarding() {
             </Button>
           }
         >
-          {data.preparationError()}
+          {data.preparationError()?.text}
         </Alert>
       </Show>
       <Show when={!data.preparationError()}>

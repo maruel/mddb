@@ -18,7 +18,7 @@ export interface RecordDraft {
   review: Review | null;
   busy: boolean;
   /**
-   * The last failed review ("load") or replacement ("save") and its error, for errorMessage, or null.
+   * The last failed review ("loadRecord") or replacement ("saveRecord") and its error, for errorMessage, or null.
    */
   failure: { action: ErrorAction; error: unknown } | null;
 }
@@ -95,7 +95,7 @@ export const RecordDraftProvider: ParentComponent = (props) => {
       });
     } catch (error) {
       if (owner === identity())
-        patch(id, { busy: false, review: null, failure: { action: save ? "save" : "load", error } });
+        patch(id, { busy: false, review: null, failure: { action: save ? "saveRecord" : "loadRecord", error } });
     } finally {
       running.delete(id);
     }

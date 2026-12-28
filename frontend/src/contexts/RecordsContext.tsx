@@ -1,4 +1,5 @@
 // Records context providing table records CRUD and pagination.
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { rebaseRecordEdit } from "./recordEdit";
 import {
   createContext,
@@ -58,10 +59,10 @@ export interface RecordsContextValue {
   savingView: Accessor<boolean>;
 
   // Operation-specific error states
-  loadError: Accessor<string | null>;
-  setLoadError: (error: string | null) => void;
-  saveError: Accessor<string | null>;
-  setSaveError: (error: string | null) => void;
+  loadError: Accessor<ErrorMessage | null>;
+  setLoadError: (error: ErrorMessage | null) => void;
+  saveError: Accessor<ErrorMessage | null>;
+  setSaveError: (error: ErrorMessage | null) => void;
 
   // Combined loading (any operation in progress) - for backward compatibility
   loading: Accessor<boolean>;
@@ -200,8 +201,8 @@ export const RecordsProvider: ParentComponent = (props) => {
   const [savingView, setSavingView] = createSignal(false);
 
   // Operation-specific error states
-  const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [saveError, setSaveError] = createSignal<string | null>(null);
+  const [loadError, setLoadError] = createSignal<ErrorMessage | null>(null);
+  const [saveError, setSaveError] = createSignal<ErrorMessage | null>(null);
 
   // Combined loading (any operation in progress) - derived for backward compatibility
   const loading = createMemo(
@@ -543,7 +544,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       void resolveGhostUsers(loadedRecords).catch((backgroundError: unknown) => reportError(backgroundError));
     } catch (err) {
       if (request === recordsRequest && identity === recordIdentity(selectedNodeId() ?? "")) {
-        setLoadError(errorMessage(err, { action: "load" }));
+        setLoadError(errorMessage(err, { action: "loadRecords" }));
       }
     } finally {
       if (request === recordsRequest) setLoadingRecords(false);
@@ -614,7 +615,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setLoadError(null);
     } catch (err) {
       if (request === recordsRequest && identity === recordIdentity(selectedNodeId() ?? "")) {
-        setLoadError(errorMessage(err, { action: "load" }));
+        setLoadError(errorMessage(err, { action: "loadRecords" }));
       }
     } finally {
       if (request === recordsRequest) setLoadingRecords(false);
@@ -691,7 +692,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       finish();
       await loadRecords(nodeId);
     } catch (err) {
-      setSaveError(errorMessage(err, { action: "create" }));
+      setSaveError(errorMessage(err, { action: "createRecord" }));
     } finally {
       finish();
       setSavingRecordId(null);
@@ -789,7 +790,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       await loadRecords(nodeId);
     } catch (err) {
       if (!committed) recordDrafts.add(owner, workspaceId, nodeId, recordId, rebased);
-      else if (operationCurrent()) setSaveError(errorMessage(err, { action: "save" }));
+      else if (operationCurrent()) setSaveError(errorMessage(err, { action: "saveRecord" }));
       if (operationCurrent() && err instanceof APIError && err.status === 409) {
         await refreshTableSchema();
         if (operationCurrent()) await loadRecords(nodeId);
@@ -813,7 +814,7 @@ export const RecordsProvider: ParentComponent = (props) => {
     // Capture full record data before deletion for undo.
     const record = records().find((r) => r.id === recordId);
     if (!record) {
-      setSaveError(t("errors.failedToDelete"));
+      setSaveError(errorMessage(new Error("The record to delete is not loaded"), { action: "deleteRecord" }));
       return;
     }
     const savedData: Record<string, unknown> = structuredClone(record.data);
@@ -860,7 +861,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       finish();
       await loadRecords(nodeId);
     } catch (err) {
-      setSaveError(errorMessage(err, { action: "delete" }));
+      setSaveError(errorMessage(err, { action: "deleteRecord" }));
     } finally {
       finish();
       setDeletingRecordId(null);
@@ -892,7 +893,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       if (!operationCurrent()) return;
       setSaveError(null);
     } catch (err) {
-      setSaveError(errorMessage(err, { action: "create" }));
+      setSaveError(errorMessage(err, { action: "createRecord" }));
     } finally {
       finish();
       setSavingRecordId(null);
@@ -920,7 +921,7 @@ export const RecordsProvider: ParentComponent = (props) => {
       setSaveError(null);
       // No need to reload records as filters are empty
     } catch (err) {
-      setSaveError(errorMessage(err, { action: "create" }));
+      setSaveError(errorMessage(err, { action: "createView" }));
     } finally {
       setSavingView(false);
     }
@@ -1005,9 +1006,10 @@ export const RecordsProvider: ParentComponent = (props) => {
     } catch (err) {
       if (!current()) return;
       setSaveError(
-        err instanceof APIError && err.status === 409
-          ? t("errors.recordHistoryConflict")
-          : errorMessage(err, { action: "save" }),
+        errorMessage(err, {
+          action: "saveRecord",
+          ...(err instanceof APIError && err.status === 409 ? { cause: t("errors.recordHistoryConflict") } : {}),
+        }),
       );
     } finally {
       finish();

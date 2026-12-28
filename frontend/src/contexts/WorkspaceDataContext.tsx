@@ -1,5 +1,6 @@
 // Owns workspace preparation, resumable startup requests, and canonical root snapshots across routes.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import {
   batch,
   createContext,
@@ -40,7 +41,7 @@ type PreparationOperation =
 type PreparationState =
   | { kind: "idle" | "needs-workspace" }
   | { kind: "running"; operation: PreparationOperation }
-  | { kind: "failed"; operation: PreparationOperation; error: string };
+  | { kind: "failed"; operation: PreparationOperation; error: ErrorMessage };
 
 interface WorkspaceDataContextValue {
   owner: Accessor<string | null>;
@@ -49,7 +50,7 @@ interface WorkspaceDataContextValue {
   loadingNodes: Accessor<boolean>;
   ready: Accessor<boolean>;
   needsWorkspace: Accessor<boolean>;
-  preparationError: Accessor<string | null>;
+  preparationError: Accessor<ErrorMessage | null>;
   // Await initial preparation or reuse its canonical snapshot without retrying failure.
   prepareWorkspace: () => Promise<NodeResponse[]>;
   // Read canonical roots while retaining usable data; join preparation already in flight.
@@ -212,7 +213,11 @@ export const WorkspaceDataProvider: ParentComponent = (props) => {
         if (current(operation)) {
           // Provisioning and the welcome page create; the other stages read roots.
           const creating = operation.kind === "provision" || operation.stage === "welcome";
-          setState({ kind: "failed", operation, error: errorMessage(error, { action: creating ? "create" : "load" }) });
+          setState({
+            kind: "failed",
+            operation,
+            error: errorMessage(error, { action: creating ? "setupWorkspace" : "loadWorkspace" }),
+          });
         }
         operation.completion.reject(error);
       }

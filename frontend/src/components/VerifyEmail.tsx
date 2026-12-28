@@ -1,6 +1,6 @@
 // Shows the outcome of an email verification link, signed in or not, with a new link as recovery.
 
-import { createEffect, Match, Switch } from "solid-js";
+import { createEffect, Match, Show, Switch } from "solid-js";
 import { A, Navigate, useNavigate, useSearchParams } from "@solidjs/router";
 import { ErrorCodeConflict, ErrorCodeExpired, ErrorCodeMissingField, ErrorCodeNotFound } from "@sdk/types.gen";
 import { useAuth } from "../contexts";
@@ -33,7 +33,7 @@ const PROFILE_SETTINGS_PATH = "/settings/user";
 const resendable: readonly string[] = [ErrorCodeConflict, ErrorCodeExpired, ErrorCodeMissingField, ErrorCodeNotFound];
 
 export default function VerifyEmail() {
-  const { t, errorMessage } = useI18n();
+  const { t, errorMessage, ready: dictionaryReady } = useI18n();
   const { user, ready, login } = useAuth();
 
   // Show the outcome, and drop it from the URL so a reload does not repeat it.
@@ -135,7 +135,9 @@ export default function VerifyEmail() {
           <main class={styles.page}>
             <section class={styles.outcome}>
               <h1>{t("verifyEmail.failedTitle")}</h1>
-              <Alert>{errorMessage(code(), { flow: "verifyEmail" })}</Alert>
+              <Show when={dictionaryReady() && errorMessage(code(), { action: "verifyEmail", flow: "verifyEmail" })}>
+                {(message) => <Alert details={message().details}>{message().text}</Alert>}
+              </Show>
               {resendable.includes(code()) ? recovery(null) : continueLink(false)}
             </section>
           </main>

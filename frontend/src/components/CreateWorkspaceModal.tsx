@@ -1,5 +1,6 @@
 // Creates a workspace and retries activation without repeating acknowledged creation.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { useI18n } from "../i18n";
 import { Alert, Button, Dialog } from "./shared";
@@ -24,7 +25,7 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
   });
   const [name, setName] = createSignal("");
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [createdId, setCreatedId] = createSignal<string | null>(null);
   const nameInputId = createUniqueId();
 
@@ -43,7 +44,8 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
       }
       if ((await props.onOpen(id)) && !disposed) props.onClose();
     } catch (err) {
-      if (!disposed) setError(errorMessage(err, { action: createdId() === null ? "create" : "switchWorkspace" }));
+      if (!disposed)
+        setError(errorMessage(err, { action: createdId() === null ? "createWorkspace" : "switchWorkspace" }));
     } finally {
       if (!disposed) setLoading(false);
     }
@@ -63,7 +65,13 @@ export default function CreateWorkspaceModal(props: CreateWorkspaceModalProps) {
         </p>
       </header>
 
-      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
+      <Show when={error()}>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
+      </Show>
       <Show when={createdId()}>
         <p role="status">{t("createWorkspace.created")}</p>
       </Show>

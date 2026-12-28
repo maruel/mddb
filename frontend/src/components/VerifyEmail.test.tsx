@@ -1,9 +1,10 @@
 // Tests the verification link outcome page for signed-in and signed-out browsers.
 
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import { afterEach, describe, it } from "node:test";
 import { createSignal } from "solid-js";
 import { Router, Route } from "@solidjs/router";
-import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { expect } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
 import type { UserResponse } from "@sdk/types.gen";
@@ -99,7 +100,11 @@ describe("VerifyEmail", () => {
   it("offers a signed-in account a new link after an expired one", async () => {
     mount("/verify-email?error=EXPIRED", account);
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe("This link expired. Links work for 24 hours."),
+      expect(
+        within(screen.getByRole("alert")).getByText(
+          "Could not verify the email. This link expired. Links work for 24 hours.",
+        ),
+      ).toBeInTheDocument(),
     );
     screen.getByRole("button", { name: "Send verification email" });
     expect(screen.getByRole("link", { name: "Continue" }).getAttribute("href")).toBe("/");
@@ -109,7 +114,11 @@ describe("VerifyEmail", () => {
   it("asks a signed-out browser to sign in and returns to the outcome", async () => {
     mount("/verify-email?error=NOT_FOUND", null);
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe("This link is invalid or was already used."),
+      expect(
+        within(screen.getByRole("alert")).getByText(
+          "Could not verify the email. This link is invalid or was already used.",
+        ),
+      ).toBeInTheDocument(),
     );
     screen.getByText("Sign in to get a new verification email.");
     const provider = await screen.findByRole("link", { name: /google/i });
@@ -121,7 +130,11 @@ describe("VerifyEmail", () => {
   it("explains a failed sign-in on return as a sign-in failure, not a link failure", async () => {
     mount("/verify-email?resend=1&error=EXPIRED", null);
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe("Sign-in timed out or started in another browser. Try again."),
+      expect(
+        within(screen.getByRole("alert")).getByText(
+          "Could not sign in. Sign-in timed out or started in another browser. Try again.",
+        ),
+      ).toBeInTheDocument(),
     );
     screen.getByText("Sign in to get a new verification email.");
     await screen.findByRole("link", { name: /google/i });
@@ -144,7 +157,11 @@ describe("VerifyEmail", () => {
   it("asks to retry a rate-limited link later without a new link", async () => {
     mount("/verify-email?error=RATE_LIMITED", account);
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe("Too many attempts. Wait a moment and try again."),
+      expect(
+        within(screen.getByRole("alert")).getByText(
+          `Could not verify the email. ${defaultErrorMessages.errorRateLimited}`,
+        ),
+      ).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: "Send verification email" })).toBeNull();
     screen.getByRole("link", { name: "Continue" });
@@ -152,7 +169,11 @@ describe("VerifyEmail", () => {
 
   it("explains a code without a verification override generally", async () => {
     mount("/verify-email?error=INTERNAL_ERROR", null);
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The server failed. Try again later."));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("alert")).getByText(`Could not verify the email. ${defaultErrorMessages.errorServer}`),
+      ).toBeInTheDocument(),
+    );
   });
 
   it("leaves a page without an outcome", async () => {

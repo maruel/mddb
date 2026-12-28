@@ -188,7 +188,7 @@ export default function SlashCommandMenu(props: SlashCommandMenuProps) {
 
       let url = "";
       await props.insertAsync(
-        "create",
+        "createPage",
         triggerPos,
         (insert) =>
           untrack(async () => {
@@ -204,7 +204,8 @@ export default function SlashCommandMenu(props: SlashCommandMenuProps) {
             try {
               if (!(await fetchNodeChildren(parentId))) return;
             } catch (error) {
-              if (isCurrent() && props.nodeId === parentId) setLoadError(errorMessage(error, { action: "load" }));
+              if (isCurrent() && props.nodeId === parentId)
+                setLoadError(errorMessage(error, { action: "loadSubpages" }));
               return;
             }
             if (intent.current() && isCurrent() && props.nodeId === parentId) intent.navigate(url);

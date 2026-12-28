@@ -68,7 +68,11 @@ test.describe("OAuth Login", () => {
     await page.goto("/auth/google/callback?code=unused&state=unknown");
 
     await expect(page.getByRole("heading", { name: /login|sign in/i })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveText("Sign-in timed out or started in another browser. Try again.");
+    await expect(
+      page
+        .getByRole("alert")
+        .getByText("Could not sign in. Sign-in timed out or started in another browser. Try again.", { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
   });
 

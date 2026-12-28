@@ -224,7 +224,12 @@ export const EditorProvider: ParentComponent = (props) => {
       acknowledged !== undefined && (draft().title !== acknowledged.title || draft().content !== acknowledged.content)
     );
   };
-  const recoveryMessage = () => t(saveIssue() === "unknown" ? "editor.saveUnknown" : "editor.saveConflict");
+  // The save issue, not err's classification, decides the cause; err, null when writes stay blocked, supplies the details.
+  const recoveryMessage = (err: unknown) =>
+    errorMessage(err, {
+      action: "autoSave",
+      cause: t(saveIssue() === "unknown" ? "editor.saveUnknown" : "editor.saveConflict"),
+    });
   const editingLocked = () => {
     if (switchingWorkspace() || (selectedNodeId() !== null && deletingNodeId() === selectedNodeId())) return true;
     // Returning to the current route cancels departure while its old destination loads.
@@ -283,7 +288,7 @@ export const EditorProvider: ParentComponent = (props) => {
       try {
         if ((await intent.drain()) && mayContinue()) await afterSave(intent);
       } catch (err) {
-        if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
+        if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "savePage" }));
       }
     }
   };
@@ -381,7 +386,7 @@ export const EditorProvider: ParentComponent = (props) => {
     if (writesBlocked()) {
       if (saveIssue() !== null) {
         setExternalChange(true);
-        setSaveError(recoveryMessage());
+        setSaveError(recoveryMessage(null));
       }
       return false;
     }
@@ -441,7 +446,7 @@ export const EditorProvider: ParentComponent = (props) => {
               : "error",
       );
       if (saveIssue() !== null) setExternalChange(true);
-      setSaveError(saveIssue() !== null ? recoveryMessage() : errorMessage(err, { action: "autoSave" }));
+      setSaveError(saveIssue() !== null ? recoveryMessage(err) : errorMessage(err, { action: "autoSave" }));
       return false;
     }
   };
@@ -726,7 +731,7 @@ export const EditorProvider: ParentComponent = (props) => {
       if (!saveCurrent(scope)) return;
       scope.session.acknowledge({ ...scope.session.acknowledged(), modified: saved.modified });
     } catch (err) {
-      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
+      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "savePage" }));
     }
   }
 
@@ -743,7 +748,7 @@ export const EditorProvider: ParentComponent = (props) => {
       scope.session.acknowledge({ ...scope.session.acknowledged(), modified: saved.modified });
       return true;
     } catch (err) {
-      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "save" }));
+      if (saveCurrent(scope)) setSaveError(errorMessage(err, { action: "savePage" }));
       return false;
     }
   }
@@ -808,7 +813,7 @@ export const EditorProvider: ParentComponent = (props) => {
       setHistory({ commits: data.history, intent });
       setShowHistory(true);
     } catch (err) {
-      if (current()) setLoadError(errorMessage(err, { action: "load" }));
+      if (current()) setLoadError(errorMessage(err, { action: "loadHistory" }));
     }
   }
 

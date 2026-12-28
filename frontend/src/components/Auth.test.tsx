@@ -1,9 +1,10 @@
 // Tests for the Auth component.
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import { describe, it, beforeEach, afterEach } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
 import { FetchRoutes } from "@tests/fetchRoutes";
-import { render, screen, fireEvent, waitFor, cleanup } from "@solidjs/testing-library";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@solidjs/testing-library";
 import type { JSX } from "solid-js";
 import { Router, Route } from "@solidjs/router";
 import Auth from "./Auth";
@@ -160,8 +161,11 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Incorrect email or password.");
+      expect(
+        within(screen.getByRole("alert")).getByText("Could not sign in. Incorrect email or password."),
+      ).toBeInTheDocument();
     });
+    expect(screen.getByRole("alert").querySelector("pre")).toHaveTextContent("UNAUTHORIZED: Invalid credentials");
 
     expect(mockOnLogin).not.toHaveBeenCalled();
   });
@@ -188,7 +192,7 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Could not reach the server. Check your connection.");
+      expect(screen.getByRole("alert").textContent).toBe(`Could not sign in. ${defaultErrorMessages.errorNetwork}`);
     });
 
     expect(mockOnLogin).not.toHaveBeenCalled();
@@ -203,13 +207,13 @@ describe("Auth", () => {
           error: { code: "INVALID_FORMAT", message: "password: must contain at least one letter and one digit" },
           details: { field: "password" },
         },
-        want: "Use at least 8 characters, with a letter and a digit.",
+        want: "Could not create the account. Use at least 8 characters, with a letter and a digit.",
       },
       {
         name: "explains an email already in use",
         status: 409,
         body: { error: { code: "EMAIL_IN_USE", message: "User already exists" } },
-        want: "An account already uses this email.",
+        want: "Could not create the account. An account already uses this email.",
       },
     ];
     for (const tc of cases) {
@@ -229,7 +233,7 @@ describe("Auth", () => {
         fireEvent.click(screen.getByRole("button", { name: /^register$/i }));
 
         await waitFor(() => {
-          expect(screen.getByRole("alert").textContent).toBe(tc.want);
+          expect(within(screen.getByRole("alert")).getByText(tc.want)).toBeInTheDocument();
         });
         expect(mockOnLogin).not.toHaveBeenCalled();
       });
@@ -327,9 +331,11 @@ describe("Auth", () => {
       renderWithProviders(() => <Auth navigationError="EXPIRED" onLogin={mockOnLogin} />);
 
       await waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe(
-          "Sign-in timed out or started in another browser. Try again.",
-        );
+        expect(
+          within(screen.getByRole("alert")).getByText(
+            "Could not sign in. Sign-in timed out or started in another browser. Try again.",
+          ),
+        ).toBeInTheDocument();
       });
     });
 
@@ -337,7 +343,9 @@ describe("Auth", () => {
       renderWithProviders(() => <Auth navigationError="RATE_LIMITED" onLogin={mockOnLogin} />);
 
       await waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Too many attempts. Wait a moment and try again.");
+        expect(
+          within(screen.getByRole("alert")).getByText(`Could not sign in. ${defaultErrorMessages.errorRateLimited}`),
+        ).toBeInTheDocument();
       });
     });
 
@@ -416,7 +424,9 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Could not reach the server. Check your connection.");
+      expect(
+        within(screen.getByRole("alert")).getByText(`Could not sign in. ${defaultErrorMessages.errorInvalidResponse}`),
+      ).toBeInTheDocument();
     });
 
     expect(mockOnLogin).not.toHaveBeenCalled();

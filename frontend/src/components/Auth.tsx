@@ -2,13 +2,14 @@
 
 import { createSignal, createResource, createMemo, Show, For, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
-import { createApiClient } from "@sdk/api.gen";
+import { type ErrorMessage, fetchServer } from "@gomodedev/gomode/web/Errors";
 import type { UserResponse, OAuthProvider } from "@sdk/types.gen";
 import { OAuthProviderGoogle, OAuthProviderMicrosoft, OAuthProviderGitHub } from "@sdk/types.gen";
 import styles from "./Auth.module.css";
 import { GoogleIcon, MicrosoftIcon, GitHubIcon } from "./OAuthIcons";
 import { useI18n } from "../i18n";
 import { Alert } from "./shared";
+import { validatedApiClient } from "../useApi";
 
 interface AuthProps {
   embedded?: boolean;
@@ -44,10 +45,10 @@ function getProviderConfig(provider: OAuthProvider): { style: string; label: str
 }
 
 // Create an unauthenticated API client for login/register
-const api = createApiClient((url, init) => fetch(url, init));
+const api = validatedApiClient(fetchServer);
 
 export default function Auth(props: AuthProps) {
-  const { t, errorMessage } = useI18n();
+  const { t, errorMessage, ready } = useI18n();
   const [providers] = createResource(() => api.listProviders().then((r) => r.providers));
   const sortedProviders = createMemo(() => {
     const list = providers() ?? [];
@@ -64,14 +65,16 @@ export default function Auth(props: AuthProps) {
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [name, setName] = createSignal("");
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(false);
 
-  // A failed provider sign-in shows until the next attempt.
+  // A failed provider sign-in shows, once the dictionary has loaded, until the next attempt.
   const [attempted, setAttempted] = createSignal(false);
   const shownError = () =>
     error() ??
-    (attempted() || props.navigationError === null ? null : errorMessage(props.navigationError, { flow: "oauth" }));
+    (attempted() || props.navigationError === null || !ready()
+      ? null
+      : errorMessage(props.navigationError, { action: "signIn", flow: "oauth" }));
 
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
@@ -80,17 +83,17 @@ export default function Auth(props: AuthProps) {
     setLoading(true);
 
     try {
-      const data = isRegister()
-        ? await api.browserRegister({ email: email(), password: password(), name: name() })
-        : await api.browserLogin({ email: email(), password: password() });
-
-      if (typeof data.id === "string") {
-        props.onLogin(data);
-      } else {
-        setError(errorMessage(null, {}));
-      }
+      props.onLogin(
+        isRegister()
+          ? await api.browserRegister({ email: email(), password: password(), name: name() })
+          : await api.browserLogin({ email: email(), password: password() }),
+      );
     } catch (err) {
-      setError(errorMessage(err, { flow: isRegister() ? "register" : "signIn" }));
+      setError(
+        isRegister()
+          ? errorMessage(err, { action: "register", flow: "register" })
+          : errorMessage(err, { action: "signIn", flow: "signIn" }),
+      );
     } finally {
       setLoading(false);
     }
@@ -106,7 +109,13 @@ export default function Auth(props: AuthProps) {
           </A>
         </Show>
 
-        <Show when={shownError()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
+        <Show when={shownError()}>
+          {(message) => (
+            <Alert class={styles.alert} details={message().details}>
+              {message().text}
+            </Alert>
+          )}
+        </Show>
 
         <Show when={sortedProviders().length > 0}>
           <div class={styles.oauthButtons}>

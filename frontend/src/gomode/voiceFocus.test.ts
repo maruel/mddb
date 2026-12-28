@@ -149,3 +149,64 @@ it("does not release an initial CAS claim that never committed a selection", asy
   await pending;
   expect(requests).toHaveLength(1);
 });
+
+it("lets the newest publication replace a superseded commit instead of releasing the conversation", async () => {
+  const requests: UpdateVoiceFocusRequest[] = [];
+  const replies: Array<(response: UpdateVoiceFocusResponse) => void> = [];
+  const publisher = createVoiceFocusPublisher(
+    (request) => {
+      requests.push(request);
+      return request.release
+        ? Promise.resolve({ version: 12, applied: true })
+        : new Promise((resolve) => replies.push(resolve));
+    },
+    "conversation",
+    true,
+    runRelease,
+  );
+  const old = new AbortController();
+  const superseded = publisher.publish(null, () => true, old.signal);
+  old.abort();
+  const newest = publisher.publish("node", () => true, new AbortController().signal);
+  replies[0]!({ version: 11, applied: true });
+  await superseded;
+  replies[1]!({ version: 11, applied: false });
+  await Promise.resolve();
+  await Promise.resolve();
+  replies[2]!({ version: 12, applied: true });
+  await newest;
+  expect(requests.filter((request) => request.release)).toEqual([]);
+  expect(requests.at(-1)).toEqual({
+    "openai/session": "conversation",
+    nodeId: "node",
+    version: 11,
+    browserSelection: true,
+  });
+});
+
+it("releases a superseded commit when the newest publication ends without committing", async () => {
+  const requests: UpdateVoiceFocusRequest[] = [];
+  const replies: Array<(response: UpdateVoiceFocusResponse) => void> = [];
+  const publisher = createVoiceFocusPublisher(
+    (request) => {
+      requests.push(request);
+      return request.release
+        ? Promise.resolve({ version: 13, applied: true })
+        : new Promise((resolve) => replies.push(resolve));
+    },
+    "conversation",
+    true,
+    runRelease,
+  );
+  const old = new AbortController();
+  const superseded = publisher.publish(null, () => true, old.signal);
+  old.abort();
+  const retiring = new AbortController();
+  const newest = publisher.publish("node", () => true, retiring.signal);
+  replies[0]!({ version: 11, applied: true });
+  await superseded;
+  retiring.abort();
+  replies[1]!({ version: 11, applied: false });
+  await newest;
+  expect(requests.at(-1)).toEqual({ "openai/session": "conversation", nodeId: "0", version: 11, release: true });
+});

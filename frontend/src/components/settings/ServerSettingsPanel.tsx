@@ -1,4 +1,5 @@
 // Server settings panel for global admins: dashboard, SMTP configuration, and quotas/rate limits.
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, Show, lazy } from "solid-js";
 import { useAuth } from "../../contexts";
 import SaveIcon from "@material-symbols/svg-400/outlined/save.svg?solid";
@@ -53,7 +54,7 @@ export default function ServerSettingsPanel() {
   const [readUnauthRatePerMin, setReadUnauthRatePerMin] = createSignal(0);
 
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
 
   const loadConfig = async () => {
@@ -91,7 +92,7 @@ export default function ServerSettingsPanel() {
       setReadAuthRatePerMin(data.rate_limits.read_auth_rate_per_min);
       setReadUnauthRatePerMin(data.rate_limits.read_unauth_rate_per_min);
     } catch (err) {
-      setError(errorMessage(err, { action: "load" }));
+      setError(errorMessage(err, { action: "loadServerSettings" }));
     } finally {
       setLoading(false);
     }
@@ -121,7 +122,7 @@ export default function ServerSettingsPanel() {
       setSuccess(t("server.configurationSaved"));
       await loadConfig();
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveEmailSettings" }));
     } finally {
       setLoading(false);
     }
@@ -155,7 +156,7 @@ export default function ServerSettingsPanel() {
 
       setSuccess(t("server.configurationSaved"));
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveQuotas" }));
     } finally {
       setLoading(false);
     }
@@ -177,7 +178,11 @@ export default function ServerSettingsPanel() {
       />
 
       <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

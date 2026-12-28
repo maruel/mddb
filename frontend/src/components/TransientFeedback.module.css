@@ -1,23 +1,23 @@
-/* Fixed live-region feedback styles for transient workspace operation failures. */
+/* In-flow feedback styles for workspace operation failures, below the workspace content. */
 
 .feedback {
-  position: fixed;
-  right: var(--s-3);
-  bottom: var(--s-3);
-  z-index: 900;
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   gap: var(--s-2);
   align-items: center;
-  max-width: min(32rem, calc(100vw - var(--s-6)));
+  max-height: 50%;
   padding: var(--s-2) var(--s-3);
+  margin: var(--s-2) var(--s-3) var(--s-3);
+  overflow: auto;
   color: var(--c-text);
   background: var(--c-surface-danger-subtle);
   border: 1px solid var(--c-border-danger-strong);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-toast);
 }
 
 .message {
+  flex: 1 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }

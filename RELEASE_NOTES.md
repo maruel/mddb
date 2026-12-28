@@ -13,11 +13,18 @@
   **Send verification email** beside **Continue**, and a signed-out browser signs in on the page to get it. Profile settings mark an unverified email and offer the same button. The server redirects a
   link to `/verify-email?email_verified=<user ID>`, naming the verified account, or `/verify-email?error=<code>`, with an error code such as
   `EXPIRED`; links already sent use the new page.
-- Every error reads and looks the same way, in the account's language: what failed, then why, such as "Could not
-  save. This workspace reached its storage limit: 1.0 GB." The app never shows the server's English message or a
-  raw code such as "Error: NOT_FOUND". A rate limit says how long to wait, such as "Wait 30 seconds"; a quota names
-  the limit it reached; a lost connection says "Could not reach the server." Page and panel errors share one alert
-  style with an icon, and their recovery button, such as **Try again**, sits inside the alert.
+- Every error reads and looks the same way, in the account's language: what failed, named, then why, such as "Could not
+  save the page. This workspace reached its storage limit: 1.0 GB." A failed sign-in, registration, or email verification
+  link also names what failed first, such as "Could not sign in. Incorrect email or password." Causes that are not
+  mddb's own use Go Mode's wording, as voice does. A rate limit says how long to wait, such as "Too many requests.
+  Try again in 30 seconds." A lost connection says "Check your connection.", or "The browser is offline." when it
+  is. An answer the app cannot read says "The server sent an unexpected answer." A quota names the limit it
+  reached. Page and panel errors share one alert style with an icon, and their recovery button, such as **Try
+  again**, sits inside the alert. A collapsed **Details** under the alert shows the error code and the server's
+  message with the request ID, or the error code of a failed link, or, for an unexpected failure in the app, its
+  name and message. A failed workspace save, move, or load notice now sits below the page instead of
+  over its controls and names what failed, such as "Could not move the page."; a notice that has details stays
+  until it is closed and shows the same **Details**, and other notices still close after a few seconds.
 - A failed browser navigation, such as an OAuth sign-in, an account link, or an email verification link, now returns
   with one query parameter, `error=<code>`, in place of `oauth_error=` and `verify_error=`. These redirects now use
   `303 See Other` to a path on the same host. A sign-in from `/verify-email` returns to `/verify-email?resend=1`,
@@ -26,7 +33,7 @@
   limit: 1.0 GB." A merge conflict lists the conflicting pages by title, each linked to its page, and any other
   file by path; a remote branch that holds a symbolic link or
   submodule names it. A remote that refuses the sync or cannot be reached, and a conflict, keep the Git output under
-  **Technical details**. The sync status and Git remote responses report `last_sync_failure` (`operation`, `code`,
+  **Details**. The sync status and Git remote responses report `last_sync_failure` (`operation`, `code`,
   `details`, `output`) in place of `last_sync_error`. A failure recorded by an earlier release shows only its status
   badge until the next sync. The push and pull routes now answer a refused or unreachable remote with
   `502 REMOTE_FAILED`, a merge conflict with `409 CONFLICT` and its `pages` and `files`, and a link or submodule with

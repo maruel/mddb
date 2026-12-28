@@ -1,5 +1,6 @@
 // Starts a Notion import and retries workspace activation without repeating the import.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createUniqueId, Show, onCleanup } from "solid-js";
 import { useI18n } from "../i18n";
 import { Alert, Button, Dialog } from "./shared";
@@ -25,7 +26,7 @@ export default function NotionImportModal(props: NotionImportModalProps) {
   });
   const [notionToken, setNotionToken] = createSignal("");
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [startedId, setStartedId] = createSignal<string | null>(null);
   const notionTokenInputId = createUniqueId();
 
@@ -63,7 +64,13 @@ export default function NotionImportModal(props: NotionImportModalProps) {
         <p>{t("notionImport.description")}</p>
       </header>
 
-      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
+      <Show when={error()}>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
+      </Show>
       <Show when={startedId()}>
         <p role="status">{t("notionImport.started")}</p>
       </Show>

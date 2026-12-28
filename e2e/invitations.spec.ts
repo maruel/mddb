@@ -45,7 +45,7 @@ test("organization bearer links can be copied, claimed once, and revoked", async
     );
     await gotoWithSession(recipientPage, recipient.token, url);
     await expect(recipientPage.getByRole("alert")).toHaveText(
-      "Could not load. Could not reach the server. Check your connection.Try again",
+      "Could not open the invitation. Check your connection.Try again",
     );
     await recipientPage.getByRole("button", { name: "Try again", exact: true }).click();
     await recipientPage.getByRole("button", { name: "Join", exact: true }).click();
@@ -266,9 +266,12 @@ test("a claim refused by a full organization or workspace reports the limit and 
     const orgInvite = await org.createOrgInvitation({ email: "", role: "org:member" });
     await gotoWithSession(page, recipient.token, orgInvite.invite_url);
     await join.click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "Could not accept the invitation. This organization reached its member limit: 1.",
-    );
+    await expect(
+      page
+        .getByRole("alert")
+        .getByText("Could not accept the invitation. This organization reached its member limit: 1.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("alert").locator("pre")).toContainText("QUOTA_EXCEEDED");
     expect((await recipientApi.getMe()).organizations ?? []).toEqual([]);
     await org.updateOrgPreferences({ quotas: { ...quotas, max_members_per_org: 3, max_members_per_workspace: 1 } });
     await join.click();
@@ -280,9 +283,13 @@ test("a claim refused by a full organization or workspace reports the limit and 
     const wsInvite = await ownerApi.ws(workspaceId).createWSInvitation({ email: "", role: "ws:viewer" });
     await gotoWithSession(page, newcomer.token, wsInvite.invite_url);
     await join.click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "You joined the organization, but not the workspace. This workspace reached its member limit: 1.",
-    );
+    await expect(
+      page
+        .getByRole("alert")
+        .getByText("You joined the organization, but not the workspace. This workspace reached its member limit: 1.", {
+          exact: true,
+        }),
+    ).toBeVisible();
     // The action keeps its name: retrying cannot succeed until the limit rises.
     await expect(join).toBeEnabled();
     expect((await newcomerApi.getMe()).workspaces ?? []).toEqual([]);

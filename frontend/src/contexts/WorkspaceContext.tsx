@@ -1,5 +1,6 @@
 // Owns route-selected documents, subscription snapshots and guarded refreshes; commands distinguish failure from retirement.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import {
   createContext,
   createComputed,
@@ -95,10 +96,10 @@ interface WorkspaceContextValue {
   setCreatingNode: (creating: boolean) => void;
 
   // Operation-specific error states
-  loadError: Accessor<string | null>;
-  setLoadError: (error: string | null) => void;
-  saveError: Accessor<string | null>;
-  setSaveError: (error: string | null) => void;
+  loadError: Accessor<ErrorMessage | null>;
+  setLoadError: (error: ErrorMessage | null) => void;
+  saveError: Accessor<ErrorMessage | null>;
+  setSaveError: (error: ErrorMessage | null) => void;
 
   // Combined loading (any operation in progress) - for backward compatibility
   loading: Accessor<boolean>;
@@ -276,8 +277,8 @@ export const WorkspaceProvider: ParentComponent = (props) => {
   const [creatingNode, setCreatingNode] = createSignal(false);
 
   // Operation-specific error states
-  const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [saveError, setSaveError] = createSignal<string | null>(null);
+  const [loadError, setLoadError] = createSignal<ErrorMessage | null>(null);
+  const [saveError, setSaveError] = createSignal<ErrorMessage | null>(null);
 
   // Combined loading (any operation in progress) - derived for backward compatibility
   const loading = createMemo(
@@ -707,7 +708,7 @@ export const WorkspaceProvider: ParentComponent = (props) => {
         if (current()) {
           if (deferredNodeRefresh === refreshIntent) deferredNodeRefresh = null;
           setSelection({ kind: "failed", snapshot: selection().snapshot, id });
-          setLoadError(errorMessage(err, { action: "load" }));
+          setLoadError(errorMessage(err, { action: "loadPage" }));
           throw err;
         }
         return undefined;
@@ -827,7 +828,7 @@ export const WorkspaceProvider: ParentComponent = (props) => {
     } catch (err) {
       // A subsequent deletion event owns removal of a concurrently deleted node.
       if (err instanceof APIError && err.status === 404) return;
-      if (current()) setLoadError(errorMessage(err, { action: "load" }));
+      if (current()) setLoadError(errorMessage(err, { action: "loadPage" }));
     } finally {
       if (metadataRequests.get(id) === controller) metadataRequests.delete(id);
     }

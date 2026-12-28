@@ -1,10 +1,10 @@
 // ProseMirror editor with mapped asynchronous insertions and guarded mode changes.
 
+import { CauseError } from "@gomodedev/gomode/web/Errors";
 import { createSignal, onMount, onCleanup, createEffect, on, createMemo, Show, untrack } from "solid-js";
 import { EditorView } from "prosemirror-view";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { useI18n, type ErrorAction } from "../../i18n";
-import { LocalizedError } from "../../i18n/errors";
 import {
   rewriteAssetUrls,
   reverseRewriteAssetUrls,
@@ -94,7 +94,7 @@ export default function Editor(props: EditorProps) {
           insertions.add(insertion);
           try {
             await edit((node) => {
-              if (!current() || props.readOnly) throw new LocalizedError(t("editor.asyncEditFailed"));
+              if (!current() || props.readOnly) throw new CauseError(t("editor.asyncEditFailed"));
               initial.dispatch(initial.state.tr.insert(insertion.pos, node));
             });
             return current();
@@ -119,7 +119,7 @@ export default function Editor(props: EditorProps) {
   const handleFileDrop = (files: File[], pos: number) =>
     insertAsync("upload", pos, (insert) =>
       untrack(async () => {
-        if (!props.wsId || !props.nodeId) throw new LocalizedError(t("editor.asyncEditFailed"));
+        if (!props.wsId || !props.nodeId) throw new CauseError(t("editor.asyncEditFailed"));
         for (const file of files) {
           const result = await assetUpload.uploadFile(file);
           const inline = isImageMimeType(result.mimeType)

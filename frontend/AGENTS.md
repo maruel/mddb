@@ -56,9 +56,12 @@ router state, never `window.location`, which is not reactive.
 
 Every user-visible string goes through `t()` from `useI18n()`. Add each key to `src/i18n/types.ts` and to all
 four dictionaries in `src/i18n/dictionaries/`: en, fr, de, and es. Where a string type is required, use
-`t("key") || "fallback"`. Turn any failure into text with `errorMessage(err, { action, flow })` from
-`useI18n()`, and show a page or region error with the shared `Alert`. Keep text short, and check German for
-overflow.
+`t("key") || "fallback"`. Turn any failure into an `ErrorMessage` with `errorMessage(err, { action, flow })`
+from `useI18n()`, and show it with the shared `Alert` or `TransientFeedback`, its `text` as the message and its
+`details` as `details`. Import `ErrorMessage` and `CauseError` from `@gomodedev/gomode/web/Errors`. Throw
+`CauseError` for a failure with no error object whose cause is already translated; pass `cause` to replace the
+cause of a real failure while keeping its details. Go Mode's `errorMessages` catalog words the generic causes;
+keep only mddb's own sentences under `errors`. Keep text short, and check German for overflow.
 
 ## Icons
 

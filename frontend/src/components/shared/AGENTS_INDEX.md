@@ -11,6 +11,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ContextMenu.tsx`: Shared context menu component with keyboard navigation and viewport boundary detection.
 - `Dialog.module.css`: Styles for the Dialog component.
 - `Dialog.tsx`: Accessible modal and drawer dialog foundation with focus management.
+- `ErrorDetails.module.css`: Styles for the collapsed technical details of an error.
+- `ErrorDetails.tsx`: Collapsed technical details of an error, shared by the Alert and TransientFeedback.
 - `IconButton.module.css`: Styles for the IconButton component.
 - `IconButton.tsx`: Shared accessible icon-only button foundation.
 - `InteractionPrimitives.test.tsx`: Tests for shared dialog and menu keyboard and focus behavior.

@@ -1,5 +1,6 @@
 // Manages explicit OAuth links and preserves validated invitation recovery destinations.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, Show, For } from "solid-js";
 import type { OAuthIdentity, OAuthProvider } from "@sdk/types.gen";
 import { OAuthProviderGoogle, OAuthProviderMicrosoft, OAuthProviderGitHub } from "@sdk/types.gen";
@@ -15,7 +16,7 @@ interface Props {
   oauthIdentities: OAuthIdentity[] | undefined;
   hasPassword: boolean;
   onSuccess: (message: string) => void;
-  onError: (message: string) => void;
+  onError: (message: ErrorMessage) => void;
 }
 
 interface ProviderInfo {
@@ -75,11 +76,6 @@ export default function LinkedAccountsSection(props: Props) {
   // Unlink a provider
   const handleUnlink = async (providerId: OAuthProvider) => {
     const isCurrent = captureScope();
-    if (!canUnlink()) {
-      props.onError(t("settings.cannotUnlinkOnly"));
-      return;
-    }
-
     setLoading(providerId);
     try {
       await api().unlinkOAuth({ provider: providerId });

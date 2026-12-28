@@ -1,4 +1,5 @@
 // Notification preferences panel for managing per-type channel preferences and push subscription.
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, Show, For } from "solid-js";
 import type { ChannelSetDTO, NotificationPrefsDTO } from "@sdk/types.gen";
 import { useAuth } from "../../contexts";
@@ -33,7 +34,7 @@ export default function NotificationSettings() {
   const { pushEnabled, enablePush, disablePush } = useNotifications();
   const [prefs, setPrefs] = createSignal<NotificationPrefsDTO | null>(null);
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [saving, setSaving] = createSignal(false);
 
   const loadPrefs = async () => {
@@ -43,7 +44,7 @@ export default function NotificationSettings() {
       const data = await api().getNotificationPrefs();
       setPrefs(data);
     } catch (err) {
-      setError(errorMessage(err, { action: "load" }));
+      setError(errorMessage(err, { action: "loadNotificationSettings" }));
     } finally {
       setLoading(false);
     }
@@ -82,7 +83,7 @@ export default function NotificationSettings() {
     } catch (err) {
       // Revert
       setPrefs(p);
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveNotificationSettings" }));
     } finally {
       setSaving(false);
     }
@@ -105,7 +106,11 @@ export default function NotificationSettings() {
     <section class={styles.section}>
       <h3>{t("notifications.preferences")}</h3>
       <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
       </Show>
 
       <Show when={host.browserNotificationsEnabled()}>

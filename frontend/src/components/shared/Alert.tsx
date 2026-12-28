@@ -2,7 +2,7 @@
 
 import { Show, type JSX, type ParentProps } from "solid-js";
 import ErrorIcon from "@material-symbols/svg-400/outlined/error.svg?solid";
-import { useI18n } from "../../i18n";
+import { ErrorDetails } from "./ErrorDetails";
 import styles from "./Alert.module.css";
 
 export interface AlertProps extends ParentProps {
@@ -11,10 +11,10 @@ export interface AlertProps extends ParentProps {
   /** Places the alert in its host, such as its margins. */
   class?: string;
   /**
-   * Untranslated diagnostic text, such as a stack or a remote's output, shown collapsed under "Technical
-   * details" across the alert's width. The message itself stays translated.
+   * Untranslated diagnostic text, such as an ErrorMessage's details, a stack, or a remote's output, shown
+   * collapsed under "Details" across the alert's width. The message itself stays translated.
    */
-  details?: string;
+  details?: string | null;
 }
 
 /**
@@ -22,7 +22,6 @@ export interface AlertProps extends ParentProps {
  * inline error, and a background action reports through TransientFeedback.
  */
 export function Alert(props: AlertProps) {
-  const { t } = useI18n();
   return (
     <div class={`${styles.alert} ${props.class ?? ""}`} role="alert">
       <ErrorIcon class={styles.icon} aria-hidden="true" />
@@ -30,14 +29,7 @@ export function Alert(props: AlertProps) {
       <Show when={props.actions}>
         <div class={styles.actions}>{props.actions}</div>
       </Show>
-      <Show when={props.details}>
-        {(details) => (
-          <details class={styles.details}>
-            <summary>{t("recovery.technicalDetails")}</summary>
-            <pre>{details()}</pre>
-          </details>
-        )}
-      </Show>
+      <Show when={props.details}>{(details) => <ErrorDetails details={details()} />}</Show>
     </div>
   );
 }

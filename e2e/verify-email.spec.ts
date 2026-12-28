@@ -10,7 +10,13 @@ async function registrationLink(email: string): Promise<string> {
 test("an incomplete link asks a signed-out browser to sign in for a new one", async ({ page }) => {
   await page.goto("/api/mddb/v1/auth/email/verify");
   await expect(page.getByRole("heading", { name: "Email not verified" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveText("This link is incomplete. Open the whole link from the email.");
+  await expect(
+    page
+      .getByRole("alert")
+      .getByText("Could not verify the email. This link is incomplete. Open the whole link from the email.", {
+        exact: true,
+      }),
+  ).toBeVisible();
   await expect(page.getByText("Sign in to get a new verification email.")).toBeVisible();
   await expect(page).toHaveURL("/verify-email");
 });
@@ -19,7 +25,13 @@ test("a signed-in account requests a new link from a failed one", async ({ page,
   const { email, token } = await registerUser(request, "verify-link");
   await waitForEmail(email, 1);
   await gotoWithSession(page, token, "/api/mddb/v1/auth/email/verify");
-  await expect(page.getByRole("alert")).toHaveText("This link is incomplete. Open the whole link from the email.");
+  await expect(
+    page
+      .getByRole("alert")
+      .getByText("Could not verify the email. This link is incomplete. Open the whole link from the email.", {
+        exact: true,
+      }),
+  ).toBeVisible();
   await expect(page).toHaveURL("/verify-email");
   await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/");
   await page.getByRole("button", { name: "Send verification email" }).click();

@@ -1,5 +1,6 @@
 // Tests selected-node and metadata ownership, root snapshots, local patches, and retired transports.
 
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createServer, type ServerResponse } from "node:http";
@@ -973,11 +974,11 @@ describe("WorkspaceContext", () => {
     // Distinct failure kinds tell the current error from the obsolete one.
     current.reject(new TypeError("current failure"));
     await waitFor(() =>
-      expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection."),
+      expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorNetwork}`),
     );
     old.reject(new Error("obsolete failure"));
     await setImmediate();
-    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
+    expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorNetwork}`);
     workspace.clearErrors();
     replies.set("one", [wireResponse({ error: "missing" }, { status: 404 })]);
     await metadata("one");
@@ -1038,11 +1039,11 @@ describe("WorkspaceContext", () => {
     await failed.started;
     failed.reject(new TypeError("unrelated"));
     await waitFor(() =>
-      expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection."),
+      expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorNetwork}`),
     );
     latest.resolve({ ...node("one"), title: "latest" });
     await waitFor(() => expect(workspace.nodes[0]?.title).toBe("latest"));
-    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
+    expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorNetwork}`);
   });
 
   it("leaves canonical preparation failure with its owner when a queued metadata read cannot start", async () => {
@@ -1224,7 +1225,7 @@ describe("WorkspaceContext", () => {
     await expect(workspace.refreshRoots()).rejects.toThrow("roots denied");
     expect(data.ready()).toBe(true);
     expect(workspace.nodes.map((item) => item.id)).toEqual(["one", "two"]);
-    expect(data.preparationError()).toBe("Could not load. You do not have permission to do this.");
+    expect(data.preparationError()?.text).toBe(`Could not load the workspace. ${defaultErrorMessages.errorForbidden}`);
     expect(workspace.loadError()).toBeNull();
     roots.push(wireResponse({ nodes: initial() }));
     await data.retryPreparation();
@@ -1236,7 +1237,7 @@ describe("WorkspaceContext", () => {
     replies.set("one", [wireResponse({ error: { code: "FORBIDDEN", message: "document denied" } }, { status: 403 })]);
     await expect(workspace.loadNode("one", { refresh: false })).rejects.toThrow("document denied");
     expect(workspace.failedNodeId()).toBe("one");
-    expect(workspace.loadError()).toBe("Could not load. You do not have permission to do this.");
+    expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorForbidden}`);
   });
 
   it("rejects child reads without replacing roots or publishing a second caller error", async () => {

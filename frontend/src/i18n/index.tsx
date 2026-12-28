@@ -4,6 +4,8 @@ import { createContext, useContext, createSignal, createResource, type ParentCom
 import * as i18n from "@solid-primitives/i18n";
 import type { Dictionary, Locale } from "./types";
 import { formatBytes } from "../utils/bytes";
+import { defaultErrorMessages, type ErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { errorMessage, type ErrorMessageOptions } from "./errors";
 
 // Flatten the dictionary for dot-notation access
@@ -30,8 +32,10 @@ interface I18nContextValue {
   locale: Accessor<Locale>;
   setLocale: (locale: Locale) => void;
   t: (key: string, args?: Record<string, string | number>) => string;
-  /** Returns the translated text for any error, prefixed by the failed action; see errors.ts. */
-  errorMessage: (err: unknown, options: ErrorMessageOptions) => string;
+  /** Returns the translated text and technical details for any error, led by the failed action; see errors.ts. */
+  errorMessage: (err: unknown, options: ErrorMessageOptions) => ErrorMessage;
+  /** Go Mode's causes of generic failures and the technical details' labels, in the current language. */
+  errorMessages: () => ErrorMessages;
   /** Formats a byte count, such as a size limit, in the current language; see formatBytes. */
   formatBytes: (bytes: number) => string;
   ready: Accessor<boolean>;
@@ -57,7 +61,15 @@ export const I18nProvider: ParentComponent<{ initialLocale?: Locale }> = (props)
   // Expose whether translations are loaded
   const ready = () => dict.state === "ready";
 
-  const describeError: I18nContextValue["errorMessage"] = (err, options) => errorMessage(err, options, t, locale());
+  const errorMessages = (): ErrorMessages => {
+    const translated = { ...defaultErrorMessages };
+    for (const key of Object.keys(translated) as (keyof ErrorMessages)[]) {
+      translated[key] = t(`errorMessages.${key}`) || translated[key];
+    }
+    return translated;
+  };
+  const describeError: I18nContextValue["errorMessage"] = (err, options) =>
+    errorMessage(err, options, t, locale(), errorMessages());
   const formatSize = (bytes: number): string => formatBytes(bytes, locale(), t);
 
   const value: I18nContextValue = {
@@ -65,6 +77,7 @@ export const I18nProvider: ParentComponent<{ initialLocale?: Locale }> = (props)
     setLocale,
     t,
     errorMessage: describeError,
+    errorMessages,
     formatBytes: formatSize,
     ready,
   };

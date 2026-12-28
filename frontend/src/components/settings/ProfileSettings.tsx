@@ -1,5 +1,6 @@
 // User profile settings panel for personal preferences, linked accounts, and revocable sessions.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { accountTheme } from "../../theme";
 import { createSignal, createEffect, createMemo, onMount, Show, For } from "solid-js";
 import { useNavigate, useSearchParams, useLocation, A } from "@solidjs/router";
@@ -20,7 +21,7 @@ import { EMAIL_VERIFIED_PARAM } from "../VerifyEmail";
 import styles from "./ProfileSettings.module.css";
 
 export default function ProfileSettings() {
-  const { t, setLocale, errorMessage } = useI18n();
+  const { t, setLocale, errorMessage, ready } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const invitationReturn = createMemo(() => invitationReturnPath(new URLSearchParams(location.search).get("next")));
@@ -31,11 +32,20 @@ export default function ProfileSettings() {
   const [language, setLanguage] = createSignal("en");
 
   const [loading, setLoading] = createSignal(false);
-  // The OAuth link callback returns here with the code of a failed link.
+  // The OAuth link callback returns here with the code of a failed link, shown until the next outcome. It is
+  // worded once the dictionary has loaded.
   const linkError = useNavigationError();
-  const [error, setError] = createSignal<string | null>(
-    linkError === null ? null : errorMessage(linkError, { action: "link", flow: "oauth" }),
-  );
+  const [linkErrorShown, setLinkErrorShown] = createSignal(linkError !== null);
+  const [reported, setReported] = createSignal<ErrorMessage | null>(null);
+  const setError = (message: ErrorMessage | null) => {
+    setLinkErrorShown(false);
+    setReported(message);
+  };
+  const error = () =>
+    reported() ??
+    (linkErrorShown() && linkError !== null && ready()
+      ? errorMessage(linkError, { action: "link", flow: "oauth" })
+      : null);
   const [success, setSuccess] = createSignal<string | null>(null);
 
   // The OAuth link callback and a signed-in verification link return here with
@@ -109,7 +119,7 @@ export default function ProfileSettings() {
 
       setSuccess(t("success.personalSettingsSaved") || "Personal settings saved successfully");
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveSettings" }));
     } finally {
       setLoading(false);
     }
@@ -121,7 +131,13 @@ export default function ProfileSettings() {
 
   return (
     <div class={styles.profile}>
-      <Show when={error()}>{(message) => <Alert class={styles.alert}>{message()}</Alert>}</Show>
+      <Show when={error()}>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
+      </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>
       </Show>

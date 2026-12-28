@@ -1,5 +1,7 @@
 // Tests serialized saves, bounded conflict recovery ownership, preserved drafts, and gated editor departure.
 
+import { NetworkRequestError } from "@gomodedev/gomode/web/Errors";
+import { defaultErrorMessages } from "@gomodedev/gomode/web/ErrorMessages";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { cleanup, render, screen, fireEvent } from "@solidjs/testing-library";
 import { createEffect, on, Show, type ParentComponent } from "solid-js";
@@ -454,8 +456,8 @@ describe("EditorContext", () => {
     expect(await saving).toBe(false);
     expect(editor.saveIssue()).toBeNull();
     await waitFor(() =>
-      expect(workspace.saveError()).toBe(
-        "Could not save automatically. This workspace reached its storage limit: 0 B.",
+      expect(workspace.saveError()?.text).toBe(
+        "Could not save the page automatically. This workspace reached its storage limit: 0 B.",
       ),
     );
     expect(editor.title()).toBe("Grown draft");
@@ -860,8 +862,10 @@ describe("EditorContext", () => {
     FakeEventSource.current.open();
     await waitFor(() => expect(parentReads).toBe(2));
     failing.reject(new TypeError("Ancestor connection lost"));
-    await waitFor(() => expect(warning).toHaveBeenCalledWith("Breadcrumb refresh failed", expect.any(TypeError)));
-    expect(workspace.loadError()).toBe("Could not load. Could not reach the server. Check your connection.");
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith("Breadcrumb refresh failed", expect.any(NetworkRequestError)),
+    );
+    expect(workspace.loadError()?.text).toBe(`Could not load the page. ${defaultErrorMessages.errorNetwork}`);
     expect(workspace.breadcrumbPath().map((entry) => entry.title)).toEqual(["Complete parent", "Original"]);
     expect(editor.content()).toBe("Private body");
     refreshing = false;

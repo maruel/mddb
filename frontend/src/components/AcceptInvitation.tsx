@@ -2,10 +2,10 @@
 
 import { createResource, createSignal, createMemo, createEffect, on, Match, Show, Switch } from "solid-js";
 import { useLocation, useNavigate, useParams, useSearchParams, A } from "@solidjs/router";
-import { createApiClient } from "@sdk/api.gen";
-import { ErrorCodeNotFound, ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
+import { CauseError, type ErrorMessage, fetchServer } from "@gomodedev/gomode/web/Errors";
+import { ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
 import { useNavigationError } from "../hooks/useNavigationError";
-import { APIError } from "../useApi";
+import { APIError, validatedApiClient } from "../useApi";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
 import { workspaceUrl, invitationReturnPath } from "../utils/urls";
@@ -13,7 +13,7 @@ import Auth from "./Auth";
 import { Alert, Button } from "./shared";
 import styles from "./AcceptInvitation.module.css";
 
-const publicApi = createApiClient((url, init) => fetch(url, init));
+const publicApi = validatedApiClient(fetchServer);
 
 // Reports a claim refused because an organization or workspace is full.
 function capacityRefusal(err: unknown): boolean {
@@ -21,7 +21,7 @@ function capacityRefusal(err: unknown): boolean {
 }
 
 export default function AcceptInvitation() {
-  const { t, errorMessage } = useI18n();
+  const { t, errorMessage, ready: dictionaryReady } = useI18n();
   const { user, identity, ready, login, logout, setUser, api } = useAuth();
   const captureScope = useAuthScope();
   const params = useParams<{ kind: string }>();
@@ -38,10 +38,10 @@ export default function AcceptInvitation() {
     if (ready() && !user()) setLinkErrorShown(false);
   });
   const linkError = () =>
-    linkErrorShown() && navigationError !== null
+    linkErrorShown() && navigationError !== null && dictionaryReady()
       ? errorMessage(navigationError, { action: "link", flow: "oauth" })
       : null;
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   // A capacity refusal recurs until an administrator frees capacity, so the
   // action keeps its name instead of inviting an immediate retry.
   const [refused, setRefused] = createSignal(false);
@@ -80,7 +80,7 @@ export default function AcceptInvitation() {
   const loadError = () => {
     const failure = invitation()?.error;
     if (!failure) return null;
-    return errorMessage(failure, { action: "load", flow: "invitation" });
+    return errorMessage(failure, { action: "loadInvitation", flow: "invitation" });
   };
   const roleLabel = () => {
     const labels: Record<string, string> = {
@@ -143,7 +143,7 @@ export default function AcceptInvitation() {
     } catch (err) {
       if (!current()) return;
       if (progress() === "granted") {
-        setError(t("invitations.openFailed") || "You joined, but the workspace could not open. Try again.");
+        setError(errorMessage(err, { action: "openWorkspace" }));
         return;
       }
       // An interrupted response can follow committed membership changes. Refresh
@@ -168,29 +168,24 @@ export default function AcceptInvitation() {
           !!account?.workspaces?.some((membership) => membership.workspace_id === info.workspace_id));
       if (!uncertain && (kind === "org" ? organizationPresent : workspacePresent)) {
         setProgress("granted");
-        setError(t("invitations.openFailed") || "You joined, but the workspace could not open. Try again.");
+        setError(errorMessage(err, { action: "openWorkspace" }));
       } else if (uncertain) {
         setProgress(organizationPresent ? "organization" : "pending");
-        setError(
-          t("invitations.persistenceUncertain") ||
-            "Some access changes are visible, but saving could not be confirmed. Try again.",
-        );
+        setError(errorMessage(err, { action: "confirmAccess" }));
       } else if (organizationPresent && kind === "ws") {
         setProgress("organization");
-        // A full workspace refuses until an administrator frees capacity, so
-        // report the limit rather than asking to retry now.
-        setError(
-          capacityRefusal(err)
-            ? `${t("invitations.organizationJoinedOnly")} ${errorMessage(err, {})}`
-            : t("invitations.organizationJoined") ||
-                "You joined the organization, but workspace access is not complete. Try again.",
-        );
+        setError(errorMessage(err, { action: "joinWorkspace" }));
       } else {
         setError(errorMessage(err, { action: "acceptInvitation" }));
       }
       if (checkFailed)
-        setError(
-          (message) => `${message} ${t("invitations.accessCheckFailed") || "Current access could not be checked."}`,
+        setError((message) =>
+          message === null
+            ? null
+            : {
+                ...message,
+                text: `${message.text} ${t("invitations.accessCheckFailed") || "Current access could not be checked."}`,
+              },
         );
       // Clear busy state before our own metadata refresh changes workspace scope.
       setJoining(false);
@@ -206,7 +201,9 @@ export default function AcceptInvitation() {
         <h1>{t("invitations.title")}</h1>
         <Switch>
           <Match when={!search.token || (params.kind !== "org" && params.kind !== "ws")}>
-            <Alert>{errorMessage(ErrorCodeNotFound, { flow: "invitation" })}</Alert>
+            <Alert>
+              {errorMessage(new CauseError(t("errors.invitation.NOT_FOUND")), { action: "loadInvitation" }).text}
+            </Alert>
           </Match>
           <Match when={invitation.loading || !ready()}>
             <p role="status">{t("common.loading")}</p>
@@ -221,8 +218,9 @@ export default function AcceptInvitation() {
                     </Button>
                   </Show>
                 }
+                details={message().details}
               >
-                {message()}
+                {message().text}
               </Alert>
             )}
           </Match>
@@ -264,7 +262,9 @@ export default function AcceptInvitation() {
                           {t("invitations.manageAccount")}
                         </A>
                       </Show>
-                      <Show when={error() ?? linkError()}>{(message) => <Alert>{message()}</Alert>}</Show>
+                      <Show when={error() ?? linkError()}>
+                        {(message) => <Alert details={message().details}>{message().text}</Alert>}
+                      </Show>
                       <div class={styles.actions}>
                         <button type="button" onClick={() => void accept()} disabled={!canJoin() || joining()}>
                           {joining()

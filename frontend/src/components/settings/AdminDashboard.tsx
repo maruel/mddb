@@ -1,4 +1,5 @@
 // Admin dashboard showing server-wide stats, pooled and raw storage, org/workspace breakdown, and request metrics.
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, For, Show } from "solid-js";
 import { useAuth } from "../../contexts";
 import { useI18n } from "../../i18n";
@@ -27,7 +28,7 @@ export default function AdminDashboard() {
 
   const [data, setData] = createSignal<AdminServerDetail | null>(null);
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
 
   const load = async () => {
     try {
@@ -36,7 +37,7 @@ export default function AdminDashboard() {
       const resp = await api().getServerDetail();
       setData(resp);
     } catch (err) {
-      setError(errorMessage(err, { action: "load" }));
+      setError(errorMessage(err, { action: "loadServerDetails" }));
     } finally {
       setLoading(false);
     }
@@ -48,9 +49,7 @@ export default function AdminDashboard() {
 
   return (
     <div class={styles.dashboard}>
-      <Show when={error()}>
-        <Alert>{error()}</Alert>
-      </Show>
+      <Show when={error()}>{(message) => <Alert details={message().details}>{message().text}</Alert>}</Show>
 
       <Show when={data()}>
         {(d) => {

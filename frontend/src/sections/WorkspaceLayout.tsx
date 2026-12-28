@@ -446,7 +446,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       setSaveError(null);
       setNodeCreationParentId(null);
     } catch (err) {
-      if (isCurrent()) setSaveError(errorMessage(err, { action: "create" }));
+      if (isCurrent()) setSaveError(errorMessage(err, { action: "createPage" }));
     } finally {
       if (isCurrent()) setCreatingNode(false);
     }
@@ -517,7 +517,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       }
       setSaveError(null);
     } catch (err) {
-      if (isCurrent()) setSaveError(errorMessage(err, { action: "delete" }));
+      if (isCurrent()) setSaveError(errorMessage(err, { action: "deletePage" }));
     } finally {
       if (isCurrent()) setDeletingNodeId(null);
     }
@@ -529,7 +529,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
       setSaveError(null);
       return true;
     } catch (error) {
-      setSaveError(errorMessage(error, { action: "move" }));
+      setSaveError(errorMessage(error, { action: "movePage" }));
       return false;
     }
   }
@@ -538,7 +538,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
     try {
       await fetchNodeChildren(nodeId);
     } catch (error) {
-      setLoadError(errorMessage(error, { action: "load" }));
+      setLoadError(errorMessage(error, { action: "loadSubpages" }));
     }
   }
 
@@ -668,32 +668,11 @@ const WorkspaceLayout: ParentComponent = (props) => {
         />
 
         <main class={styles.main}>
-          <Show
-            when={workspaceData.preparationError()}
-            fallback={
-              <Show
-                when={loadError()}
-                fallback={
-                  <Show when={saveError() || recordSaveError()}>
-                    {(error) => (
-                      <TransientFeedback
-                        message={error()}
-                        onDismiss={() => {
-                          if (saveError()) setSaveError(null);
-                          else setRecordSaveError(null);
-                        }}
-                      />
-                    )}
-                  </Show>
-                }
-              >
-                {(error) => <TransientFeedback message={error()} onDismiss={() => setLoadError(null)} />}
-              </Show>
-            }
-          >
+          <Show when={workspaceData.preparationError()}>
             {(error) => (
               <Alert
                 class={styles.preparationError}
+                details={error().details}
                 actions={
                   <Button
                     size="touch"
@@ -708,11 +687,25 @@ const WorkspaceLayout: ParentComponent = (props) => {
                   </Button>
                 }
               >
-                {error()}
+                {error().text}
               </Alert>
             )}
           </Show>
           {props.children}
+          {/* Below the content, in flow, so that a notice never covers the content's controls. */}
+          <Show when={!workspaceData.preparationError() && (loadError() || saveError() || recordSaveError())}>
+            {(error) => (
+              <TransientFeedback
+                message={error().text}
+                details={error().details}
+                onDismiss={() => {
+                  if (loadError()) setLoadError(null);
+                  else if (saveError()) setSaveError(null);
+                  else setRecordSaveError(null);
+                }}
+              />
+            )}
+          </Show>
         </main>
       </div>
 

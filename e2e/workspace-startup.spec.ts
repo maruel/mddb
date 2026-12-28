@@ -25,9 +25,11 @@ for (const width of [390, 1280]) {
       await route.fulfill({ response });
     });
     await gotoWithSession(page, token);
-    await expect(page.getByRole("alert")).toContainText(
-      "Could not create. It was not found. It may have been deleted.",
-    );
+    await expect(
+      page
+        .getByRole("alert")
+        .getByText("Could not set up the workspace. The server could not find it.", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("startup-error.png"), fullPage: true });
@@ -104,11 +106,11 @@ for (const failure of ["welcome", "final-read"] as const) {
         await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Roots unavailable" } } });
       } else await route.continue();
     });
-    const message = `${failure === "welcome" ? "Could not create." : "Could not load."} It was not found. It may have been deleted.`;
+    const message = `${failure === "welcome" ? "Could not set up the workspace." : "Could not load the workspace."} The server could not find it.`;
     try {
       await gotoWithSession(page, token);
       await expect(page).toHaveURL(/\/w\//, { timeout: 15000 });
-      await expect(page.getByRole("alert")).toContainText(message);
+      await expect(page.getByRole("alert").getByText(message, { exact: true })).toBeVisible();
     } finally {
       stream.resolve();
     }
@@ -116,7 +118,7 @@ for (const failure of ["welcome", "final-read"] as const) {
     // explicit user retry retains ownership even after first-open freshness.
     await expect(page.getByTestId("connection-status")).toHaveText("Connected");
     await page.clock.fastForward(9000);
-    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(page.getByRole("alert").getByText(message, { exact: true })).toBeVisible();
     const retry = page.getByRole("button", { name: "Try again", exact: true });
     await expect(retry).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -172,13 +174,17 @@ test("a successful deep-linked node cannot erase failed preparation or its user 
   try {
     await gotoWithSession(page, token, `/w/@${workspace.id}/@${node.id}`);
     await requested.promise;
-    await expect(page.getByRole("alert")).toContainText("Could not load. It was not found. It may have been deleted.");
+    await expect(
+      page.getByRole("alert").getByText("Could not load the workspace. The server could not find it.", { exact: true }),
+    ).toBeVisible();
   } finally {
     stream.resolve();
     release.resolve();
   }
   await expect(page.getByTestId("wysiwyg-editor")).toContainText("Existing content");
-  await expect(page.getByRole("alert")).toContainText("Could not load. It was not found. It may have been deleted.");
+  await expect(
+    page.getByRole("alert").getByText("Could not load the workspace. The server could not find it.", { exact: true }),
+  ).toBeVisible();
   const initialRootReads = rootReads;
   allowRecovery = true;
   await page.getByRole("button", { name: "Try again", exact: true }).click();

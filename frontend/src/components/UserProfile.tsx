@@ -1,5 +1,6 @@
 // User profile page for managing personal settings.
 
+import type { ErrorMessage } from "@gomodedev/gomode/web/Errors";
 import { createSignal, createEffect, Show, For } from "solid-js";
 import type { UserSettings, WorkspaceMembershipSettings, OrgMembershipResponse } from "@sdk/types.gen";
 import { OrgRoleAdmin, OrgRoleOwner } from "@sdk/types.gen";
@@ -25,7 +26,7 @@ export default function UserProfile(props: UserProfileProps) {
   const [notifications, setNotifications] = createSignal(true);
 
   const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [success, setSuccess] = createSignal<string | null>(null);
 
   // Get avatar URL from OAuth identities
@@ -74,7 +75,7 @@ export default function UserProfile(props: UserProfileProps) {
         setNotifications(currentWsMembership.settings?.notifications ?? true);
       }
     } catch (err) {
-      setError(errorMessage(err, { action: "load" }));
+      setError(errorMessage(err, { action: "loadSettings" }));
     } finally {
       setLoading(false);
     }
@@ -120,7 +121,7 @@ export default function UserProfile(props: UserProfileProps) {
 
       setSuccess(t("success.personalSettingsSaved") || "Personal settings saved successfully");
     } catch (err) {
-      setError(errorMessage(err, { action: "save" }));
+      setError(errorMessage(err, { action: "saveSettings" }));
     } finally {
       setLoading(false);
     }
@@ -136,7 +137,11 @@ export default function UserProfile(props: UserProfileProps) {
       </header>
 
       <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
+        {(message) => (
+          <Alert class={styles.alert} details={message().details}>
+            {message().text}
+          </Alert>
+        )}
       </Show>
       <Show when={success()}>
         <div class={styles.success}>{success()}</div>

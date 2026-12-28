@@ -54,9 +54,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TableTable.tsx`: Table view with inline editing.
 - `Terms.module.css`: Styles for the Terms component.
 - `Terms.tsx`: Terms of Service page component.
-- `TransientFeedback.module.css`: Fixed live-region feedback styles for transient workspace operation failures.
-- `TransientFeedback.test.tsx`: Tests that transient operation feedback announces errors without entering layout flow.
-- `TransientFeedback.tsx`: Fixed live-region feedback for transient workspace operation failures.
+- `TransientFeedback.module.css`: In-flow feedback styles for workspace operation failures, below the workspace content.
+- `TransientFeedback.test.tsx`: Tests that operation feedback announces errors, can be dismissed, and keeps a failure with details until dismissed.
+- `TransientFeedback.tsx`: Live-region feedback for workspace operation failures: dismissed on a timer, or by the user when it has details.
 - `UserMenu.module.css`: Styles for the UserMenu component.
 - `UserMenu.tsx`: Dropdown menu for user profile and logout.
 - `UserProfile.module.css`: Styles for the UserProfile component.
