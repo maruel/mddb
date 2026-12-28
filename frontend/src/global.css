@@ -152,6 +152,17 @@ body {
 
   /* Motion scale. */
   --transition-fast: 0.15s ease;
+
+  /* Go Mode's ErrorDetails label and text box, in every host that renders it. */
+  --error-details-color: var(--c-text-muted);
+  --error-details-focus: var(--c-border-focus);
+  --error-details-text-color: var(--c-text);
+  --error-details-text-font-size: 0.75rem;
+  --error-details-text-background: var(--c-surface);
+  --error-details-text-border: none;
+  --error-details-text-radius: var(--radius-sm);
+  --error-details-text-max-height: 16rem;
+  --error-details-text-padding: var(--s-3);
 }
 
 :root[data-theme="dark"] {
