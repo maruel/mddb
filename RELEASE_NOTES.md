@@ -72,8 +72,8 @@
   may omit `Accept` to use each route's default, and JSON bodies still work without `Content-Type`.
   Embedded voice info and choices also return 406 if `Accept` excludes JSON.
 - Browser and Android voice need a gateway that serves v3. With `voice-gateway.mode = "external"`,
-  upgrade that gateway to the Go Mode release this mddb pins before or with mddb: a gateway from Go Mode v0.7.1 or
-  earlier serves only v2, and voice fails to connect to it.
+  upgrade that gateway to Go Mode v0.8.0 before or with mddb: a gateway from v0.7.1 or earlier serves only v2,
+  and voice fails to connect to it.
 - mddb serves only voice gateway v3: the embedded gateway no longer serves `/api/voicegateway/v2/voice/`.
   Go Mode Android APKs released before v3, v0.7.1 and earlier, fail voice until updated; update the app. To move another v2
   client to v3, switch the route prefix to `/api/voicegateway/v3/voice/` and open sessions on the
