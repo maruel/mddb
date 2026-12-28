@@ -108,9 +108,3 @@
   the app as their other failures do, with `Retry-After`: the page that started a sign-in or link shows "Too many
   sign-in attempts from this network. Wait a minute and try again.", and a verification link shows "Too many
   attempts from this network. Wait a minute and open the link again."
-
-## Documentation updates
-
-- Every guide page: replace the `/api/v1/` prefix of each API path with `/api/mddb/v1/`, such as the GitHub
-  webhook address `<base_url>/api/mddb/v1/webhooks/github` and the health check `/api/mddb/v1/health`.
-- Configuration guide: show each OAuth provider's redirect address as `<base_url>/auth/{provider}/callback`, such as `<base_url>/auth/google/callback`, wherever it lists `/api/v1/auth/oauth/{provider}/callback`.

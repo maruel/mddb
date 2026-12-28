@@ -293,6 +293,32 @@ test(
   },
 );
 
+test("device sign-in with a QR code", { tag: "@screenshot" }, async ({ page, takeScreenshot }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(() => localStorage.setItem("mddb_pwa_dismissed", "2026-03-01T00:00:00.000Z"));
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => route.abort());
+  // A fixed code repeats the QR code across runs; the interval outlasts the scene, so it never polls.
+  await page.route("**/api/devicelogin/v1/start", (route) =>
+    route.fulfill({
+      json: {
+        request_id: "docs-screenshot",
+        device_code: "docs-screenshot-device-code",
+        user_code: "BKTR-7MQX-4HWP",
+        verification_uri: "https://mddb.example.com/device",
+        verification_uri_complete: "https://mddb.example.com/device?user_code=BKTR-7MQX-4HWP",
+        expires_in: 600,
+        interval: 600,
+      },
+    }),
+  );
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Sign in with another device", exact: true }).click();
+  await expect(page.getByText("BKTR-7MQX-4HWP", { exact: true })).toBeVisible();
+  await expect(page.getByText("Expires in 10:00", { exact: true })).toBeVisible();
+  await settle(page);
+  await capturePair(page, "device-sign-in", takeScreenshot);
+});
+
 // Point the Go Mode manifest at this server's voice gateway and offer the scene's models, so the browser voice bar
 // appears.
 async function enableBrowserVoice(page: Page, baseURL: string, choices: VoiceChoicesResp) {
