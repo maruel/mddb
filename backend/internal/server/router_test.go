@@ -560,49 +560,53 @@ func (e *testEnv) publishWriteRate(t testing.TB, admin string, perMin int) {
 }
 
 // doJSON performs an HTTP request, decodes the JSON response, and returns the status code.
-// Body is always read and closed before returning.
+// It fails the test on error, so it must run on the test goroutine; use tryJSON elsewhere.
 func (e *testEnv) doJSON(t testing.TB, method, path string, body, response any, token string) int {
+	status, err := e.tryJSON(t.Context(), method, path, body, response, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+// tryJSON performs an HTTP request, decodes the JSON response, and returns the status code.
+// Body is always read and closed before returning.
+func (e *testEnv) tryJSON(ctx context.Context, method, path string, body, response any, token string) (int, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
 		if err != nil {
-			t.Fatalf("Marshal request body: %v", err)
+			return 0, fmt.Errorf("marshal request body: %w", err)
 		}
 		bodyReader = bytes.NewReader(data)
 	}
-
-	req, err := http.NewRequestWithContext(t.Context(), method, e.server.URL+path, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, e.server.URL+path, bodyReader)
 	if err != nil {
-		t.Fatalf("NewRequest: %v", err)
+		return 0, err
 	}
-
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-
 	resp, err := e.server.Client().Do(req)
 	if err != nil {
-		t.Fatalf("Do request: %v", err)
+		return 0, err
 	}
-
 	data, err := io.ReadAll(resp.Body)
 	if closeErr := resp.Body.Close(); closeErr != nil && err == nil {
 		err = closeErr
 	}
 	if err != nil {
-		t.Fatalf("ReadAll/Close: %v", err)
+		return 0, fmt.Errorf("read response: %w", err)
 	}
-
 	if response != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, response); err != nil {
-			t.Fatalf("Unmarshal response: %v\nBody: %s", err, string(data))
+			return 0, fmt.Errorf("unmarshal response: %w\nBody: %s", err, data)
 		}
 	}
-
-	return resp.StatusCode
+	return resp.StatusCode, nil
 }
 
 // wsInvite returns the acceptance of the admin's bearer invitation to ws.
@@ -2593,7 +2597,11 @@ func TestConcurrentRecordReplacements(t *testing.T) {
 	for _, value := range []string{"first", "second"} {
 		workers.Go(func() {
 			request := dto.UpdateRecordRequest{Data: map[string]any{"key": value}, ExpectedRevision: record.Revision, ExpectedSchemaRevision: node.SchemaRevision}
-			results <- env.doJSON(t, http.MethodPost, recordPath, request, nil, token)
+			status, err := env.tryJSON(t.Context(), http.MethodPost, recordPath, request, nil, token)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- status
 		})
 	}
 	workers.Wait()

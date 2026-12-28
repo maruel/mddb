@@ -74,6 +74,7 @@ func TestRootRepo(t *testing.T) {
 	}
 
 	t.Run("RunCommitRecovery", func(t *testing.T) {
+		t.Parallel()
 		t.Run("recovers pending snapshot without another mutation", func(t *testing.T) {
 			t.Parallel()
 

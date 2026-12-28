@@ -88,6 +88,7 @@ func TestServerHandler(t *testing.T) {
 		}
 	})
 	t.Run("UpdateConfig/error", func(t *testing.T) {
+		t.Parallel()
 		for _, failure := range []string{"invalid quotas", "invalid mixed fields", "save"} {
 			t.Run(failure, func(t *testing.T) {
 				t.Parallel()
