@@ -242,6 +242,57 @@ test("workspace members with a guest", { tag: "@screenshot" }, async ({ page, re
   await capturePair(page, "settings-members", takeScreenshot);
 });
 
+// The server refuses every workspace switch with a fixed request ID, as when an administrator removed the member
+// from the target workspace, so the Details text repeats across runs.
+async function refuseWorkspaceSwitch(page: Page) {
+  await page.route("**/api/mddb/v1/auth/switch-workspace", (route) =>
+    route.fulfill({
+      status: 403,
+      headers: { "X-Request-ID": "d5r8kq2m4x7c0" },
+      json: { error: { code: "FORBIDDEN", message: "User is not a member of this workspace" } },
+    }),
+  );
+}
+
+test("refused switch to a created workspace", { tag: "@screenshot" }, async ({ page, request, takeScreenshot }) => {
+  const demo = await openDemoWorkspace(page, request);
+  await refuseWorkspaceSwitch(page);
+  await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
+  await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
+  await page.getByTestId("create-workspace-button").click();
+  const dialog = page.getByRole("dialog", { name: "Create Workspace", exact: true });
+  await dialog.getByRole("textbox").fill("Design team");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toContainText("Could not switch workspace.");
+  await alert.getByText("Details", { exact: true }).click();
+  await expect(alert.getByText("Request ID: d5r8kq2m4x7c0")).toBeVisible();
+  await settleWorkspace(page);
+  await capturePair(page, "workspace-switch-refused", takeScreenshot);
+});
+
+test(
+  "failure notice for a refused workspace switch",
+  { tag: "@screenshot" },
+  async ({ page, request, takeScreenshot }) => {
+    const demo = await openDemoWorkspace(page, request);
+    const org = demo.client.org((await demo.client.getMe()).organization_id!);
+    await org.createWorkspace({ name: "Design team" });
+    await refuseWorkspaceSwitch(page);
+    // Reload so the sidebar lists the new workspace.
+    await page.goto(nodeUrl(demo.workspaceId, undefined, demo.launchPlanId));
+    await expect(page.getByTestId("wysiwyg-editor").getByText("Update the help center")).toBeVisible();
+    await page.getByRole("button", { name: "Other workspaces", exact: true }).click();
+    await page.getByRole("button", { name: "Design team", exact: true }).click();
+    const feedback = page.getByTestId("workspace-feedback");
+    await expect(feedback).toContainText("Could not switch workspace.");
+    await feedback.getByText("Details", { exact: true }).click();
+    await expect(feedback.getByText("Request ID: d5r8kq2m4x7c0")).toBeVisible();
+    await settleWorkspace(page);
+    await capturePair(page, "workspace-feedback", takeScreenshot);
+  },
+);
+
 // Point the Go Mode manifest at this server's voice gateway and offer the scene's models, so the browser voice bar
 // appears.
 async function enableBrowserVoice(page: Page, baseURL: string, choices: VoiceChoicesResp) {
