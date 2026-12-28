@@ -74,6 +74,11 @@ the script until it succeeds, and record the steps operators must apply in [RELE
 Then run `make fix`, `make verify`, `make test`, and `make test-e2e FILES=e2e/voice-context-health.spec.ts`, which
 checks browser and native voice recovery. Commit the updated `backend/frontend/dist`.
 
+## Node.js tools
+
+Run Node.js tools with `pnpm exec`, such as `pnpm exec tsc`. It uses the version that `devEngines` in `package.json`
+pins; `npx` refuses to run under any other.
+
 ## Python tools
 
 Run Python tools and repository scripts with `uv run --locked`.
