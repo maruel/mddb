@@ -5,6 +5,7 @@ import { createEffect } from "solid-js";
 import { cleanup, render } from "@solidjs/testing-library";
 import { expect, vi, waitFor } from "@tests/expect";
 import { sessionFromMe } from "@tests/session";
+import { wireResponse } from "@tests/wire";
 import type { UserResponse } from "@sdk/types.gen";
 import { I18nProvider } from "../i18n";
 import { AuthProvider, useAuth } from "./AuthContext";
@@ -14,8 +15,10 @@ const account = {
   email: "account-a@example.com",
   name: "Account A",
   session_id: "session-a",
-  settings: {},
-} as UserResponse;
+  settings: { theme: "system", language: "en" },
+  created: new Date(0),
+  modified: new Date(0),
+} satisfies UserResponse;
 const messages: Record<string, unknown>[] = [];
 // Queued /auth/me responses: served to identity probes in the order they arrive.
 let responses: Array<Response | Error> = [];
@@ -87,13 +90,13 @@ describe("AuthContext", () => {
   });
 
   it("re-reads a changed account or session in place", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     const epoch = currentAuth().identity();
     const published = messages.length;
-    responses.push(Response.json({ ...account, session_id: "session-b" }));
-    responses.push(Response.json({ ...account, id: "account-b", name: "Account B", session_id: "session-c" }));
+    responses.push(wireResponse({ ...account, session_id: "session-b" }));
+    responses.push(wireResponse({ ...account, id: "account-b", name: "Account B", session_id: "session-c" }));
 
     await currentAuth().refreshUser();
     await currentAuth().refreshUser();
@@ -114,7 +117,7 @@ describe("AuthContext", () => {
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     const published = messages.length;
     responses.push(Response.json({ error: { code: "UNAUTHORIZED", message: "gone" } }, { status: 401 }));
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     for (const expected of [null, "session-a"]) {
       // jsdom's StorageEvent is not global here; the listener reads only key and storageArea.
       window.dispatchEvent(
@@ -128,12 +131,12 @@ describe("AuthContext", () => {
   });
 
   it("re-reads an unchanged session without an identity change", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     const epoch = currentAuth().identity();
     const published = messages.length;
-    responses.push(Response.json({ ...account, name: "Renamed" }));
+    responses.push(wireResponse({ ...account, name: "Renamed" }));
 
     await currentAuth().refreshUser();
     expect(currentAuth().user()?.name).toBe("Renamed");
@@ -142,7 +145,7 @@ describe("AuthContext", () => {
   });
 
   it("re-reads a refused session as signed out in place", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     const published = messages.length;
@@ -154,12 +157,12 @@ describe("AuthContext", () => {
   });
 
   it("keeps the recovered account when revoking the browser session fails", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     vi.spyOn(console, "error").mockImplementation(() => {});
     logoutResponses.push(Response.json({ error: { code: "BAD_REQUEST", message: "revoke failed" } }, { status: 400 }));
-    responses.push(Response.json({ ...account, session_id: "session-b" }));
+    responses.push(wireResponse({ ...account, session_id: "session-b" }));
 
     await expect(currentAuth().logout()).rejects.toThrow("revoke failed");
     expect(currentAuth().ready()).toBe(true);
@@ -168,13 +171,13 @@ describe("AuthContext", () => {
   });
 
   it("restores an unchanged session after a failed revocation", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const published = messages.length;
     logoutResponses.push(Response.json({ error: { code: "BAD_REQUEST", message: "revoke failed" } }, { status: 400 }));
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
 
     await expect(currentAuth().logout()).rejects.toThrow("revoke failed");
     expect(currentAuth().ready()).toBe(true);
@@ -183,12 +186,12 @@ describe("AuthContext", () => {
   });
 
   it("adopts a different account after a failed revocation", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     vi.spyOn(console, "error").mockImplementation(() => {});
     logoutResponses.push(Response.json({ error: { code: "BAD_REQUEST", message: "revoke failed" } }, { status: 400 }));
-    responses.push(Response.json({ ...account, id: "account-b", session_id: "session-b" }));
+    responses.push(wireResponse({ ...account, id: "account-b", session_id: "session-b" }));
 
     await expect(currentAuth().logout()).rejects.toThrow("revoke failed");
     expect(currentAuth().ready()).toBe(true);
@@ -197,7 +200,7 @@ describe("AuthContext", () => {
   });
 
   it("settles signed out when revocation recovery is unreachable", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -210,7 +213,7 @@ describe("AuthContext", () => {
   });
 
   it("settles signed out when revocation fails and no cookie identity resolves", async () => {
-    responses.push(Response.json(account));
+    responses.push(wireResponse(account));
     mount();
     await waitFor(() => expect(currentAuth().ready()).toBe(true));
     vi.spyOn(console, "error").mockImplementation(() => {});

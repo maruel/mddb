@@ -416,7 +416,7 @@ describe("Auth", () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("An unexpected error occurred.");
+      expect(screen.getByRole("alert").textContent).toBe("Could not reach the server. Check your connection.");
     });
 
     expect(mockOnLogin).not.toHaveBeenCalled();

@@ -1,6 +1,7 @@
 // End-to-end coverage for responsive workspace and settings sidebar behavior.
 
 import { createClient, expect, registerUser, test, gotoWithSession, waitForAnimations } from "./helpers";
+import { wireJSON } from "../frontend/tests/wire";
 import { OrgRoleMember } from "../sdk/mddb/ts/v1/types.gen";
 
 test.describe("Responsive shell", () => {
@@ -114,7 +115,7 @@ test.describe("Responsive shell", () => {
     const { token } = await registerUser(request, "responsive-first-workspace");
     const client = createClient(request, token);
     await client.createOrganization({ name: "First Workspace Dialog Org" });
-    const firstWorkspaceUser: Record<string, unknown> = { ...(await client.getMe()) };
+    const firstWorkspaceUser = wireJSON(await client.getMe()) as Record<string, unknown>;
     delete firstWorkspaceUser.workspace_id;
     delete firstWorkspaceUser.workspace_name;
     delete firstWorkspaceUser.workspace_role;

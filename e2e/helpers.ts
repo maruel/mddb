@@ -69,6 +69,8 @@ export async function installAuthBridge(target: Page | BrowserContext, options: 
 }
 
 // Helper to create a typed API client from Playwright's request context
+// TODO: Use validatedClient(createApiClient, fetchFn) and catch InvalidResponseError once @gomodedev/gomode ships a
+// compiled web/Errors export Playwright can import; then delete the TypeError and SyntaxError branches.
 export function createClient(request: APIRequestContext, token?: string): APIClient {
   const fetchFn: FetchFn = async (url, init) => {
     const headers = new Headers(init?.headers);
@@ -142,11 +144,14 @@ export async function registerUser(request: APIRequestContext, prefix: string) {
         password: "testpassword123",
         name: `${prefix} Test User`,
       });
-      if (!auth || typeof auth.token !== "string" || !auth.token.trim()) {
-        throw new Error("Registration returned no usable token");
-      }
+      if (!auth.token.trim()) throw new Error("Registration returned no usable token");
       return { email, token: auth.token };
     } catch (err) {
+      // The SDK throws TypeError when a successful answer does not match AuthResponse.
+      if (err instanceof TypeError) {
+        // eslint-disable-next-line preserve-caught-error -- validation errors can quote private response data.
+        throw new Error("Registration returned no usable token");
+      }
       if (err instanceof SyntaxError) {
         // eslint-disable-next-line preserve-caught-error -- JSON parser errors can quote private response data.
         throw new Error("Registration returned invalid JSON");

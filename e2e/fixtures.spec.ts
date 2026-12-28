@@ -41,7 +41,10 @@ const fixtureTest = test.extend<{ fixtureAPI: FixtureAPI }>({
 });
 
 fixtureTest("same-prefix registrations remain distinct when the clock does not advance", async ({ fixtureAPI }) => {
-  fixtureAPI.replies.push({ status: 200, body: { token: "first" } }, { status: 200, body: { token: "second" } });
+  fixtureAPI.replies.push(
+    { status: 200, body: { token: "first", user: null } },
+    { status: 200, body: { token: "second", user: null } },
+  );
   const now = Date.now;
   Date.now = () => 1234567890000;
   try {
@@ -55,7 +58,7 @@ fixtureTest("same-prefix registrations remain distinct when the clock does not a
   }
 });
 
-for (const body of [{}, { token: "" }, { token: 17 }, null]) {
+for (const body of [{}, { token: "", user: null }, { token: 17, user: null }, null]) {
   fixtureTest(`registration rejects unusable success payload ${JSON.stringify(body)}`, async ({ fixtureAPI }) => {
     fixtureAPI.replies.push({ status: 200, body });
     await expect(registerUser(fixtureAPI.request, "invalid")).rejects.toThrow(/registration.*token/i);
@@ -69,7 +72,7 @@ fixtureTest("registration retains its identity across a bounded rate-limit retry
       status: 429,
       body: { error: { code: "RATE_LIMITED", message: "Try later" }, details: { retry_after_seconds: 0 } },
     },
-    { status: 200, body: { token: "registered" } },
+    { status: 200, body: { token: "registered", user: null } },
   );
   await registerUser(fixtureAPI.request, "retry");
   expect(fixtureAPI.calls).toHaveLength(2);

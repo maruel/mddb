@@ -2,6 +2,8 @@
 
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
+import { organizationResponse, workspaceResponse } from "@tests/responses";
+import { wireResponse } from "@tests/wire";
 import { createApiClient, type FetchFn } from "@sdk/api.gen";
 import {
   OrgRoleMember,
@@ -91,15 +93,15 @@ function setupApi(initial: { organization: boolean; workspace: boolean; member: 
     if (url === "/api/mddb/v1/auth/me") body = currentUser();
     else if (url === "/api/mddb/v1/organizations" && method === "POST") {
       organization = true;
-      body = { id: "org-1" };
+      body = organizationResponse("org-1", names.organization);
     } else if (url === "/api/mddb/v1/organizations/org-1/workspaces" && method === "POST") {
       workspace = true;
-      body = { id: "ws-1" };
+      body = workspaceResponse("ws-1", "org-1", names.workspace);
     } else if (url === "/api/mddb/v1/auth/switch-workspace" && method === "POST") {
       activeWorkspaceId = (JSON.parse(String(init?.body)) as { ws_id: string }).ws_id;
       body = { user: currentUser() };
     } else throw new Error(`Unexpected request: ${method} ${url}`);
-    return { ok: true, json: async () => body } as Response;
+    return wireResponse(body);
   };
   return { api: createApiClient(fetchFn), requests, user: currentUser() };
 }

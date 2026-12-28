@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi, waitFor } from "@tests/expect";
+import { organizationResponse, workspaceResponse } from "@tests/responses";
 import { wireResponse } from "@tests/wire";
 import { sessionFromMe } from "@tests/session";
 import { FetchRoutes } from "@tests/fetchRoutes";
@@ -30,15 +31,6 @@ const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, "servic
 
 let routes: FetchRoutes;
 
-function jsonResponse(body: unknown, ok = true): Response {
-  return {
-    ok,
-    status: ok ? 200 : 401,
-    headers: new Headers({ "content-type": "application/json" }),
-    json: () => Promise.resolve(body),
-  } as unknown as Response;
-}
-
 // Answers a request no route serves as the server does: signed out for /auth/me, otherwise not found.
 function notFound(url: string): Response {
   const unauthenticated = url.endsWith("/auth/me");
@@ -53,10 +45,14 @@ function notFound(url: string): Response {
   );
 }
 
+// Answers with respond's Response, or with its body, which may arrive later, as the server writes it.
 function respondWith(respond: (url: string, init?: RequestInit) => unknown) {
-  return (url: string, init?: RequestInit) => {
+  return (url: string, init?: RequestInit): Response | Promise<Response> => {
     const response = respond(url, init);
-    return response instanceof Response ? response : jsonResponse(response);
+    if (response instanceof Response) return response;
+    if (response instanceof Promise)
+      return response.then((body: unknown) => (body instanceof Response ? body : wireResponse(body)));
+    return wireResponse(response);
   };
 }
 
@@ -386,7 +382,11 @@ describe("App", () => {
         const count = routes.calls.length;
         auth.login({ ...mockUser, id: "replacement", session_id: "session-B" });
         resolveOperation(
-          operation === "switch" ? { user: { ...initial, workspace_id: "ws-old" } } : { id: "created-old" },
+          operation === "switch"
+            ? { user: { ...initial, workspace_id: "ws-old" } }
+            : operation === "organization"
+              ? organizationResponse("created-old", "Old org")
+              : workspaceResponse("created-old", "org-1", "Old workspace"),
         );
         await pending;
         expect(auth.user()?.id).toBe("replacement");
@@ -505,7 +505,7 @@ describe("App", () => {
       });
       apiGet("/api/mddb/v1/auth/me", () => userResponse);
       stubWorkspace();
-      api("POST", "/api/mddb/v1/auth/browser/logout", () => ({}));
+      api("POST", "/api/mddb/v1/auth/browser/logout", () => ({ ok: true }));
 
       renderWithI18n(() => <App />);
       expect(postMessage).not.toHaveBeenCalledWith(JSON.stringify({ authChanged: true, nativeAccess: true }));
@@ -724,11 +724,11 @@ describe("App", () => {
       );
       api("POST", "/api/mddb/v1/organizations", () => {
         orgCreated = true;
-        return { id: "new-org-1", name: "Test's Organization" };
+        return organizationResponse("new-org-1", "Test's Organization");
       });
       api("POST", "/api/mddb/v1/organizations/new-org-1/workspaces", () => {
         workspaceCreated = true;
-        return { id: "new-ws-1", name: "Test's Workspace" };
+        return workspaceResponse("new-ws-1", "new-org-1", "Test's Workspace");
       });
       api("POST", "/api/mddb/v1/auth/switch-workspace", () => ({ user: userAfterWorkspaceCreation }));
       apiGet(/\/nodes\/0\/children$/, () => ({ nodes: mockNodes }));

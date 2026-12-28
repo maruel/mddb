@@ -1,5 +1,7 @@
 // Tests transport retry timing, cancellation, and UI write correlation across retries and independent MCP calls.
 
+import { nodeResponse } from "@tests/responses";
+import { wireResponse } from "@tests/wire";
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { createApi, createAuthFetch, isLocalWriteRequest, localWriteHeaders } from "./useApi";
@@ -110,7 +112,7 @@ describe("UI write request IDs", () => {
         attempted();
         return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
       }
-      return Response.json({ modified: seen.length });
+      return wireResponse({ node: nodeResponse({ id: "node", modified: new Date(seen.length * 1000) }) });
     });
     vi.stubGlobal("fetch", fetch);
     const api = createApi();
@@ -135,7 +137,7 @@ describe("UI write request IDs", () => {
       "fetch",
       vi.fn<typeof globalThis.fetch>(async (_url, init) => {
         seen.push(new Headers(init?.headers));
-        return Response.json({});
+        return wireResponse(nodeResponse({ id: "node" }));
       }),
     );
     await createApi().ws("workspace").getNode("node");

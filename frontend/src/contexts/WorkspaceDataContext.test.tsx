@@ -1,5 +1,6 @@
 // Tests shared workspace preparation, canonical readiness, request retirement, and stage-aware retry.
 
+import { organizationResponse, workspaceResponse } from "@tests/responses";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { render, cleanup } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
@@ -608,9 +609,9 @@ describe("WorkspaceDataContext", () => {
         if (init.signal) provisioningSignals.push(init.signal);
         if (url.endsWith("/organizations")) {
           user = { ...user, organizations: [{ ...account.organizations![0]!, role: OrgRoleOwner }] };
-          return wireResponse({ id: "org" });
+          return wireResponse(organizationResponse("org", "Organization"));
         }
-        if (url.endsWith("/workspaces")) return wireResponse({ id: "workspace" });
+        if (url.endsWith("/workspaces")) return wireResponse(workspaceResponse("workspace", "org", "Workspace"));
         if (url.endsWith("/switch-workspace")) {
           user = { ...account, workspace_role: WSRoleAdmin };
           return wireResponse({ user });

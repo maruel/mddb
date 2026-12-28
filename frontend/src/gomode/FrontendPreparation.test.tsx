@@ -5,6 +5,7 @@ import { cleanup, render } from "@solidjs/testing-library";
 import { expect, vi, waitFor } from "@tests/expect";
 import { sessionFromMe } from "@tests/session";
 import type { UserResponse } from "@sdk/types.gen";
+import { wireResponse } from "@tests/wire";
 import { WSRoleViewer } from "@sdk/types.gen";
 import { WorkspaceDataProvider } from "../contexts/WorkspaceDataContext";
 import { WorkspaceNavigationProvider } from "../contexts/WorkspaceNavigationContext";
@@ -14,7 +15,15 @@ import { HostModeProvider, useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { GoModeProvider, useGoMode } from "./GoMode";
 import { I18nProvider } from "../i18n";
 
-const account = { id: "account-a", session_id: "session-a", name: "Account A", settings: {} } as UserResponse;
+const account = {
+  id: "account-a",
+  email: "account-a@example.com",
+  session_id: "session-a",
+  name: "Account A",
+  settings: { theme: "system", language: "en" },
+  created: new Date(0),
+  modified: new Date(0),
+} satisfies UserResponse;
 const messages: Record<string, unknown>[] = [];
 const readiness: Array<{ document: string; token: string; ready: boolean; tools: unknown[] }> = [];
 let responses: Array<Promise<UserResponse>> = [];
@@ -81,10 +90,11 @@ describe("FrontendPreparation", () => {
       if (identity) {
         const response = responses.shift();
         if (!response) throw new Error("No cookie identity response queued");
-        const me = new Response(JSON.stringify(await response), { headers: { "Content-Type": "application/json" } });
+        const me = wireResponse(await response);
         return identity[1] === "session" ? sessionFromMe(me) : me;
       }
       if (url.endsWith("/nodes/0/children")) return Response.json({ nodes: [] });
+      if (url.endsWith("/auth/browser/logout")) return Response.json({ ok: true });
       return new Response("{}", { headers: { "Content-Type": "application/json" } });
     });
   });

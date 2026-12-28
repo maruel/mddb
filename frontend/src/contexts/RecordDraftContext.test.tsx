@@ -86,8 +86,23 @@ describe("RecordDraftContext", () => {
 
   it("reports a failed replacement as a failed save", async () => {
     routes.table({
-      [`GET ${TABLE}/records/record`]: () => wireResponse({ id: "record", data: { Name: "Theirs" }, revision: "r1" }),
-      [`GET ${TABLE}`]: () => wireResponse({ schema_revision: "s1" }),
+      [`GET ${TABLE}/records/record`]: () =>
+        wireResponse({
+          id: "record",
+          data: { Name: "Theirs" },
+          revision: "r1",
+          created: new Date(1000),
+          modified: new Date(1000),
+        }),
+      [`GET ${TABLE}`]: () =>
+        wireResponse({
+          id: "table",
+          title: "Table",
+          properties: [],
+          schema_revision: "s1",
+          created: new Date(1000),
+          modified: new Date(1000),
+        }),
       [`POST ${TABLE}/records/record`]: notFound,
     });
     const drafts = mount();

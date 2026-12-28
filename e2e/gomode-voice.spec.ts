@@ -134,7 +134,7 @@ for (const external of [true, false]) {
     await page.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
     await ticket;
     await expect(page.getByRole("region", { name: "Voice assistant", exact: true }).getByRole("alert")).toHaveText(
-      "Voice connection failed. The service is unavailable. Try again later.",
+      /^Voice connection failed\. The service is unavailable\. Try again later\.Details/,
     );
   });
 }

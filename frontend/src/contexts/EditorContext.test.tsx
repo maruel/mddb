@@ -511,17 +511,19 @@ describe("EditorContext", () => {
         expect(editor.externalChange()).toBe(false);
         editor.handleTitleChange("Typed title");
         editor.handleContentChange("Typed body");
+        const times = { created: new Date(1000), modified: new Date(1000) };
         const releaseSchema = async () => {
           schema.resolve(
             wireResponse(
               removed
-                ? { id: "one", title: "Remote title", properties: [], schema_revision: "" }
+                ? { id: "one", title: "Remote title", properties: [], schema_revision: "", ...times }
                 : {
                     id: "one",
                     title: "Remote title",
                     properties: [{ name: "Remote", type: "text" }],
                     views: [],
                     schema_revision: "after",
+                    ...times,
                   },
             ),
           );

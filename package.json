@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@gomodedev/gomode": "github:gomodedev/gomode#b632682141d4af1c710948c4fcce1f56bfab69b7",
+    "@gomodedev/gomode": "github:gomodedev/gomode#ae5b14f32d434c9346a2e6855d73a48250f5e3d6",
     "@solid-primitives/i18n": "2.2.1",
     "@solidjs/router": "1.0.3",
     "dompurify": "3.5.0",

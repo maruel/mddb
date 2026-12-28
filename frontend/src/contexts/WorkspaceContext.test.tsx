@@ -6,7 +6,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { cleanup, render } from "@solidjs/testing-library";
 import { Router, Route, useLocation, useNavigate } from "@solidjs/router";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
-import type { NodeResponse, UserResponse } from "@sdk/types.gen";
+import type { GetTableSchemaResponse, NodeResponse, UserResponse } from "@sdk/types.gen";
 import { WSRoleViewer } from "@sdk/types.gen";
 import { expect, vi, waitFor } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
@@ -44,6 +44,16 @@ const account: UserResponse = {
   ],
   settings: { theme: "system", language: "en" },
 };
+// A table schema answer with the fields that fields leave out.
+const tableSchema = (fields: Partial<GetTableSchemaResponse>): GetTableSchemaResponse => ({
+  id: "one",
+  title: "one",
+  properties: [],
+  schema_revision: "",
+  created: new Date(1000),
+  modified: new Date(1000),
+  ...fields,
+});
 const node = (id: string): NodeResponse => ({
   id,
   title: id,
@@ -138,14 +148,25 @@ async function mount(ready: boolean) {
   await waitFor(() => expect(auth.user()?.workspace_id).toBe("workspace"));
   if (ready) await waitFor(() => expect(data.ready()).toBe(true));
 }
+// Queues a reply for id whose body starts streaming when read, then holds until resolved or rejected.
 function body(id: string) {
   const pending = Promise.withResolvers<NodeResponse>();
   const started = Promise.withResolvers<void>();
-  const response = wireResponse({});
-  vi.spyOn(response, "json").mockImplementation(() => {
-    started.resolve();
-    return pending.promise;
-  });
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        started.resolve();
+        try {
+          controller.enqueue(new Uint8Array(await wireResponse(await pending.promise).arrayBuffer()));
+          controller.close();
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const response = new Response(stream, { headers: { "Content-Type": "application/json" } });
   replies.set(id, [...(replies.get(id) ?? []), response]);
   return { ...pending, started: started.promise };
 }
@@ -178,7 +199,7 @@ describe("WorkspaceContext", () => {
       }
       if (url.endsWith("/children"))
         return childResponses.shift() ?? wireResponse({ nodes: [{ ...node("child"), parent_id: "one" }] });
-      if (init?.method === "POST") return wireResponse({});
+      if (init?.method === "POST") return wireResponse({ ok: true });
       if (!url.includes("/nodes/")) {
         return routes.unexpected(url, init);
       }
@@ -1295,20 +1316,22 @@ describe("WorkspaceContext", () => {
     await workspace.loadNode("one", { refresh: false });
     const document = workspace.selectedDocument();
     replies.set("table", [
-      wireResponse({
-        id: "one",
-        title: "New table title",
-        properties: [{ name: "Remote", type: "text" }],
-        views: [],
-        schema_revision: "new-schema",
-      }),
+      wireResponse(
+        tableSchema({
+          id: "one",
+          title: "New table title",
+          properties: [{ name: "Remote", type: "text" }],
+          views: [],
+          schema_revision: "new-schema",
+        }),
+      ),
     ]);
     await workspace.refreshTableSchema();
     expect(workspace.selectedNodeData()?.schema_revision).toBe("new-schema");
     expect(workspace.selectedNodeData()?.title).toBe("New table title");
     expect(workspace.selectedDocument()).toBe(document);
     expect(workspace.selectedNodeData()?.has_table).toBe(true);
-    replies.set("table", [wireResponse({ id: "one", title: "one", properties: [], schema_revision: "" })]);
+    replies.set("table", [wireResponse(tableSchema({ id: "one", title: "one", properties: [], schema_revision: "" }))]);
     await workspace.refreshTableSchema();
     expect(workspace.selectedNodeData()?.has_table).toBe(false);
     expect(workspace.selectedNodeData()?.properties).toEqual([]);
@@ -1319,7 +1342,7 @@ describe("WorkspaceContext", () => {
     const request = requests.at(-1)!;
     await workspace.loadNode("two", { refresh: false });
     await waitFor(() => expect(request.stopped).toBe(true));
-    pending.resolve(wireResponse({ id: "one", title: "obsolete", schema_revision: "obsolete" }));
+    pending.resolve(wireResponse(tableSchema({ id: "one", title: "obsolete", schema_revision: "obsolete" })));
     await refresh;
     expect(workspace.selectedNodeData()?.id).toBe("two");
     expect(workspace.selectedNodeData()?.schema_revision).not.toBe("obsolete");
@@ -1343,13 +1366,15 @@ describe("WorkspaceContext", () => {
     expect(request).toBeDefined();
     expect(request!.signal.aborted).toBe(false);
     schemaRead.resolve(
-      wireResponse({
-        id: "one",
-        title: "one",
-        properties: [{ name: "Recovered", type: "text" }],
-        views: [],
-        schema_revision: "after",
-      }),
+      wireResponse(
+        tableSchema({
+          id: "one",
+          title: "one",
+          properties: [{ name: "Recovered", type: "text" }],
+          views: [],
+          schema_revision: "after",
+        }),
+      ),
     );
     await waitFor(() => expect(workspace.selectedNodeData()?.schema_revision).toBe("after"));
     rootRead.resolve(wireResponse({ nodes: initial() }));

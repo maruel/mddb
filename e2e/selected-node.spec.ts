@@ -9,6 +9,7 @@ import {
   waitForWorkspace,
   pauseBrowserClock,
 } from "./helpers";
+import { wireJSON } from "../frontend/tests/wire";
 import { gate } from "./gomode-fixtures";
 
 test("a deep-linked document survives delayed root preparation failure and retry", async ({ page, request }) => {
@@ -139,7 +140,7 @@ test("same-node refresh preserves manual ancestor collapse through path completi
   await page.route(`**/nodes/${parent.id}`, async (route) => {
     requested.resolve();
     await release.promise;
-    await route.fulfill({ json: { ...ancestor, title: "Completed ancestor" } });
+    await route.fulfill({ json: wireJSON({ ...ancestor, title: "Completed ancestor" }) });
   });
   await ws.updatePage(child.id, {
     expected_revision: (await ws.getNode(child.id)).revision ?? "",
@@ -183,9 +184,9 @@ test("returning to a selected node resumes cancelled ancestry without resetting 
     if (parentReads === 1) {
       parentRequested.resolve();
       await releaseParent.promise;
-      await route.fulfill({ json: ancestor });
+      await route.fulfill({ json: wireJSON(ancestor) });
       oldParentCompleted.resolve();
-    } else await route.fulfill({ json: ancestor });
+    } else await route.fulfill({ json: wireJSON(ancestor) });
   });
   await page.route(`**/nodes/${target.id}`, async (route) => {
     const response = await route.fetch();
