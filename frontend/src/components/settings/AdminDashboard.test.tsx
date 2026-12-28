@@ -41,7 +41,8 @@ const detail: AdminServerDetail = {
 };
 
 function renderDashboard(resp: AdminServerDetail) {
-  const api = createApi(undefined, "A");
+  // Spy on a plain copy: the validated client resolves each call on a fresh client, which a spy would not reach.
+  const api = { ...createApi(undefined, "A") };
   vi.spyOn(api, "getServerDetail").mockResolvedValue(resp);
   const auth: AuthContextValue = {
     frontendIdentity: () => null,

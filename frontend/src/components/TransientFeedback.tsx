@@ -1,9 +1,10 @@
 // Live-region feedback for workspace operation failures: dismissed on a timer, or by the user when it has details.
 
-import { createEffect, on, onCleanup, Show } from "solid-js";
+import { createEffect, on, onCleanup } from "solid-js";
+import { ErrorDetails } from "@gomodedev/gomode/web/ErrorDetails";
 import { useI18n } from "../i18n";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
-import { ErrorDetails, IconButton } from "./shared";
+import { IconButton } from "./shared";
 import styles from "./TransientFeedback.module.css";
 
 const DISMISS_AFTER_MS = 8_000;
@@ -16,7 +17,7 @@ interface TransientFeedbackProps {
 }
 
 export function TransientFeedback(props: TransientFeedbackProps) {
-  const { t } = useI18n();
+  const { t, errorMessages } = useI18n();
   let dismissTimer: number | undefined;
 
   const clearDismissTimer = () => {
@@ -52,7 +53,7 @@ export function TransientFeedback(props: TransientFeedbackProps) {
       >
         <CloseIcon aria-hidden="true" />
       </IconButton>
-      <Show when={props.details}>{(details) => <ErrorDetails details={details()} />}</Show>
+      <ErrorDetails details={props.details} messages={errorMessages()} />
     </div>
   );
 }

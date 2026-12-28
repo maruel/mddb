@@ -27,7 +27,9 @@ import { createVoiceFocusPublisher } from "./voiceFocus";
 import styles from "./GoMode.module.css";
 import type { WorkspaceEvent } from "@sdk/types.gen";
 import type { UpdateVoiceFocusRequest } from "@sdk/types.gen";
-import { createAuthFetch, validatedApiClient } from "../useApi";
+import { createApiClient } from "@sdk/api.gen";
+import { validatedClient } from "@gomodedev/gomode/web/Errors";
+import { createAuthFetch } from "../useApi";
 
 interface GoModeContextValue {
   preparation: Accessor<FrontendPreparationScope | null>;
@@ -64,7 +66,7 @@ export const GoModeProvider: ParentComponent = (props) => {
       const workspaceId = user()?.workspace_id;
       const authFetch = createAuthFetch(undefined, user()?.session_id);
       // Keep the client bound to this lease's workspace and cookie session.
-      const workspace = workspaceId ? validatedApiClient(authFetch).ws(workspaceId) : null;
+      const workspace = workspaceId ? validatedClient(createApiClient, authFetch).ws(workspaceId) : null;
       const updateFocus = workspace
         ? (request: UpdateVoiceFocusRequest, signal: AbortSignal) => workspace.updateVoiceFocus(request, signal)
         : null;

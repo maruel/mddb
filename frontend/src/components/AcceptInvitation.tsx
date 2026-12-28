@@ -2,10 +2,11 @@
 
 import { createResource, createSignal, createMemo, createEffect, on, Match, Show, Switch } from "solid-js";
 import { useLocation, useNavigate, useParams, useSearchParams, A } from "@solidjs/router";
-import { CauseError, type ErrorMessage, fetchServer } from "@gomodedev/gomode/web/Errors";
+import { CauseError, type ErrorMessage, fetchServer, validatedClient } from "@gomodedev/gomode/web/Errors";
 import { ErrorCodeQuotaExceeded, type UserResponse } from "@sdk/types.gen";
 import { useNavigationError } from "../hooks/useNavigationError";
-import { APIError, validatedApiClient } from "../useApi";
+import { APIError } from "../useApi";
+import { createApiClient } from "@sdk/api.gen";
 import { useAuth, useAuthScope } from "../contexts";
 import { useI18n } from "../i18n";
 import { workspaceUrl, invitationReturnPath } from "../utils/urls";
@@ -13,7 +14,7 @@ import Auth from "./Auth";
 import { Alert, Button } from "./shared";
 import styles from "./AcceptInvitation.module.css";
 
-const publicApi = validatedApiClient(fetchServer);
+const publicApi = validatedClient(createApiClient, fetchServer);
 
 // Reports a claim refused because an organization or workspace is full.
 function capacityRefusal(err: unknown): boolean {

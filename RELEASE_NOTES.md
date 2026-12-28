@@ -25,6 +25,7 @@
   name and message. A failed workspace save, move, or load notice now sits below the page instead of
   over its controls and names what failed, such as "Could not move the page."; a notice that has details stays
   until it is closed and shows the same **Details**, and other notices still close after a few seconds.
+  **Details** shows at most 2000 characters.
 - A failed browser navigation, such as an OAuth sign-in, an account link, or an email verification link, now returns
   with one query parameter, `error=<code>`, in place of `oauth_error=` and `verify_error=`. These redirects now use
   `303 See Other` to a path on the same host. A sign-in from `/verify-email` returns to `/verify-email?resend=1`,

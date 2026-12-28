@@ -7,6 +7,7 @@ import { cleanup, render, screen } from "@solidjs/testing-library";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
 import { EventSourceProvider, PageRevisionProvider, useEventSource } from "./EventSourceContext";
 import type { ServerEvent, UserResponse } from "@sdk/types.gen";
+import { InvalidResponseError } from "@gomodedev/gomode/web/Errors";
 import { createApi, localWriteHeaders } from "../useApi";
 
 const testUser: UserResponse = {
@@ -88,7 +89,11 @@ class MockEventSource {
   }
 
   message(payload: unknown) {
-    this.listeners.get("message")?.(new MessageEvent("message", { data: JSON.stringify(payload) }));
+    this.raw(JSON.stringify(payload));
+  }
+
+  raw(data: string) {
+    this.listeners.get("message")?.(new MessageEvent("message", { data }));
   }
 
   open() {
@@ -331,7 +336,7 @@ describe("EventSourceProvider", () => {
     expect(screen.getByTestId("latest-modified")).toHaveTextContent("123456");
   });
 
-  it("rejects a workspace event that does not match its schema", (t) => {
+  it("reports a malformed workspace event as an invalid answer and keeps the stream", (t) => {
     vi.stubGlobal("EventSource", MockEventSource);
     const logged = t.mock.method(console, "error", () => undefined);
     render(() => (
@@ -345,8 +350,12 @@ describe("EventSourceProvider", () => {
     ));
     const source = MockEventSource.instances[0]!;
     source.message({ type: "node_updated", node_id: "node-1", actor_id: "user-2", modified: "yesterday" });
+    source.raw("{not json");
     expect(screen.getByTestId("latest-event").textContent).toBe("");
-    expect(logged.mock.callCount()).toBe(1);
+    expect(logged.mock.calls.map((c) => c.arguments.at(-1))).toEqual([
+      expect.any(InvalidResponseError),
+      expect.any(InvalidResponseError),
+    ]);
     source.workspace("user-2", null);
     expect(screen.getByTestId("latest-event")).toHaveTextContent("user-2");
   });

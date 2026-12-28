@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DeviceLoginCode, DeviceLoginRequest } from "@gomodedev/gomode/web/DeviceLogin";
+import { InvalidResponseError, validatedClient } from "@gomodedev/gomode/web/Errors";
 import { APIError, createApiClient, type APIClient, type FetchFn } from "../sdk/mddb/ts/v1/api.gen";
 import type { WorkspaceRole } from "../sdk/mddb/ts/v1/types.gen";
 
@@ -68,9 +69,8 @@ export async function installAuthBridge(target: Page | BrowserContext, options: 
   }, options);
 }
 
-// Helper to create a typed API client from Playwright's request context
-// TODO: Use validatedClient(createApiClient, fetchFn) and catch InvalidResponseError once @gomodedev/gomode ships a
-// compiled web/Errors export Playwright can import; then delete the TypeError and SyntaxError branches.
+// Helper to create a typed API client from Playwright's request context; an answer that fails the client's
+// validation rejects with InvalidResponseError.
 export function createClient(request: APIRequestContext, token?: string): APIClient {
   const fetchFn: FetchFn = async (url, init) => {
     const headers = new Headers(init?.headers);
@@ -100,7 +100,7 @@ export function createClient(request: APIRequestContext, token?: string): APICli
     }
   };
 
-  return createApiClient(fetchFn);
+  return validatedClient(createApiClient, fetchFn);
 }
 
 // Installs a normal API-issued credential as the host cookie for unrelated UI
@@ -147,14 +147,9 @@ export async function registerUser(request: APIRequestContext, prefix: string) {
       if (!auth.token.trim()) throw new Error("Registration returned no usable token");
       return { email, token: auth.token };
     } catch (err) {
-      // The SDK throws TypeError when a successful answer does not match AuthResponse.
-      if (err instanceof TypeError) {
-        // eslint-disable-next-line preserve-caught-error -- validation errors can quote private response data.
+      if (err instanceof InvalidResponseError) {
+        // eslint-disable-next-line preserve-caught-error -- validation and parser errors can quote private response data.
         throw new Error("Registration returned no usable token");
-      }
-      if (err instanceof SyntaxError) {
-        // eslint-disable-next-line preserve-caught-error -- JSON parser errors can quote private response data.
-        throw new Error("Registration returned invalid JSON");
       }
       if (!(err instanceof APIError)) throw err;
       if (err.status !== 429 || attempt === maxAttempts) {

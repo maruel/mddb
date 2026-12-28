@@ -24,8 +24,9 @@ it("a late revoke never refetches under replacement-session authority", async ()
   };
   const [user, setUser] = createSignal<UserResponse | null>(account);
   const [identity, setIdentity] = createSignal(1);
-  const apiA = createApi(undefined, "A");
-  const apiB = createApi(undefined, "B");
+  // Spy on a plain copy: the validated client resolves each call on a fresh client, which a spy would not reach.
+  const apiA = { ...createApi(undefined, "A") };
+  const apiB = { ...createApi(undefined, "B") };
   const row: SessionResponse = {
     id: "other",
     expires_at: new Date(2000000000 * 1000),

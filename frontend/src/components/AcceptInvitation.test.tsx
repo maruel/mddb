@@ -115,7 +115,8 @@ describe("AcceptInvitation", () => {
   });
 
   it("retries workspace opening without accepting an already-consumed invitation again", async () => {
-    const api = createApi(undefined, "session");
+    // Spy on a plain copy: the validated client resolves each call on a fresh client, which a spy would not reach.
+    const api = { ...createApi(undefined, "session") };
     const accept = vi
       .spyOn(api, "acceptWSInvitation")
       .mockResolvedValueOnce(granted)
@@ -135,7 +136,7 @@ describe("AcceptInvitation", () => {
   });
 
   it("reconciles access after a lost acceptance response before retrying workspace opening", async () => {
-    const api = createApi(undefined, "session");
+    const api = { ...createApi(undefined, "session") };
     const accept = vi.spyOn(api, "acceptWSInvitation").mockRejectedValue(new NetworkRequestError("Connection lost"));
     const reconcile = vi.spyOn(api, "getMe").mockResolvedValue(granted);
     const open = vi.spyOn(api, "switchWorkspace").mockResolvedValue({ user: granted });
@@ -150,7 +151,7 @@ describe("AcceptInvitation", () => {
   });
 
   it("reports a committed organization separately and retries an incomplete workspace grant", async () => {
-    const api = createApi(undefined, "session");
+    const api = { ...createApi(undefined, "session") };
     const partial = { ...initial, organizations: granted.organizations };
     const accept = vi
       .spyOn(api, "acceptWSInvitation")
@@ -176,7 +177,7 @@ describe("AcceptInvitation", () => {
   });
 
   it("does not treat visible membership as confirmed saving after an explicit persistence failure", async () => {
-    const api = createApi(undefined, "session");
+    const api = { ...createApi(undefined, "session") };
     const accept = vi
       .spyOn(api, "acceptWSInvitation")
       .mockRejectedValueOnce(

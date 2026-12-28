@@ -2,14 +2,14 @@
 
 import { createSignal, createResource, createMemo, Show, For, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
-import { type ErrorMessage, fetchServer } from "@gomodedev/gomode/web/Errors";
+import { type ErrorMessage, fetchServer, validatedClient } from "@gomodedev/gomode/web/Errors";
 import type { UserResponse, OAuthProvider } from "@sdk/types.gen";
 import { OAuthProviderGoogle, OAuthProviderMicrosoft, OAuthProviderGitHub } from "@sdk/types.gen";
 import styles from "./Auth.module.css";
 import { GoogleIcon, MicrosoftIcon, GitHubIcon } from "./OAuthIcons";
 import { useI18n } from "../i18n";
 import { Alert } from "./shared";
-import { validatedApiClient } from "../useApi";
+import { createApiClient } from "@sdk/api.gen";
 
 interface AuthProps {
   embedded?: boolean;
@@ -45,7 +45,7 @@ function getProviderConfig(provider: OAuthProvider): { style: string; label: str
 }
 
 // Create an unauthenticated API client for login/register
-const api = validatedApiClient(fetchServer);
+const api = validatedClient(createApiClient, fetchServer);
 
 export default function Auth(props: AuthProps) {
   const { t, errorMessage, ready } = useI18n();

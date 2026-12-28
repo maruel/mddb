@@ -84,7 +84,7 @@ export const EventSourceProvider: ParentComponent = (props) => {
             setLastEvent(evt);
           },
           onError: (err) => {
-            if (current()) console.error("Invalid workspace stream event", err);
+            if (current()) console.error("Workspace event failed", err);
           },
           onServer: ({ revision, heartbeat_interval, change_id, resumed }) => {
             if (!current()) return;

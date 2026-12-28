@@ -41,19 +41,6 @@ export function isLocalWriteRequest(id: string | undefined): boolean {
 /** The generated API client. */
 export type Api = ReturnType<typeof createApiClient>;
 
-/**
- * Returns the generated client whose calls, including those of its org and ws scopes, send through fetchFn and
- * reject an answer that fails the client's validation with Go Mode's InvalidResponseError.
- */
-export function validatedApiClient(fetchFn: FetchFn): Api {
-  // validatedClient wraps the client's own methods; a scope's methods are those of the plain object it returns.
-  return {
-    ...validatedClient(createApiClient, fetchFn),
-    org: (orgID: string) => validatedClient((scoped) => createApiClient(scoped).org(orgID), fetchFn),
-    ws: (wsID: string) => validatedClient((scoped) => createApiClient(scoped).ws(wsID), fetchFn),
-  };
-}
-
 /** Default retry configuration */
 const RETRY_CONFIG = {
   maxRetries: 3,
@@ -147,7 +134,7 @@ export function createAuthFetch(onUnauthorized?: () => void, expectedSession?: s
  */
 export function createApi(onUnauthorized?: () => void, expectedSession?: string): Api {
   const authFetch = createAuthFetch(onUnauthorized, expectedSession);
-  return validatedApiClient((url, init) => {
+  return validatedClient(createApiClient, (url, init) => {
     // Only the generated UI mutation methods own optimistic updates. Generic
     // authenticated fetches (including MCP transports) must remain observable.
     if (init?.method && ["DELETE", "PATCH", "POST", "PUT"].includes(init.method.toUpperCase())) {
