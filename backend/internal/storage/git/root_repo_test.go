@@ -170,7 +170,7 @@ func TestRootRepo(t *testing.T) {
 					})
 					// Retain the hook's pipe handles after Git is canceled. Its PID lets
 					// this test stop exactly the process it created during cleanup.
-					hook := "#!/bin/sh\nprintf '%s\\n' \"$$\" > .git/recovery-started\nexec sleep 300\n"
+					hook := "#!/bin/sh\nprintf '%s\\n' \"$$\" > \"$GIT_DIR/recovery-started\"\nexec sleep 300\n"
 					if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", "pre-commit"), []byte(hook), 0o700); err != nil { //nolint:gosec // G306: Git requires an executable hook.
 						t.Fatal(err)
 					}
@@ -489,6 +489,49 @@ func TestRootRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("commit keeps a rewrite within the timestamp resolution detectable", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		rr, err := NewRootRepo(t.Context(), dir, "Test", "test@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Tests can fix modification times but not change times.
+		if err := rr.repo.gitRun(t.Context(), "config", "core.trustctime", "false"); err != nil {
+			t.Fatal(err)
+		}
+		rows := filepath.Join(dir, "db", "rows.jsonl")
+		tick := time.Now().Add(-time.Hour)
+		write := func(data string) {
+			if err := os.WriteFile(rows, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(rows, tick, tick); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("old\n")
+		if err := rr.repo.gitRun(t.Context(), "add", "--", "db/"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, ".git", "index"), tick, tick); err != nil {
+			t.Fatal(err)
+		}
+		write("new\n")
+		if err := rr.commitStagedLocked(t.Context(), Author{}, "old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := rr.CommitDBChanges(t.Context(), Author{}, "new"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := gitOutput(t.Context(), dir, "show", "HEAD:db/rows.jsonl"); err != nil || string(out) != "new\n" {
+			t.Fatalf("committed rows = %q, %v; want the rewrite", out, err)
+		}
+	})
+
 	t.Run("CommitDBChangesNoop", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
@@ -606,6 +649,20 @@ func TestRootRepo(t *testing.T) {
 		}
 		if !strings.Contains(string(out), wsID) {
 			t.Errorf("submodule status should mention %s, got: %s", wsID, string(out))
+		}
+
+		// A later commit keeps the workspace entry and leaves nothing to record.
+		if err := os.WriteFile(filepath.Join(dir, "db", "rows.jsonl"), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := rr.CommitDBChanges(ctx, Author{}, "database"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := gitOutput(t.Context(), dir, "ls-tree", "-r", "--name-only", "HEAD"); err != nil || string(out) != ".gitignore\n.gitmodules\ndb/rows.jsonl\n"+wsID+"\n" {
+			t.Fatalf("committed files = %q, %v", out, err)
+		}
+		if out, err := gitOutput(t.Context(), dir, "status", "--porcelain"); err != nil || len(out) != 0 {
+			t.Fatalf("status = %q, %v; want clean", out, err)
 		}
 
 		// Remove submodule

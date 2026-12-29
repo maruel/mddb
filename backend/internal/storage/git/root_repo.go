@@ -168,8 +168,7 @@ func (rr *RootRepo) AddWorkspaceSubmodule(ctx context.Context, wsID string) erro
 	if err := rr.repo.gitRun(ctx, "submodule", "absorbgitdirs", wsID); err != nil {
 		return fmt.Errorf("absorb workspace git directories: %w", err)
 	}
-	authorStr := fmt.Sprintf("%s <%s>", rr.repo.defaultName, rr.repo.defaultEmail)
-	if err := rr.repo.gitRun(ctx, "commit", "-q", "--no-status", "-m", "add workspace "+wsID, "--author", authorStr); err != nil {
+	if err := rr.commitStagedLocked(ctx, Author{}, "add workspace "+wsID); err != nil {
 		return fmt.Errorf("failed to commit submodule add: %w", err)
 	}
 	return nil
@@ -202,8 +201,7 @@ func (rr *RootRepo) RemoveWorkspaceSubmodule(ctx context.Context, wsID string) e
 		return fmt.Errorf("failed to git rm submodule %s: %w\nOutput: %s", wsID, err, string(out))
 	}
 
-	authorStr := fmt.Sprintf("%s <%s>", rr.repo.defaultName, rr.repo.defaultEmail)
-	if err := rr.repo.gitRun(ctx, "commit", "-q", "--no-status", "-m", "remove workspace "+wsID, "--author", authorStr); err != nil {
+	if err := rr.commitStagedLocked(ctx, Author{}, "remove workspace "+wsID); err != nil {
 		return fmt.Errorf("failed to commit submodule removal: %w", err)
 	}
 	return nil
@@ -230,20 +228,42 @@ func (rr *RootRepo) commitDBChangesLocked(ctx context.Context, author Author, ms
 		return fmt.Errorf("failed to inspect staged db changes: %w\nOutput: %s", err, string(out))
 	}
 
+	if err := rr.commitStagedLocked(ctx, author, msg); err != nil {
+		return fmt.Errorf("failed to commit db changes: %w", err)
+	}
+	rr.committedGen.Store(gen)
+	return nil
+}
+
+// commitStagedLocked commits the index. Empty author fields use the defaults.
+//
+// "git commit" refreshes the index first, which opens the repository of every
+// registered workspace; no option skips them. Pointing its work tree at the Git
+// directory, which holds no tracked path, reduces that to one failed lstat per
+// entry. Hooks run from there as well, so a hook must not read or stage work
+// tree files, and a relative path in the repository's configuration, such as
+// core.hooksPath, resolves from there.
+//
+// "git write-tree" runs first, in the real work tree, to store the tree IDs that
+// "git commit" would otherwise write to the index. Every index write must see
+// the files: it is when Git marks an entry whose file changed again within its
+// timestamp resolution, so that the next "git add" does not miss that change.
+func (rr *RootRepo) commitStagedLocked(ctx context.Context, author Author, msg string) error {
+	if out, err := rr.repo.gitCombinedOutput(ctx, "write-tree"); err != nil {
+		return fmt.Errorf("write tree: %w\nOutput: %s", err, out)
+	}
 	name := author.Name
-	email := author.Email
 	if name == "" {
 		name = rr.repo.defaultName
 	}
+	email := author.Email
 	if email == "" {
 		email = rr.repo.defaultEmail
 	}
-
 	authorStr := fmt.Sprintf("%s <%s>", name, email)
-	if out, err := rr.repo.gitCombinedOutput(ctx, "commit", "-q", "--no-status", "-m", msg, "--author", authorStr); err != nil {
-		return fmt.Errorf("failed to commit db changes: %w\nOutput: %s", err, out)
+	if out, err := rr.repo.gitCombinedOutput(ctx, "--work-tree=.git", "commit", "-q", "--no-status", "-m", msg, "--author", authorStr); err != nil {
+		return fmt.Errorf("commit: %w\nOutput: %s", err, out)
 	}
-	rr.committedGen.Store(gen)
 	return nil
 }
 
@@ -307,9 +327,8 @@ func (rr *RootRepo) syncStaticFiles(ctx context.Context, staticFiles []string) e
 	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
 		return fmt.Errorf("inspect staged static files: %w\nOutput: %s", err, out)
 	}
-	authorStr := fmt.Sprintf("%s <%s>", rr.repo.defaultName, rr.repo.defaultEmail)
-	if out, err := rr.repo.gitCombinedOutput(ctx, "commit", "-m", "update root static files", "--author", authorStr); err != nil {
-		return fmt.Errorf("commit static files: %w\nOutput: %s", err, out)
+	if err := rr.commitStagedLocked(ctx, Author{}, "update root static files"); err != nil {
+		return fmt.Errorf("commit static files: %w", err)
 	}
 	return nil
 }
