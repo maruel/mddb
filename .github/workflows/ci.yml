@@ -45,7 +45,9 @@ jobs:
           path: |
             custom-gcl
             .custom-gcl.sha
-          key: custom-gcl-${{ runner.os }}-${{ hashFiles('.custom-gcl.yml', 'go.mod', 'go.sum') }}
+          # make rebuilds a restored binary that .custom-gcl.sha does not match.
+          key: custom-gcl-${{ runner.os }}-${{ hashFiles('.custom-gcl.yml', 'go.mod') }}
+          restore-keys: custom-gcl-${{ runner.os }}-
       - uses: actions/cache@v6
         if: runner.os == 'Linux'
         with:

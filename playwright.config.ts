@@ -18,9 +18,12 @@ export default defineConfig({
   // Runs after webServer starts, so it registers the server's first account.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
-  // 33% floors to 1 worker on 4-vCPU CI runners, while 3 workers saturate the
-  // 4 vCPUs with Chrome and slow server/Git requests ~2.5x; 2 is the sweet spot.
-  workers: process.env.CI ? 2 : "33%",
+  // 33% floors to 1 worker on 4-vCPU CI runners. Without screencasts on 4 CPUs of
+  // an i7-13700, the suite takes 232 s with 2 workers, 172 s with 3, and 209 s with 4.
+  // TODO: compare the test-e2e step of hosted runs with its 356 s median at 2
+  // workers, and return to 2 if 3 is no faster. With screencasts on, hosted runs
+  // took as long with 3 workers, because the server requests slowed down.
+  workers: process.env.CI ? 3 : "33%",
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [
@@ -33,7 +36,9 @@ export default defineConfig({
     // interception or background asset precaching; extension-based zoom/font
     // tests launch their own persistent contexts with service workers allowed.
     serviceWorkers: "block",
-    trace: "retain-on-failure",
+    // Traces keep actions, DOM snapshots, console, and network. Screencasts add
+    // 16% to the suite's time, since every test records before it can fail.
+    trace: { mode: "retain-on-failure", screenshots: false },
   },
   projects: [
     {
@@ -42,12 +47,12 @@ export default defineConfig({
     },
   ],
   // Start the server before running tests with isolated test data directory.
-  // Run through `make test-e2e [SPEC=e2e/file.spec.ts[:LINE]]`, which rebuilds
+  // Run through `make test-e2e [FILES=e2e/file.spec.ts[:LINE]]`, which rebuilds
   // the embedded frontend first; a direct run refuses a stale build.
   // scripts/run-dev.py --fake builds with the e2e tag (fake OAuth providers, an
   // email outbox, a raised user quota, and a 10000x rate-limit multiplier) and
   // writes a temporary config, never an environment variable. Server logs are
-  // captured to data-e2e/server.log (copied to report by make e2e).
+  // captured to data-e2e/server.log (copied to report by make test-e2e).
   webServer: {
     command: `uv run --locked python scripts/clean_data_e2e.py && uv run --locked python scripts/run-dev.py --http :${port} --data-dir ./data-e2e --fake > ./data-e2e/server.log 2>&1`,
     url: `${baseURL}/api/mddb/v1/health`,
