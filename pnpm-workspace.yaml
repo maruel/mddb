@@ -4,7 +4,8 @@ minimumReleaseAge: 11520
 allowBuilds:
   esbuild: true
   sharp: true
-ignoredBuiltDependencies:
-  - esbuild
 minimumReleaseAgeIgnoreMissingTime: false
-minimumReleaseAgeStrict: true
+# Save exact versions, so that only a deliberate update changes one.
+savePrefix: ""
+# Fail on stale dependencies instead of installing them implicitly.
+verifyDepsBeforeRun: error

@@ -37,9 +37,9 @@ help:
 	@printf '  %-24s - %s\n' 'make screenshots-update' 'Capture light and dark documentation scenes twice (slow)'
 	@printf '  %-24s - %s\n' 'make git-hooks' 'Install git pre-commit hooks'
 
-# Install frontend dependencies (only when lockfile changes)
-$(FRONTEND_STAMP): pnpm-lock.yaml
-	@echo 'Installing frontend dependencies (one-off after a lockfile change)...'
+# Install frontend dependencies (only when the lockfile or pnpm settings change)
+$(FRONTEND_STAMP): pnpm-lock.yaml pnpm-workspace.yaml
+	@echo 'Installing frontend dependencies (one-off after a lockfile or pnpm settings change)...'
 	@pnpm install --frozen-lockfile --silent
 	@touch $@
 
