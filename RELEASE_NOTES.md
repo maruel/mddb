@@ -2,6 +2,11 @@
 
 ## Fixes
 
+- Security: an uploaded HTML or SVG file no longer runs scripts when someone opens it. Before, a script in it could read
+  and change everything that the visitor can, even in workspaces that the uploader cannot access. The file still opens in
+  the browser.
+- Without a connection, mddb opens its own page again after someone opened an uploaded file. Before, the browser showed
+  that file instead.
 - On a phone, the page drawer closes when you open the version history of the current page, instead of covering it.
 - The web interface loads on a computer whose system declares another type for scripts or styles, as a program can do
   in the Windows registry or an administrator in `/etc/mime.types`. Before, the browser refused them and the page

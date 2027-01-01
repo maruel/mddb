@@ -208,6 +208,12 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 		mimeType = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", mimeType)
+	// Any editor can upload HTML or SVG, and this is the origin of the application:
+	// a script in the file would act as the visitor. The sandbox runs no script and
+	// submits no form. It keeps the origin, because the browser's own player loads
+	// a video or a sound with a second request, which an opaque origin blocks.
+	w.Header().Set("Content-Security-Policy", "sandbox allow-same-origin")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	if _, err := w.Write(data); err != nil {
 		slog.Error("Failed to write asset data", "error", err, "asset", assetName)

@@ -10,7 +10,7 @@ declare const self: ServiceWorkerGlobalScope;
 // the build that installed the worker. Navigations are handled below instead.
 precacheAndRoute(self.__WB_MANIFEST);
 
-const documentCache = "mddb-documents";
+const documentCache = "mddb-documents-2";
 
 // Fall back to the cached document once the network is this slow, so an offline
 // or flaky connection shows the last shell instead of hanging on a blank page.
@@ -18,10 +18,14 @@ const documentTimeoutMS = 3000;
 
 // Serve navigations network-first so a reload always picks up the current
 // document, and with it the current hashed bundle. The last good document stays
-// cached as the offline fallback.
+// cached as the offline fallback. The server answers /api/ and /assets/ with
+// something else, such as an uploaded file, which must not become that fallback.
+// The check decodes the path, as the server does. A malformed path throws, which
+// leaves the navigation to the browser.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.mode !== "navigate") return;
+  if (/^\/(api|assets)\//.test(decodeURIComponent(new URL(request.url).pathname))) return;
   event.respondWith(
     (async () => {
       const controller = new AbortController();
@@ -34,7 +38,7 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       } catch (error) {
-        const cached = await caches.match("/index.html");
+        const cached = await caches.match("/index.html", { cacheName: documentCache });
         if (cached) return cached;
         throw error;
       } finally {
@@ -50,8 +54,11 @@ self.addEventListener("install", () => {
   void self.skipWaiting();
 });
 
+// The first document cache can hold an uploaded file, whose script would run at
+// the origin of the application.
+// TODO: delete this cleanup once the first release tag that has it is more than 90 days old.
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(Promise.all([caches.delete("mddb-documents"), self.clients.claim()]));
 });
 
 self.addEventListener("message", (event) => {

@@ -59,6 +59,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `table-operations.spec.ts`: E2E tests for table creation, record CRUD, view modes, and sort UI.
 - `task-cursor-position.spec.ts`: E2E test for task block cursor positioning when navigating with arrow keys.
 - `tour.ts`: Composes the product tour: a timeline of interface stills with a camera, a cursor, captions, and a phone frame, rendered frame by frame.
+- `uploaded-files.spec.ts`: Tests that an uploaded file opens in the browser, cannot act as the visitor, and never replaces the offline page.
 - `verify-email.spec.ts`: Follows the links of sent verification emails, and failed links, to the page that reports their outcome.
 - `view-query-param.spec.ts`: E2E tests for navigating to a table with a specific ?view= query parameter.
 - `views-api.spec.ts`: E2E tests for table views UI concurrency and conflict recovery (pure API filter/sort coverage lives in handlers/views_test.go).
