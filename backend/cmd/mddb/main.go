@@ -214,9 +214,15 @@ Flags:
 		addr = "localhost" + addr
 	}
 
+	// Listen before using the port: the kernel picks it when the address has port 0.
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
 	// Append port to base URL if localhost and no port specified
 	if u, err := url.Parse(cfg.BaseURL); err == nil && u.Port() == "" && u.Hostname() == "localhost" {
-		if _, p, err := net.SplitHostPort(addr); err == nil {
+		if _, p, err := net.SplitHostPort(ln.Addr().String()); err == nil {
 			u.Host = net.JoinHostPort(u.Hostname(), p)
 			cfg.BaseURL = u.String()
 		}
@@ -447,7 +453,6 @@ Flags:
 	router := server.NewRouter(logger, svc, routerCfg)
 
 	httpServer := &http.Server{
-		Addr:              addr,
 		Handler:           router,
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second,
@@ -477,8 +482,8 @@ Flags:
 	// Run server in goroutine
 	serverErr := make(chan error, 1)
 	workers.Go(func() error {
-		slog.InfoContext(ctx, "Starting server", "addr", addr, "baseURL", cfg.BaseURL, "version", buildVersion)
-		serverErr <- httpServer.ListenAndServe()
+		slog.InfoContext(ctx, "Starting server", "addr", ln.Addr(), "baseURL", cfg.BaseURL, "version", buildVersion)
+		serverErr <- httpServer.Serve(ln)
 		return nil
 	})
 	if cfg.AutoUpdate != nil {

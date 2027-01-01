@@ -7,6 +7,7 @@
   in the Windows registry or an administrator in `/etc/mime.types`. Before, the browser refused them and the page
   stayed blank. Uploaded images, audio, video, PDF, and text data files of common formats also keep their standard type,
   in any case of the extension.
+- With port 0 in `server.http`, the startup log and the default base URL use the port that the system picked.
 
 ## Performance
 
@@ -21,3 +22,7 @@
     silently, or fails every commit that it must sign.
   - Change any hook that reads or stages work tree files. Git reports every tracked file as deleted there, so a hook
     that runs `git add -u` would commit their deletion.
+
+## Documentation updates
+
+- `guide/configuration.md`, `server.http`: with port 0, the system picks a free port and the startup log reports it.
