@@ -8,31 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"mime"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/maruel/ksid"
 	"github.com/maruel/mddb/backend/internal/server/dto/v1"
 	"github.com/maruel/mddb/backend/internal/server/reqctx"
+	"github.com/maruel/mddb/backend/internal/storage/content"
 )
-
-func init() {
-	// Register MIME types not in the standard library.
-	for _, pair := range [][2]string{
-		{".aac", "audio/aac"},
-		{".flac", "audio/flac"},
-		{".jsonl", "application/jsonl"},
-		{".md", "text/markdown"},
-		{".wav", "audio/wav"},
-	} {
-		if err := mime.AddExtensionType(pair[0], pair[1]); err != nil {
-			panic(err)
-		}
-	}
-}
 
 // AssetHandler handles asset/file-related HTTP requests.
 type AssetHandler struct {
@@ -219,7 +203,7 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mimeType := mime.TypeByExtension(filepath.Ext(assetName))
+	mimeType := content.AssetMIMEType(assetName)
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}

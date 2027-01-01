@@ -3,6 +3,10 @@
 ## Fixes
 
 - On a phone, the page drawer closes when you open the version history of the current page, instead of covering it.
+- The web interface loads on a computer whose system declares another type for scripts or styles, as a program can do
+  in the Windows registry or an administrator in `/etc/mime.types`. Before, the browser refused them and the page
+  stayed blank. Uploaded images, audio, video, PDF, and text data files of common formats also keep their standard type,
+  in any case of the extension.
 
 ## Performance
 

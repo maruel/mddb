@@ -4,8 +4,10 @@ package content
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"math"
+	"mime"
 	"testing"
 
 	"github.com/maruel/apisdkgen/apidto"
@@ -207,4 +209,28 @@ func TestRecordRevision(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestAssetMIMEType(t *testing.T) {
+	t.Parallel()
+
+	// A system can declare an uppercase extension of its own.
+	if err := errors.Join(
+		mime.AddExtensionType(".PNG", "application/x-wrong"),
+		mime.AddExtensionType(".png", "image/png"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, want string
+	}{
+		{"photo.png", "image/png"},
+		{"PHOTO.PNG", "image/png"},
+		{"photo.unknown-extension", ""},
+		{"photo", ""},
+	} {
+		if got := AssetMIMEType(test.name); got != test.want {
+			t.Errorf("%s has type %q, want %q", test.name, got, test.want)
+		}
+	}
 }

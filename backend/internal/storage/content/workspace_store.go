@@ -16,7 +16,6 @@ import (
 	"iter"
 	"log/slog"
 	"maps"
-	"mime"
 	"os"
 	"path"
 	"path/filepath"
@@ -842,7 +841,7 @@ func (ws *WorkspaceFileStore) IterAssets(nodeID ksid.ID) (iter.Seq[*Asset], erro
 			asset := &Asset{
 				ID:       entry.Name(),
 				Name:     entry.Name(),
-				MimeType: mime.TypeByExtension(filepath.Ext(entry.Name())),
+				MimeType: AssetMIMEType(entry.Name()),
 				Size:     info.Size(),
 				Created:  apidto.FromTime(info.ModTime()),
 				Path:     filepath.Join(dir, entry.Name()),
@@ -2208,7 +2207,7 @@ func (ws *WorkspaceFileStore) saveAsset(nodeID, parentID ksid.ID, assetName stri
 	return &Asset{
 		ID:       assetName,
 		Name:     assetName,
-		MimeType: mime.TypeByExtension(filepath.Ext(assetName)),
+		MimeType: AssetMIMEType(assetName),
 		Size:     info.Size(),
 		Created:  apidto.FromTime(info.ModTime()),
 		Path:     filePath,

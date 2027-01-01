@@ -47,7 +47,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `router_test.go`: Tests the HTTP server through its router: request policies, live settings, SDK routes, quotas, invitations, roles, conditional writes, events, and history; benchmarks uploads.
 - `sse/broker.go`: Routes immutable workspace changes through one context-owned feed with shared screen framing and scoped gap recovery.
 - `sse/broker_test.go`: Tests for the SSE broker.
-- `static.go`: Precompressed static file handler for embedded frontend assets.
+- `static.go`: Precompressed static file handler for embedded frontend assets; process-wide content types.
 - `static_test.go`: Tests cache headers and SPA fallback for precompressed embedded frontend assets.
 - `voice_external.go`: External voice gateway discovery and narrowly scoped, authenticated authorization.
 - `voice_external_test.go`: Tests external gateway discovery, authentication and independently verified narrow tokens.

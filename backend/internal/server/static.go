@@ -1,4 +1,4 @@
-// Precompressed static file handler for embedded frontend assets.
+// Precompressed static file handler for embedded frontend assets; process-wide content types.
 //
 // At build time, each file in dist/ is brotli-compressed at maximum quality
 // and the original is deleted, so only .br files are embedded. This handler
@@ -9,6 +9,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -24,6 +25,40 @@ import (
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
 )
+
+// init overrides the process-wide type, by lowercase extension, of the files of
+// a frontend build and of common uploaded assets. The operating system's types
+// take precedence over the defaults of the mime package, and a program can
+// change them in the Windows registry. Browsers refuse a script or a style that
+// has a type such as text/plain. See also [content.AssetMIMEType].
+func init() {
+	if err := errors.Join(
+		mime.AddExtensionType(".aac", "audio/aac"),
+		mime.AddExtensionType(".avif", "image/avif"),
+		mime.AddExtensionType(".css", "text/css; charset=utf-8"),
+		mime.AddExtensionType(".csv", "text/csv; charset=utf-8"),
+		mime.AddExtensionType(".flac", "audio/flac"),
+		mime.AddExtensionType(".gif", "image/gif"),
+		mime.AddExtensionType(".html", "text/html; charset=utf-8"),
+		mime.AddExtensionType(".jpeg", "image/jpeg"),
+		mime.AddExtensionType(".jpg", "image/jpeg"),
+		mime.AddExtensionType(".js", "text/javascript; charset=utf-8"),
+		mime.AddExtensionType(".json", "application/json"),
+		mime.AddExtensionType(".jsonl", "application/jsonl"),
+		mime.AddExtensionType(".md", "text/markdown; charset=utf-8"),
+		mime.AddExtensionType(".mp3", "audio/mpeg"),
+		mime.AddExtensionType(".mp4", "video/mp4"),
+		mime.AddExtensionType(".pdf", "application/pdf"),
+		mime.AddExtensionType(".png", "image/png"),
+		mime.AddExtensionType(".svg", "image/svg+xml"),
+		mime.AddExtensionType(".txt", "text/plain; charset=utf-8"),
+		mime.AddExtensionType(".wav", "audio/wav"),
+		mime.AddExtensionType(".webm", "video/webm"),
+		mime.AddExtensionType(".webp", "image/webp"),
+	); err != nil {
+		panic(err)
+	}
+}
 
 // transcodeEntry holds a lazily-computed transcoded variant.
 type transcodeEntry struct {
@@ -61,9 +96,6 @@ func newStaticHandler(dist fs.FS) http.HandlerFunc {
 		}
 
 		ct := mime.TypeByExtension(filepath.Ext(clean))
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
 
 		w.Header().Set("Vary", "Accept-Encoding")
 		enc, ok := negotiateEncoding(strings.Join(r.Header.Values("Accept-Encoding"), ","), []string{"br", "zstd", "gzip", "identity"})

@@ -7,6 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"fmt"
+	"mime"
+	"path/filepath"
+	"strings"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 
@@ -127,6 +130,14 @@ type Asset struct {
 	Size     int64       `json:"size" jsonschema:"description=File size in bytes"`
 	Created  apidto.Time `json:"created" jsonschema:"description=Upload timestamp"`
 	Path     string      `json:"path" jsonschema:"description=Storage path on disk"`
+}
+
+// AssetMIMEType returns the type that the extension of an asset name stands for,
+// or "" when it is unknown. It lowercases the extension, because
+// [mime.TypeByExtension] prefers an uppercase one that the system declares to a
+// lowercase one that the program registered.
+func AssetMIMEType(name string) string {
+	return mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
 }
 
 // SearchResult represents a single search result.

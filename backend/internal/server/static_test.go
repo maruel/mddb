@@ -4,13 +4,18 @@ package server
 
 import (
 	"bytes"
+	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/andybalholm/brotli"
+	"github.com/maruel/mddb/backend/frontend"
 	"github.com/maruel/mddb/backend/internal/testlog"
 )
 
@@ -24,6 +29,55 @@ func brotliCompress(t *testing.T, content string) []byte {
 		t.Fatalf("brotli close: %v", err)
 	}
 	return buf.Bytes()
+}
+
+// TestMIMETypes checks the types against a system that declares others, such as Windows, and that they cover the build.
+func TestMIMETypes(t *testing.T) {
+	t.Parallel()
+
+	types := []struct {
+		ext, want string
+	}{
+		{".aac", "audio/aac"},
+		{".avif", "image/avif"},
+		{".css", "text/css; charset=utf-8"},
+		{".csv", "text/csv; charset=utf-8"},
+		{".flac", "audio/flac"},
+		{".gif", "image/gif"},
+		{".html", "text/html; charset=utf-8"},
+		{".jpeg", "image/jpeg"},
+		{".jpg", "image/jpeg"},
+		{".js", "text/javascript; charset=utf-8"},
+		{".json", "application/json"},
+		{".jsonl", "application/jsonl"},
+		{".md", "text/markdown; charset=utf-8"},
+		{".mp3", "audio/mpeg"},
+		{".mp4", "video/mp4"},
+		{".pdf", "application/pdf"},
+		{".png", "image/png"},
+		{".svg", "image/svg+xml"},
+		{".txt", "text/plain; charset=utf-8"},
+		{".wav", "audio/wav"},
+		{".webm", "video/webm"},
+		{".webp", "image/webp"},
+	}
+	for _, test := range types {
+		if got := mime.TypeByExtension(test.ext); got != test.want {
+			t.Errorf("%s has type %q, want %q", test.ext, got, test.want)
+		}
+	}
+	err := fs.WalkDir(frontend.Files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			ext := path.Ext(strings.TrimSuffix(name, ".br"))
+			if !slices.ContainsFunc(types, func(t struct{ ext, want string }) bool { return t.ext == ext }) {
+				t.Errorf("init and this test lack the extension of %s", name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSetCacheHeaders(t *testing.T) {
