@@ -28,8 +28,8 @@
 # ~/mddb/data.
 #data_dir = "data"
 
-# Public base URL for OAuth callbacks (e.g., https://example.com). A localhost
-# URL without a port uses the port from http.
+# Public base URL for OAuth callbacks (e.g., https://example.com). An
+# http://localhost URL without a port uses the port from http.
 #base_url = "http://localhost"
 
 # MaxMind MMDB file for IP geolocation. A relative path resolves against the

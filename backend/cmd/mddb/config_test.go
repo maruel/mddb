@@ -747,14 +747,21 @@ token_mode = "oauth"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.ExternalVoice == nil || cfg.VoiceMode != mddbv1.VoiceGatewayExternal || cfg.ExternalVoice.InstanceID != "mddb-main" {
+		if cfg.VoiceMode != mddbv1.VoiceGatewayExternal {
 			t.Fatalf("config: %+v", cfg)
+		}
+		gateway, err := loadExternalVoice(&tc.VoiceGateway, cfg.BaseURL, cfg.ConfigDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gateway.InstanceID != "mddb-main" || gateway.Issuer != "https://mddb.example.com" {
+			t.Fatalf("gateway: %+v", gateway)
 		}
 		first, err := os.ReadFile(filepath.Join(dir, "voice-oauth-key.pem")) //nolint:gosec // Test-owned temporary signing key.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := resolveConfig(&tc, dir); err != nil {
+		if _, err := loadExternalVoice(&tc.VoiceGateway, cfg.BaseURL, cfg.ConfigDir); err != nil {
 			t.Fatal(err)
 		}
 		second, err := os.ReadFile(filepath.Join(dir, "voice-oauth-key.pem")) //nolint:gosec // Test-owned temporary signing key.
@@ -791,7 +798,7 @@ token_mode = "oauth"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.VoiceMode != mddbv1.VoiceGatewayEmbedded || cfg.ExternalVoice != nil || cfg.VoiceWebRTC.UDPPort != 3478 || !slices.Equal(cfg.VoiceWebRTC.STUNServers, []string{"stun:stun.example:3478"}) {
+		if cfg.VoiceMode != mddbv1.VoiceGatewayEmbedded || cfg.VoiceWebRTC.UDPPort != 3478 || !slices.Equal(cfg.VoiceWebRTC.STUNServers, []string{"stun:stun.example:3478"}) {
 			t.Fatalf("voice settings: mode %q, WebRTC %+v", cfg.VoiceMode, cfg.VoiceWebRTC)
 		}
 		if len(cfg.VoiceConfig.Realtime) != 1 || cfg.VoiceConfig.Realtime[0].Model != "gemini-live-test" || len(cfg.VoiceConfig.LLM)+len(cfg.VoiceConfig.Pipelines) != 0 {
@@ -817,13 +824,11 @@ token_mode = "oauth"
 				t.Parallel()
 
 				c := defaultConfig()
-				c.Server.BaseURL = tc.issuer
-				c.VoiceGateway.Mode = mddbv1.VoiceGatewayExternal
 				c.VoiceGateway.URL = tc.url
 				c.VoiceGateway.InstanceID = tc.id
 				c.VoiceGateway.TokenMode = tc.mode
 				c.VoiceGateway.SigningPrivateKeyPEM = tc.key
-				if _, err := resolveConfig(&c, t.TempDir()); err == nil {
+				if _, err := loadExternalVoice(&c.VoiceGateway, tc.issuer, t.TempDir()); err == nil {
 					t.Fatal("invalid config accepted")
 				}
 			})
@@ -884,7 +889,7 @@ token_mode = "oauth"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.VoiceMode != mddbv1.VoiceGatewayDisabled || cfg.ExternalVoice != nil {
+		if cfg.VoiceMode != mddbv1.VoiceGatewayDisabled {
 			t.Fatal("configured pipeline enabled disabled gateway")
 		}
 	})
@@ -898,7 +903,7 @@ func TestVoiceGatewayEnvironmentIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.VoiceMode != mddbv1.VoiceGatewayDisabled || cfg.ExternalVoice != nil || len(cfg.VoiceConfig.Realtime)+len(cfg.VoiceConfig.LLM)+len(cfg.VoiceConfig.Pipelines) != 0 {
+	if cfg.VoiceMode != mddbv1.VoiceGatewayDisabled || len(cfg.VoiceConfig.Realtime)+len(cfg.VoiceConfig.LLM)+len(cfg.VoiceConfig.Pipelines) != 0 {
 		t.Fatal("provider credentials enabled voice or supplied implicit pipelines")
 	}
 }

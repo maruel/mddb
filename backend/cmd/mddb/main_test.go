@@ -230,3 +230,22 @@ func TestRunSessionMaintenance(t *testing.T) {
 		}
 	})
 }
+
+func TestLocalBaseURL(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, baseURL, addr, want string }{
+		{"default", "http://localhost", "127.0.0.1:8080", "http://localhost:8080"},
+		{"IPv6 listener", "http://localhost", "[::1]:8080", "http://localhost:8080"},
+		{"port 80", "http://localhost", "127.0.0.1:80", "http://localhost"},
+		{"explicit port", "http://localhost:3000", "127.0.0.1:8080", "http://localhost:3000"},
+		{"local TLS proxy", "https://localhost", "127.0.0.1:8080", "https://localhost"},
+		{"public", "http://mddb.example.com", "127.0.0.1:8080", "http://mddb.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := localBaseURL(tc.baseURL, tc.addr); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -22,14 +22,14 @@ import (
 // voiceTokenEndpoint issues external gateway authorization. Authenticated
 // clients call it with GET (Go Mode Android) or POST (browser) and receive a
 // voicev3.ServiceAuthorization: kind "mddb", the instance ID, the issuer
-// (server.base_url), and a five-minute token for the signed-in user. The mddb
+// (the base URL), and a five-minute token for the signed-in user. The mddb
 // login bearer never leaves mddb's origin.
 //
 // Scoped mode signs an Ed25519 service token; startup logs the public key to
 // copy into the gateway's trusted_issuers entry. OAuth mode signs an access
 // token with the persistent voice-oauth-key.pem in the config directory and
 // publishes /.well-known/oauth-authorization-server and /oauth/jwks for the
-// gateway's discovery; the issuer must exactly equal server.base_url.
+// gateway's discovery; the issuer must exactly equal the base URL.
 const voiceTokenEndpoint = "/api/mddb/v1/gomode/voice/token" //nolint:gosec // Route, not a credential.
 
 type mddbOAuthTokenIssuer struct {
@@ -51,11 +51,9 @@ type ExternalVoiceGateway struct {
 	tokens *oauthserver.AccessTokenService
 }
 
-// NewExternalVoiceGateway validates origins and parses the configured signing key.
+// NewExternalVoiceGateway validates origins and parses the configured signing
+// key. The caller validates mode.
 func NewExternalVoiceGateway(gateway, issuer, instance string, mode voicegateway.TokenMode, keyPEM []byte) (*ExternalVoiceGateway, error) {
-	if err := mode.Validate(); err != nil {
-		return nil, err
-	}
 	if err := voicegateway.ValidateExternalOrigins(gateway, issuer, instance); err != nil {
 		return nil, err
 	}

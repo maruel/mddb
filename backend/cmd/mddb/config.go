@@ -143,10 +143,10 @@ type resolvedConfig struct {
 	VoiceMode      mddbv1.VoiceGatewayMode
 	VoiceConfig    voicegateway.ResolvedConfig
 	VoiceWebRTC    voicegatewayv2.WebRTC
-	ExternalVoice  *server.ExternalVoiceGateway
 }
 
-// resolveConfig validates tc and resolves its paths.
+// resolveConfig validates tc and resolves its paths, except the external voice
+// gateway's: loadExternalVoice needs the listening port.
 //
 // data_dir is relative to the working directory, like the flag it replaces.
 // geo_db and github.app.private_key_file are configuration-side files, so they
@@ -202,12 +202,13 @@ func resolveConfig(tc *mddbv1.File, cfgDir string) (*resolvedConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("server.trusted_proxies: %w", err)
 	}
-	voice, err := resolveVoiceGateway(&tc.VoiceGateway, tc.Server.BaseURL, cfgDir)
-	if err != nil {
-		return nil, err
-	}
 	var voiceConfig voicegateway.ResolvedConfig
-	if tc.VoiceGateway.Mode == mddbv1.VoiceGatewayEmbedded {
+	switch tc.VoiceGateway.Mode {
+	case mddbv1.VoiceGatewayDisabled, mddbv1.VoiceGatewayExternal:
+	case mddbv1.VoiceGatewayEmbedded:
+		if err := tc.VoiceGateway.Validate(); err != nil {
+			return nil, fmt.Errorf("voice-gateway.%w", err)
+		}
 		decl, err := voicegateway.ReadConfig(cfgDir)
 		if err != nil {
 			return nil, err
@@ -215,6 +216,8 @@ func resolveConfig(tc *mddbv1.File, cfgDir string) (*resolvedConfig, error) {
 		if voiceConfig, err = decl.Resolve(); err != nil {
 			return nil, fmt.Errorf("voice gateway: %w", err)
 		}
+	default:
+		return nil, fmt.Errorf("voice-gateway.mode must be disabled, embedded, or external, got %q", tc.VoiceGateway.Mode)
 	}
 	var schedule *autoupdate.Schedule
 	if tc.AutoUpdate != "" {
@@ -239,7 +242,6 @@ func resolveConfig(tc *mddbv1.File, cfgDir string) (*resolvedConfig, error) {
 		VoiceMode:      tc.VoiceGateway.Mode,
 		VoiceConfig:    voiceConfig,
 		VoiceWebRTC:    tc.VoiceGateway.WebRTC,
-		ExternalVoice:  voice,
 	}, nil
 }
 
@@ -361,20 +363,9 @@ func parseLogLevel(level string) (slog.Level, error) {
 	}
 }
 
-// resolveVoiceGateway validates embedded options and loads external signing material.
-func resolveVoiceGateway(c *mddbv1.VoiceGateway, issuer, dir string) (*server.ExternalVoiceGateway, error) {
-	switch c.Mode {
-	case mddbv1.VoiceGatewayDisabled:
-		return nil, nil //nolint:nilnil // Disabled mode has no external gateway.
-	case mddbv1.VoiceGatewayEmbedded:
-		if err := c.Validate(); err != nil {
-			return nil, fmt.Errorf("voice-gateway.%w", err)
-		}
-		return nil, nil //nolint:nilnil // Embedded mode has no external gateway.
-	case mddbv1.VoiceGatewayExternal:
-	default:
-		return nil, fmt.Errorf("voice-gateway.mode must be disabled, embedded, or external, got %q", c.Mode)
-	}
+// loadExternalVoice validates the external gateway's options and loads its
+// signing key. issuer is the base URL that clients use.
+func loadExternalVoice(c *mddbv1.VoiceGateway, issuer, dir string) (*server.ExternalVoiceGateway, error) {
 	tokenMode := voicegateway.TokenMode(c.TokenMode)
 	if err := tokenMode.Validate(); err != nil {
 		return nil, err

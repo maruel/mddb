@@ -220,11 +220,18 @@ Flags:
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	// Append port to base URL if localhost and no port specified
-	if u, err := url.Parse(cfg.BaseURL); err == nil && u.Port() == "" && u.Hostname() == "localhost" {
-		if _, p, err := net.SplitHostPort(ln.Addr().String()); err == nil {
-			u.Host = net.JoinHostPort(u.Hostname(), p)
-			cfg.BaseURL = u.String()
+	cfg.BaseURL = localBaseURL(cfg.BaseURL, ln.Addr().String())
+
+	var externalVoice *server.ExternalVoiceGateway
+	if cfg.VoiceMode == mddbv1.VoiceGatewayExternal {
+		externalVoice, err = loadExternalVoice(&tc.VoiceGateway, cfg.BaseURL, cfg.ConfigDir)
+		if err != nil {
+			return err
+		}
+		if key, err := externalVoice.SigningPublicKey(); err != nil {
+			return err
+		} else if key != "" {
+			slog.InfoContext(ctx, "voice gateway trusted issuer", "service", "mddb", "issuer", externalVoice.Issuer, "public_key", key)
 		}
 	}
 
@@ -364,13 +371,6 @@ Flags:
 	syncService := syncsvc.New(wsService, fileStore, ghAppClient, rootRepo)
 	var voiceBridge voicegateway.Server
 	voiceCfg := cfg.VoiceConfig
-	if cfg.ExternalVoice != nil {
-		if key, err := cfg.ExternalVoice.SigningPublicKey(); err != nil {
-			return err
-		} else if key != "" {
-			slog.InfoContext(ctx, "voice gateway trusted issuer", "service", "mddb", "issuer", cfg.ExternalVoice.Issuer, "public_key", key)
-		}
-	}
 	if cfg.VoiceMode == mddbv1.VoiceGatewayEmbedded {
 		voiceCfg = voiceCfg.Available(ctx, logger)
 		if ctx.Err() != nil {
@@ -437,7 +437,7 @@ Flags:
 		IPGeo:          geoChecker,
 		TrustedProxies: cfg.TrustedProxies,
 		VoiceBridge:    voiceBridge,
-		ExternalVoice:  cfg.ExternalVoice,
+		ExternalVoice:  externalVoice,
 		OAuth: server.OAuthConfig{
 			GoogleClientID:     cfg.OAuth.Google.ClientID,
 			GoogleClientSecret: cfg.OAuth.Google.ClientSecret,
@@ -526,6 +526,23 @@ func runAutoUpdate(ctx context.Context, u *autoupdate.Updater, schedule autoupda
 	return true
 }
 
+// localBaseURL returns the base URL that clients use when the server listens on
+// addr: an http://localhost URL without a port gets the port of addr. It leaves
+// port 80 out, as a browser's origin does, and an https URL alone, because a
+// proxy serves it.
+func localBaseURL(baseURL, addr string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Scheme != "http" || u.Host != "localhost" {
+		return baseURL
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "80" {
+		return baseURL
+	}
+	u.Host = net.JoinHostPort(u.Host, port)
+	return u.String()
+}
+
 // shutdownHTTPServer preserves the graceful deadline and closes active HTTP
 // connections if draining fails. It does not wait for arbitrary handler work
 // or hijacked connections; fatal shutdown does not promise lossless completion.
@@ -610,7 +627,7 @@ func runOnboarding(cfgDir string, defaults *mddbv1.Server) error {
 	// Base URL
 	fmt.Println("\n--- Base URL Setup ---")
 	fmt.Println("The base URL is used for OAuth callback URLs.")
-	fmt.Println("If no port is specified, it will use the server's port automatically.")
+	fmt.Println("An http://localhost URL without a port uses the server's port.")
 	baseURL, err := prompt(reader, "Base URL (default: "+defaults.BaseURL+"): ")
 	if err != nil {
 		return fmt.Errorf("failed to read base URL: %w", err)
@@ -618,14 +635,7 @@ func runOnboarding(cfgDir string, defaults *mddbv1.Server) error {
 	if baseURL == "" {
 		baseURL = defaults.BaseURL
 	}
-	// For display purposes in onboarding, show with the server's port if localhost.
-	displayBaseURL := baseURL
-	if u, err := url.Parse(baseURL); err == nil && u.Port() == "" && u.Hostname() == "localhost" {
-		if _, p, err := net.SplitHostPort(defaults.HTTP); err == nil {
-			u.Host = net.JoinHostPort(u.Hostname(), p)
-			displayBaseURL = u.String()
-		}
-	}
+	displayBaseURL := localBaseURL(baseURL, defaults.HTTP)
 
 	// Google OAuth
 	fmt.Println("\n--- Google OAuth Setup ---")
