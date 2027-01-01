@@ -15,6 +15,8 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  // scripts/tour_video.py renders the product tour, which takes minutes and tests nothing.
+  testIgnore: process.env.MDDB_TOUR_DIR ? undefined : "product-tour.spec.ts",
   // Runs after webServer starts, so it registers the server's first account.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,

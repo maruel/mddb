@@ -23,6 +23,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `run-dev.py`: Run the mddb development server with a temporary config directory.
 - `startup_budget.mjs`: Silently checks initial JS/CSS budgets and reports measurements on request or failure.
 - `startup_budget.test.mjs`: Tests initial bundle accounting, lazy exclusions, missing-build failures, and CLI budget enforcement.
+- `tour_video.py`: Render the product tour from the interface into a directory, in landscape and portrait, each in light and dark.
 - `update_agents_file_index.py`: AGENTS_INDEX.md generation, first-line topic validation
 - `verify_e2e_data.py`: Verify e2e test data integrity after tests run.
 - `vite_proxy.test.mjs`: Tests Vite API proxy Origin normalization through real HTTP forwarding.

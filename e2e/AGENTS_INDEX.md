@@ -16,6 +16,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `browser-credentials.spec.ts`: Exercises cookie authentication, cross-site protection, and delayed session/resource ownership in real browsers.
 - `conditional-page-writes.spec.ts`: Exercises derived draft dirtiness, serialized acknowledgements, protected departure, and explicit conflict recovery.
 - `copy-paste.spec.ts`: E2E tests for copy and paste functionality in the block editor.
+- `demo-workspace.ts`: The sample workspace behind the documentation captures and the product tour, with its scripted voice session.
 - `device-login.spec.ts`: Pairs isolated display and approver browsers through normal mddb sessions and revocation.
 - `docs-screenshots.spec.ts`: Paired light and dark documentation scenes captured from the same rendered app state.
 - `editor-ownership.spec.ts`: Exercises editor representation, undo, and refresh ownership while uploads or departure are pending.
@@ -46,6 +47,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `page-crud.spec.ts`: E2E tests for page create, read, update, and delete operations.
 - `page-hierarchy.spec.ts`: E2E tests for page parent-child hierarchy and nesting.
 - `page-links.spec.ts`: E2E tests for page links with dynamic title resolution.
+- `product-tour.spec.ts`: Captures and composes the product tour video's frames: a page, a table, a voice edit, and the Git history of all three.
 - `register-redirect.spec.ts`: E2E test for registration redirect: after registering, user should land on onboarding, not stay on login.
 - `remove-org-member.spec.ts`: E2E tests for removing an organization member with cascading workspace membership removal.
 - `rename-race.spec.ts`: E2E tests for page rename race conditions during navigation.
@@ -56,6 +58,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `slash-menu.spec.ts`: Keeps the slash command menu open across an autosave and closed once dismissed.
 - `table-operations.spec.ts`: E2E tests for table creation, record CRUD, view modes, and sort UI.
 - `task-cursor-position.spec.ts`: E2E test for task block cursor positioning when navigating with arrow keys.
+- `tour.ts`: Composes the product tour: a timeline of interface stills with a camera, a cursor, captions, and a phone frame, rendered frame by frame.
 - `verify-email.spec.ts`: Follows the links of sent verification emails, and failed links, to the page that reports their outcome.
 - `view-query-param.spec.ts`: E2E tests for navigating to a table with a specific ?view= query parameter.
 - `views-api.spec.ts`: E2E tests for table views UI concurrency and conflict recovery (pure API filter/sort coverage lives in handlers/views_test.go).

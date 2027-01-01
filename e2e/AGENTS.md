@@ -20,13 +20,25 @@ of it, so `make build` and `make test` keep production behavior.
 
 ## Documentation captures
 
-`docs-screenshots.spec.ts` owns the website scenes. `make screenshots-update` writes
+`docs-screenshots.spec.ts` owns the website scenes, and `demo-workspace.ts` the sample workspace that they share with
+the product tour. `make screenshots-update` writes
 `screenshots/docs/<name>-light.webp` and `screenshots/docs/<name>-dark.webp` for each scene. It captures both
 schemes on the same page, then repeats on a fresh server. The pairs must have matching dimensions and
 each image must match its second capture pixel for pixel. Commit the generated lossless WebP files.
 Fonts and the Chrome build change pixels, so use captures from this container. Failed captures stay in
 `test-results/docs-screenshots/`. At release preparation, stage the referenced images on the docs branch with
 `uv run --locked python scripts/publish_screenshots.py ../docs.mddb.app`.
+
+## Product tour video
+
+`uv run --locked python scripts/tour_video.py <directory>` renders the tour into a directory, such as the website's
+`public/videos`, in landscape and in portrait for phones, each in both themes; add `--draft` for quick previews. Do
+not commit videos here. Change the story in `product-tour.spec.ts`, and the camera, cursor, caption styling, and
+phone frame in `tour.ts`. The suite skips the tour. It starts its own e2e server, so it cannot run beside
+`make test-e2e` on the same port.
+
+Run one video encoder at a time, in the script and by hand: each AV1 encoder takes gigabytes of memory, and several
+at once run the machine out of it.
 
 ## Helpers
 
