@@ -256,7 +256,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (event.key === "Escape" && isMobileLayout() && mobileSidebarOpen()) {
+      if (event.key === "Escape" && mobileSidebarOpen()) {
         event.preventDefault();
         setMobileSidebarOpen(false);
       }
