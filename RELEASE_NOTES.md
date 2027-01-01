@@ -1,5 +1,9 @@
 # Pending mddb release notes
 
+## Fixes
+
+- On a phone, the page drawer closes when you open the version history of the current page, instead of covering it.
+
 ## Performance
 
 - Recording an account or workspace change in the data directory's Git history slows down much less as workspaces

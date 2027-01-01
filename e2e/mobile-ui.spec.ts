@@ -35,14 +35,14 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
 
     // Sidebar should now be visible
     await expect(sidebar).toBeVisible({ timeout: 3000 });
-    await expect(sidebar).toHaveClass(/mobileOpen|open/i);
+    await expect(sidebar).toHaveClass(/open/);
     await takeScreenshot("mobile-sidebar-open");
 
     // Click hamburger again to close
     await hamburgerButton.click();
 
     // Sidebar should be hidden again (or lose the open class)
-    await expect(sidebar).not.toHaveClass(/mobileOpen/);
+    await expect(sidebar).not.toHaveClass(/open/);
 
     // Wait for close animation to complete (sidebar fully off-screen)
     await expect(async () => {
@@ -63,7 +63,7 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
     await hamburgerButton.click();
 
     const sidebar = page.locator("aside");
-    await expect(sidebar).toHaveClass(/mobileOpen|open/i, { timeout: 3000 });
+    await expect(sidebar).toHaveClass(/open/, { timeout: 3000 });
 
     // Click on backdrop (the dark overlay behind the sidebar)
     // The backdrop is behind the sidebar (z-index 99 vs 100), so we must click
@@ -76,7 +76,7 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
     const clickX = sidebarBox!.width + (backdropBox!.width - sidebarBox!.width) / 2;
     await backdrop.click({ position: { x: clickX, y: backdropBox!.height / 2 } });
     // Sidebar should close
-    await expect(sidebar).not.toHaveClass(/mobileOpen/);
+    await expect(sidebar).not.toHaveClass(/open/);
   });
 
   test("selecting a page closes mobile sidebar", async ({ page, request }) => {
@@ -100,7 +100,7 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
     await hamburgerButton.click();
 
     const sidebar = page.locator("aside");
-    await expect(sidebar).toHaveClass(/mobileOpen|open/i, { timeout: 3000 });
+    await expect(sidebar).toHaveClass(/open/, { timeout: 3000 });
 
     // Click on the page in sidebar
     const pageNode = page.locator(`[data-testid="sidebar-node-${pageData.id}"]`);
@@ -108,10 +108,28 @@ test.describe("Mobile UI - Sidebar Toggle", () => {
     await pageNode.click();
 
     // Sidebar should auto-close
-    await expect(sidebar).not.toHaveClass(/mobileOpen/, { timeout: 3000 });
+    await expect(sidebar).not.toHaveClass(/open/, { timeout: 3000 });
 
     // Page content should be visible
     await expect(page.getByText("Mobile content", { exact: true })).toBeVisible({ timeout: 5000 });
+  });
+
+  test("opening the history of the current page closes mobile sidebar", async ({ page, request }) => {
+    const { token } = await registerUser(request, "mobile-history");
+    await gotoWithSession(page, token);
+    const wsID = await waitForWorkspace(page);
+    const node = await createClient(request, token).ws(wsID).createPage("0", { title: "History", content: "Text" });
+    await page.goto(`/w/@${wsID}/@${node.id}`);
+    await expect(page.getByText("Text", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Toggle menu" }).click();
+    const sidebar = page.locator("aside");
+    await expect(sidebar).toHaveClass(/open/);
+
+    await page.getByTestId(`sidebar-node-${node.id}`).click({ button: "right" });
+    await page.getByTestId("context-menu-history").click();
+
+    await expect(page.getByRole("heading", { name: "Version History" })).toBeVisible();
+    await expect(sidebar).not.toHaveClass(/open/);
   });
 });
 

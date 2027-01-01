@@ -140,7 +140,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
         ...intent,
         async drain() {
           const saved = await intent.drain();
-          if (saved && isMobileLayout()) setMobileSidebarOpen(false);
+          if (saved) setMobileSidebarOpen(false);
           return saved;
         },
       };
@@ -150,7 +150,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
     failedNodeId,
     async beforeNavigate() {
       if (!(await prepareDeparture())) return false;
-      if (isMobileLayout()) setMobileSidebarOpen(false);
+      setMobileSidebarOpen(false);
       return true;
     },
   });
@@ -199,7 +199,8 @@ const WorkspaceLayout: ParentComponent = (props) => {
       setHistoryTarget({ id: nodeId, identity: authIdentity(), wsId, from: location.pathname, intent });
       intent.navigate(nodeUrl(wsId, u.workspace_name, nodeId));
     } else {
-      setHistoryTarget(null);
+      // No navigation closes the drawer here.
+      setMobileSidebarOpen(false);
       void loadHistory(nodeId, intent);
     }
   }
@@ -460,10 +461,7 @@ const WorkspaceLayout: ParentComponent = (props) => {
     if (wsId) {
       navigate(nodeUrl(wsId, wsName, node.id, node.title));
     }
-    // Only close sidebar on mobile
-    if (isMobileLayout()) {
-      setMobileSidebarOpen(false);
-    }
+    setMobileSidebarOpen(false);
   };
 
   async function handleDeleteNode(nodeId: string) {
