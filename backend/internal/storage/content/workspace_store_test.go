@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1508,8 +1509,8 @@ func TestWorkspaceFileStore(t *testing.T) {
 			}
 		})
 
-		t.Run("ReadAsset", func(t *testing.T) {
-			data, err := ws.ReadAsset(nodeID, assetName)
+		t.Run("OpenAsset", func(t *testing.T) {
+			data, err := readAsset(ws, nodeID, assetName)
 			if err != nil {
 				t.Fatalf("failed to read asset: %v", err)
 			}
@@ -1539,7 +1540,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if err := ws.DeleteAsset(ctx, nodeID, assetName, author); err != nil {
 				t.Fatalf("failed to delete asset: %v", err)
 			}
-			if _, err := ws.ReadAsset(nodeID, assetName); err == nil {
+			if _, err := readAsset(ws, nodeID, assetName); err == nil {
 				t.Error("expected error reading deleted asset")
 			}
 		})
@@ -1566,14 +1567,22 @@ func TestWorkspaceFileStore(t *testing.T) {
 				{nodeID, "."},
 				{nodeID, "index.md"},
 			} {
-				if _, err := ws.ReadAsset(c.node, c.name); err == nil {
-					t.Errorf("ReadAsset(%v, %q) succeeded", c.node, c.name)
+				if _, err := readAsset(ws, c.node, c.name); err == nil {
+					t.Errorf("OpenAsset(%v, %q) succeeded", c.node, c.name)
 				}
 				if err := ws.DeleteAsset(ctx, c.node, c.name, author); err == nil {
 					t.Errorf("DeleteAsset(%v, %q) succeeded", c.node, c.name)
 				}
 				if _, err := ws.SaveAsset(ctx, c.node, c.name, strings.NewReader("x"), 1, author); err == nil {
 					t.Errorf("SaveAsset(%v, %q) succeeded", c.node, c.name)
+				}
+			}
+			if runtime.GOOS != "windows" { // Windows restricts who creates a symbolic link.
+				if err := os.Symlink(outside, filepath.Join(ws.pageDir(nodeID, 0), "link.txt")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := readAsset(ws, nodeID, "link.txt"); err == nil {
+					t.Error("OpenAsset followed a link out of the node")
 				}
 			}
 			for _, p := range []string{outside, inside, ws.pageIndexFile(nodeID, 0)} {
@@ -1624,7 +1633,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 		var names []string
 		for a := range it {
 			names = append(names, a.Name)
-			if _, err := ws.ReadAsset(n.ID, a.Name); err != nil {
+			if _, err := readAsset(ws, n.ID, a.Name); err != nil {
 				t.Errorf("listed %q cannot be served: %v", a.Name, err)
 			}
 			if err := ws.DeleteAsset(ctx, n.ID, a.Name, author); err != nil {
@@ -2844,7 +2853,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if _, err := ws.SaveAsset(t.Context(), n.ID, "file.txt", bytes.NewReader([]byte("growth")), int64(len([]byte("growth"))), author); !errors.Is(err, errQuotaExceeded) {
 				t.Fatalf("asset growth: %v", err)
 			}
-			data, err := ws.ReadAsset(n.ID, "file.txt")
+			data, err := readAsset(ws, n.ID, "file.txt")
 			if err != nil || string(data) != "abc" {
 				t.Fatalf("quota rejection replaced asset: %q (%v)", data, err)
 			}
@@ -2877,7 +2886,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if _, err := ws.SaveAsset(t.Context(), n.ID, "file.txt", strings.NewReader("x"), 2, author); err == nil {
 				t.Fatal("short stream succeeded")
 			}
-			data, err := ws.ReadAsset(n.ID, "file.txt")
+			data, err := readAsset(ws, n.ID, "file.txt")
 			if err != nil || string(data) != "old" {
 				t.Fatalf("failed stream replaced prior publication: %q (%v)", data, err)
 			}
@@ -2901,7 +2910,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 			if _, err := ws.SaveAsset(t.Context(), n.ID, "file.txt", source, 3, author); !errors.Is(err, failure) {
 				t.Fatalf("storage owner lost source error: %v", err)
 			}
-			data, err := ws.ReadAsset(n.ID, "file.txt")
+			data, err := readAsset(ws, n.ID, "file.txt")
 			if err != nil || string(data) != "old" {
 				t.Fatalf("failed asset stream published: %q (%v)", data, err)
 			}
@@ -4138,7 +4147,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 				if _, err := ws.StageAsset(t.Context(), id, false, "a.bin", strings.NewReader("xyz")); quotaResource(err) != "asset bytes" {
 					t.Fatalf("replacement growth: %v", err)
 				}
-				if data, err := ws.ReadAsset(id, "a.bin"); err != nil || string(data) != "xy" {
+				if data, err := readAsset(ws, id, "a.bin"); err != nil || string(data) != "xy" {
 					t.Fatalf("rejected replacement published: %q (%v)", data, err)
 				}
 			})
@@ -4339,6 +4348,15 @@ func writePageFixture(ws *WorkspaceFileStore, ctx context.Context, id ksid.ID, t
 		ws.links.update(id, node.Content)
 	}
 	return node, err
+}
+
+func readAsset(ws *WorkspaceFileStore, nodeID ksid.ID, name string) ([]byte, error) {
+	f, _, err := ws.OpenAsset(nodeID, name)
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(f)
+	return data, errors.Join(err, f.Close())
 }
 
 func pageRevision(t *testing.T, ctx context.Context, ws *WorkspaceFileStore, id ksid.ID) string {

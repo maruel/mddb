@@ -3,7 +3,8 @@
 // Compresses responses using zstd, brotli, or gzip at fast compression
 // levels. SSE streams are compressed with per-event flushing to preserve
 // real-time delivery. Skips responses that already have a Content-Encoding
-// (precompressed static files), HEAD requests, and bodyless statuses.
+// (precompressed static files) or offer byte ranges (uploaded files), HEAD
+// requests, and bodyless statuses.
 
 package server
 
@@ -135,10 +136,17 @@ func (cw *compressWriter) initOnce() {
 		return
 	}
 
+	// A range counts the bytes of the response as sent, so a client can combine
+	// several only when each has the same encoding. Compression depends on the
+	// request.
+	if h.Get("Accept-Ranges") != "" {
+		cw.skipCompress = true
+		return
+	}
+
 	// Compressed size differs from original; remove Content-Length.
 	h.Del("Content-Length")
 	h.Set("Content-Encoding", cw.encoding)
-	h.Add("Vary", "Accept-Encoding")
 
 	switch cw.encoding {
 	case "zstd":

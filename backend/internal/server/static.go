@@ -72,6 +72,7 @@ type transcodeEntry struct {
 //
 // Only .br files exist on disk. The handler serves brotli directly when
 // accepted, and lazily transcodes to zstd/gzip/identity otherwise.
+// [compressMiddleware] declares that responses vary by Accept-Encoding.
 func newStaticHandler(dist fs.FS) http.HandlerFunc {
 	// cache maps "path\x00encoding" → *transcodeEntry.
 	var cache sync.Map
@@ -97,7 +98,6 @@ func newStaticHandler(dist fs.FS) http.HandlerFunc {
 
 		ct := mime.TypeByExtension(filepath.Ext(clean))
 
-		w.Header().Set("Vary", "Accept-Encoding")
 		enc, ok := negotiateEncoding(strings.Join(r.Header.Values("Accept-Encoding"), ","), []string{"br", "zstd", "gzip", "identity"})
 		if !ok {
 			http.Error(w, "no acceptable content encoding", http.StatusNotAcceptable)
@@ -120,7 +120,6 @@ func newStaticHandler(dist fs.FS) http.HandlerFunc {
 			w.Header().Set("Content-Encoding", enc)
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-		w.Header().Set("Vary", "Accept-Encoding")
 		setCacheHeaders(w, "/"+clean)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
@@ -145,7 +144,6 @@ func serveBrotli(w http.ResponseWriter, r *http.Request, dist fs.FS, clean, ct s
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Encoding", "br")
 	w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
-	w.Header().Set("Vary", "Accept-Encoding")
 	setCacheHeaders(w, "/"+clean)
 	content, ok := f.(io.ReadSeeker)
 	if !ok {

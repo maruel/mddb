@@ -776,20 +776,30 @@ func (ws *WorkspaceFileStore) SaveAsset(ctx context.Context, nodeID ksid.ID, ass
 	return asset, err
 }
 
-// ReadAsset reads an asset.
-func (ws *WorkspaceFileStore) ReadAsset(nodeID ksid.ID, assetName string) ([]byte, error) {
+// OpenAsset opens an asset for reading. The caller must close it. A later
+// replacement or deletion of the asset does not change what the file reads.
+func (ws *WorkspaceFileStore) OpenAsset(nodeID ksid.ID, assetName string) (*os.File, fs.FileInfo, error) {
 	filePath, err := ws.assetPath(nodeID, ws.getParent(nodeID), assetName)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	data, err := os.ReadFile(filePath) //nolint:gosec // G304: assetPath validated the name
+	// A root refuses a symbolic link to another directory, which a Git remote can
+	// bring. On Windows, it also lets a commit delete the open file.
+	f, err := os.OpenInRoot(filepath.Dir(filePath), filepath.Base(filePath))
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, errAssetNotFound
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, errAssetNotFound
 		}
-		return nil, fmt.Errorf("failed to read asset: %w", err)
+		return nil, nil, fmt.Errorf("failed to open asset: %w", err)
 	}
-	return data, nil
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errAssetNotFound
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
+	return f, info, nil
 }
 
 // DeleteAsset deletes an asset and commits to git.

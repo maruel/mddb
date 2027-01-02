@@ -7,6 +7,7 @@
   the browser.
 - Without a connection, mddb opens its own page again after someone opened an uploaded file. Before, the browser showed
   that file instead.
+- Opened audio and video files can seek before they finish downloading.
 - On a phone, the page drawer closes when you open the version history of the current page, instead of covering it.
 - The web interface loads on a computer whose system declares another type for scripts or styles, as a program can do
   in the Windows registry or an administrator in `/etc/mime.types`. Before, the browser refused them and the page
@@ -20,6 +21,7 @@
 
 ## Performance
 
+- Opening an uploaded file no longer loads all of it into the server's memory.
 - Recording an account or workspace change in the data directory's Git history slows down much less as workspaces
   accumulate: with 200 workspaces, a commit takes 5.5 ms instead of 18.5 ms.
 

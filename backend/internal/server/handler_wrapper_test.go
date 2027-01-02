@@ -310,6 +310,25 @@ func TestSessionAssets(t *testing.T) {
 			t.Fatal("tampered parent accepted", status)
 		}
 	}
+	// A player seeks with ranges, and a browser accepts compression too.
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, env.server.URL+link, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Accept-Encoding", "gzip, br, zstd")
+	r.Header.Set("Range", "bytes=6-")
+	response, err := env.server.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(response.Body)
+	if err := errors.Join(err, response.Body.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusPartialContent || string(data) != "data" ||
+		response.Header.Get("Content-Range") != "bytes 6-9/10" || response.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("range: status %d, headers %v, body %q", response.StatusCode, response.Header, data)
+	}
 	if err := env.services.Session.Revoke(sid); err != nil {
 		t.Fatal(err)
 	}

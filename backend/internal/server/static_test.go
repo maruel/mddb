@@ -152,7 +152,7 @@ func TestEncodingNegotiation(t *testing.T) {
 		handler http.Handler
 		tie     string
 	}{
-		{name: "static", handler: newStaticHandler(dist), tie: "br"},
+		{name: "static", handler: compressMiddleware(testlog.New(t), newStaticHandler(dist)), tie: "br"},
 		{name: "dynamic", handler: compressMiddleware(testlog.New(t), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("test payload"))
 		})), tie: "zstd"},
@@ -190,8 +190,8 @@ func TestEncodingNegotiation(t *testing.T) {
 					if got := rec.Header().Get("Content-Encoding"); got != test.want {
 						t.Errorf("Content-Encoding = %q, want %q", got, test.want)
 					}
-					if !strings.Contains(rec.Header().Get("Vary"), "Accept-Encoding") {
-						t.Error("response does not vary by Accept-Encoding")
+					if got := rec.Header().Values("Vary"); !slices.Equal(got, []string{"Accept-Encoding"}) {
+						t.Errorf("Vary = %q", got)
 					}
 				})
 			}

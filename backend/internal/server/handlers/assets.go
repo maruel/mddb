@@ -197,11 +197,16 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, dto.Internal("workspace"))
 		return
 	}
-	data, err := ws.ReadAsset(nodeID, assetName)
+	f, info, err := ws.OpenAsset(nodeID, assetName)
 	if err != nil {
 		WriteError(w, r, dto.NotFound("asset"))
 		return
 	}
+	defer func(ctx context.Context) {
+		if err := f.Close(); err != nil {
+			slog.ErrorContext(ctx, "Failed to close asset", "err", err, "asset", assetName)
+		}
+	}(r.Context())
 
 	mimeType := content.AssetMIMEType(assetName)
 	if mimeType == "" {
@@ -214,8 +219,5 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 	// a video or a sound with a second request, which an opaque origin blocks.
 	w.Header().Set("Content-Security-Policy", "sandbox allow-same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	if _, err := w.Write(data); err != nil {
-		slog.Error("Failed to write asset data", "error", err, "asset", assetName)
-	}
+	http.ServeContent(w, r, assetName, info.ModTime(), f)
 }
