@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
+	"github.com/maruel/mddb/backend/internal/utils"
 )
 
 // LoadServerConfig loads configuration from cfgDir/settings.json.
@@ -108,7 +109,7 @@ func SaveServerConfig(c *storagev1.ServerConfig, cfgDir string) (err error) {
 	if err != nil {
 		return fmt.Errorf("failed to stage settings.json: %w", err)
 	}
-	if err := os.Rename(name, filepath.Join(cfgDir, "settings.json")); err != nil {
+	if err := utils.ReplaceFile(name, filepath.Join(cfgDir, "settings.json")); err != nil {
 		return fmt.Errorf("failed to write settings.json: %w", err)
 	}
 	return nil

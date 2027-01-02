@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -510,8 +511,9 @@ func TestResolveConfig(t *testing.T) {
 	})
 
 	t.Run("tilde expands to home directory", func(t *testing.T) {
-		home := "/home/tester"
+		home := t.TempDir()
 		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home) // The home directory on Windows.
 
 		tc := defaultConfig()
 		tc.Server.DataDir = "~/content"
@@ -537,6 +539,7 @@ func TestResolveConfig(t *testing.T) {
 
 	t.Run("home resolution error fails with the path", func(t *testing.T) {
 		t.Setenv("HOME", "")
+		t.Setenv("USERPROFILE", "") // The home directory on Windows.
 
 		for _, tc := range []struct {
 			name    string
@@ -622,16 +625,19 @@ func TestResolveConfig(t *testing.T) {
 
 func TestDefaultConfigDir(t *testing.T) {
 	t.Run("XDG_CONFIG_HOME", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", "/xdg")
-		if got, want := defaultConfigDir(), "/xdg/mddb"; got != want {
+		dir := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", dir)
+		if got, want := defaultConfigDir(), filepath.Join(dir, "mddb"); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 
 	t.Run("home fallback", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", "")
-		t.Setenv("HOME", "/home/example")
-		if got, want := defaultConfigDir(), "/home/example/.config/mddb"; got != want {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home) // The home directory on Windows.
+		if got, want := defaultConfigDir(), filepath.Join(home, ".config", "mddb"); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
@@ -639,8 +645,9 @@ func TestDefaultConfigDir(t *testing.T) {
 
 //nolint:tparallel // t.Setenv needs a sequential top level.
 func TestPathResolutionHelpers(t *testing.T) {
-	home := "/home/tester"
+	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // The home directory on Windows.
 
 	t.Run("expandHome", func(t *testing.T) {
 		t.Parallel()
@@ -708,9 +715,10 @@ func TestPathResolutionHelpers(t *testing.T) {
 		if err != nil || got != filepath.Join(cfgDir, "geo.mmdb") {
 			t.Fatalf("resolveConfigPath(\"geo.mmdb\") = (%q, %v)", got, err)
 		}
-		got, err = resolveConfigPath("/var/geo.mmdb", cfgDir)
-		if err != nil || got != "/var/geo.mmdb" {
-			t.Fatalf("resolveConfigPath(\"/var/geo.mmdb\") = (%q, %v)", got, err)
+		abs := filepath.Join(home, "geo.mmdb")
+		got, err = resolveConfigPath(abs, cfgDir)
+		if err != nil || got != abs {
+			t.Fatalf("resolveConfigPath(%q) = (%q, %v)", abs, got, err)
 		}
 		got, err = resolveConfigPath("~/geo.mmdb", cfgDir)
 		if err != nil || got != filepath.Join(home, "geo.mmdb") {
@@ -775,7 +783,7 @@ token_mode = "oauth"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != 0o600 {
+		if info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 			t.Fatalf("private key permissions: %v", info.Mode())
 		}
 	})

@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	jsonldbv1 "github.com/maruel/mddb/backend/internal/jsonldb/data/v1"
+	"github.com/maruel/mddb/backend/internal/utils"
 
 	"github.com/maruel/ksid"
 )
@@ -739,7 +740,7 @@ func (t *Table[T]) saveLocked() (err error) {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, t.path); err != nil {
+	if err := utils.ReplaceFile(tmp, t.path); err != nil {
 		return fmt.Errorf("failed to replace table file: %w", err)
 	}
 	tmp = ""

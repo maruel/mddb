@@ -129,6 +129,7 @@ linters:
               desc: This package stays independent of the others.
           allow:
             - github.com/maruel/mddb/backend/internal/jsonldb/data/
+            - github.com/maruel/mddb/backend/internal/utils$
         storage:
           # The server and the importer use the storage, never the reverse.
           files:

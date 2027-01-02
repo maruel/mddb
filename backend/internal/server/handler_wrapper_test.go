@@ -382,10 +382,14 @@ func TestValidateJWTAndSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "sessions.jsonl")
-	sessions, err := identity.NewSessionService(path, nil)
-	if err != nil {
-		t.Fatal(err)
+	// newSessions returns an independent store, because parallel tests cannot share its file.
+	newSessions := func(t *testing.T) (path string, sessions *identity.SessionService) {
+		path = filepath.Join(t.TempDir(), "sessions.jsonl")
+		sessions, err := identity.NewSessionService(path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path, sessions
 	}
 	cfg := &handlers.Config{ServerSettings: storage.NewServerSettings(&storagev1.ServerConfig{JWTSecret: testJWTSecret})}
 	request := func(token string) *http.Request {
@@ -396,6 +400,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 
+		path, sessions := newSessions(t)
 		first, _, err := cfg.IssueToken(sessions, user, "192.0.2.1", "Browser", "CA")
 		if err != nil {
 			t.Fatal(err)
@@ -425,6 +430,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 	t.Run("valid/authenticated request records use", func(t *testing.T) {
 		t.Parallel()
 
+		path, sessions := newSessions(t)
 		token, sid, err := cfg.IssueToken(sessions, user, "192.0.2.1", "Browser", "CA")
 		if err != nil {
 			t.Fatal(err)
@@ -470,6 +476,7 @@ func TestValidateJWTAndSession(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 
+		_, sessions := newSessions(t)
 		for _, name := range []string{"missing sub", "missing sid", "missing iat", "missing exp", "missing email", "invalid sub", "invalid sid", "future iat", "invalid lifetime", "expired JWT", "HS384", "unsigned", "missing session", "wrong user", "unknown user", "wrong hash", "wrong expiry", "revoked", "expired session", "deleted session", "missing session service", "weak key"} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()

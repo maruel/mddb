@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestWriteFile(t *testing.T) {
 		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		f, err := os.Open(path) //nolint:gosec // Test-owned temporary file.
+		f, err := os.OpenInRoot(filepath.Split(path)) // As Git and OpenAsset do.
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +47,7 @@ func TestWriteFile(t *testing.T) {
 			t.Fatalf("replacement: %q, %v", b, err)
 		}
 		st, err := os.Stat(path)
-		if err != nil || st.Mode().Perm() != 0o600 {
+		if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 			t.Fatalf("permissions: %v, %v", st, err)
 		}
 	})
@@ -77,7 +78,7 @@ func TestWriteFileReader(t *testing.T) {
 		if err := WriteFile(path, []byte("before")); err != nil {
 			t.Fatal(err)
 		}
-		snapshot, err := os.Open(path) //nolint:gosec // G304: Test-owned temporary path.
+		snapshot, err := os.OpenInRoot(filepath.Split(path)) // As Git and OpenAsset do.
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +220,7 @@ func TestStageFile(t *testing.T) {
 				if err != nil || string(current) != data {
 					t.Fatalf("publication: %q (%v)", current, err)
 				}
-				if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+				if st, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 					t.Fatalf("permissions: %v (%v)", st, err)
 				}
 				entries, err := os.ReadDir(dir)

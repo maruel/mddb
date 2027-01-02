@@ -10,14 +10,7 @@ permissions:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          #- macos-latest
-          #- windows-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
     steps:
@@ -40,7 +33,6 @@ jobs:
           cache: true
           require-lockfile: true
       - uses: actions/cache@v6
-        if: runner.os == 'Linux'
         with:
           path: |
             custom-gcl
@@ -49,7 +41,6 @@ jobs:
           key: custom-gcl-${{ runner.os }}-${{ hashFiles('.custom-gcl.yml', 'go.mod') }}
           restore-keys: custom-gcl-${{ runner.os }}-
       - uses: actions/cache@v6
-        if: runner.os == 'Linux'
         with:
           path: |
             ~/.cache/golangci-lint
@@ -60,31 +51,23 @@ jobs:
           restore-keys: |
             lint-cache-${{ runner.os }}-
       - uses: actions/cache@v6
-        if: runner.os == 'Linux'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       # Lint
       - name: Verify (format check and lint)
-        if: runner.os == 'Linux'
         run: make verify
-      - if: runner.os == 'Linux'
-        run: make lint-variants
+      - run: make lint-variants
       # Build & Test
       - name: Build and verify the generated files are committed
-        if: runner.os == 'Linux'
         run: |
           make build
           status=$(git status --porcelain)
           [ -z "$status" ] || { echo 'The build left a dirty worktree; commit the generated files it rewrote:' >&2; echo "$status" >&2; exit 1; }
-      - name: Test
-        if: runner.os != 'Linux'
-        run: make test
       - name: Coverage
-        if: runner.os == 'Linux'
         run: make coverage
       - name: Upload Coverage
-        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -125,3 +108,13 @@ jobs:
             echo ""
             echo ":page_facing_up: Playwright report for ${{ runner.os }} is available as a workflow artifact."
           } >> "$GITHUB_STEP_SUMMARY"
+  windows:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./backend/...

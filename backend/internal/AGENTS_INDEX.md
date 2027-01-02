@@ -14,5 +14,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `syncsvc/sync.go`: Provides background sync operations (push/pull) between workspace git repos and remotes.
 - `syncsvc/sync_test.go`: Tests for sync service: acquire/release locking, getAuthURL, push/pull error paths, and pulls refused before they start.
 - `testlog/testlog.go`: test helpers: per-test slog logger
+- `utils/file.go`: Replaces, moves and removes files that another process or request may be reading.
+- `utils/file_test.go`: Tests changes to files that a reader holds open, which Windows refuses meanwhile.
 - `utils/security.go`: Provides cryptographic utilities for token generation and hashing.
 - `utils/security_test.go`: Tests for security utilities.

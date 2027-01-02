@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/maruel/mddb/backend/internal/utils"
 )
 
 // AtomicFilePrefix identifies incomplete workspace writes that usage scans
@@ -121,7 +123,7 @@ func (s *StagedFile) Publish(path string) error {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
-	if err := os.Rename(s.path, path); err != nil {
+	if err := utils.ReplaceFile(s.path, path); err != nil {
 		return err
 	}
 	s.path = ""

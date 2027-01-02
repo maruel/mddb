@@ -639,7 +639,7 @@ func TestTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			reader, err := os.Open(path) //nolint:gosec // G304: fixture path comes from t.TempDir
+			reader, err := os.OpenInRoot(filepath.Split(path)) // Shares deletion on Windows, as Git does.
 			if err != nil {
 				t.Fatal(err)
 			}

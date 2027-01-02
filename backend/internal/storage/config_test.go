@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	storagev1 "github.com/maruel/mddb/backend/internal/storage/data/v1"
@@ -124,7 +125,7 @@ func TestServerConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("settings.json not written: %v", err)
 		}
-		if perm := fi.Mode().Perm(); perm != 0o600 {
+		if perm := fi.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" {
 			t.Errorf("settings.json mode is %o, want 600", perm)
 		}
 
@@ -178,7 +179,7 @@ func TestServerConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if perm := fi.Mode().Perm(); perm != 0o600 {
+		if perm := fi.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" {
 			t.Errorf("settings.json mode is %o, want 600", perm)
 		}
 	})

@@ -35,6 +35,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/jsonldb"
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/git"
+	"github.com/maruel/mddb/backend/internal/utils"
 )
 
 // relativeLinkRe matches markdown links ending in /index.md (relative file paths on disk).
@@ -784,7 +785,8 @@ func (ws *WorkspaceFileStore) OpenAsset(nodeID ksid.ID, assetName string) (*os.F
 		return nil, nil, err
 	}
 	// A root refuses a symbolic link to another directory, which a Git remote can
-	// bring. On Windows, it also lets a commit delete the open file.
+	// bring. On Windows, it also lets utils.ReplaceFile and a deletion proceed
+	// while somebody downloads the file.
 	f, err := os.OpenInRoot(filepath.Dir(filePath), filepath.Base(filePath))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -954,7 +956,7 @@ func (ws *WorkspaceFileStore) MoveNode(ctx context.Context, id, newParentID ksid
 		newRelDir := ws.relativeDir(id, newParentID)
 		newDir := filepath.Join(ws.wsDir, newRelDir)
 
-		if err := os.Rename(oldDir, newDir); err != nil {
+		if err := utils.RetryInUse(func() error { return os.Rename(oldDir, newDir) }); err != nil {
 			return "", nil, fmt.Errorf("failed to move node: %w", err)
 		}
 		ws.setParent(id, newParentID)
@@ -1055,7 +1057,7 @@ func (ws *WorkspaceFileStore) DeletePageFromNode(ctx context.Context, id ksid.ID
 		case !errors.Is(err, ErrTableNotFound):
 			return "", nil, err
 		}
-		if err := os.Remove(ws.pageIndexFile(id, parentID)); err != nil {
+		if err := utils.RetryInUse(func() error { return os.Remove(ws.pageIndexFile(id, parentID)) }); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return "", nil, ErrNodeNotFound
 			}
@@ -1188,7 +1190,7 @@ func (ws *WorkspaceFileStore) DeleteTableFromNode(ctx context.Context, id ksid.I
 		// metadata.json to stage.
 		var files []string
 		for _, name := range []string{"metadata.json", "data.jsonl"} {
-			err := os.Remove(filepath.Join(ws.pageDir(id, parentID), name))
+			err := utils.RetryInUse(func() error { return os.Remove(filepath.Join(ws.pageDir(id, parentID), name)) })
 			if err == nil {
 				files = append(files, ws.gitPath(parentID, id, name))
 			} else if !errors.Is(err, fs.ErrNotExist) {
@@ -1447,7 +1449,7 @@ func (ws *WorkspaceFileStore) ReadPageSnapshot(ctx context.Context, id ksid.ID, 
 		if e != nil {
 			return e
 		}
-		version := saved.Version(filepath.ToSlash(ws.gitPath(parent, id, "index.md")))
+		version := saved.Version(ws.gitPath(parent, id, "index.md"))
 		cached, ok := ws.snapshotRevisions[id]
 		if ok && cached.version == version && os.SameFile(cached.info, st) &&
 			cached.info.Size() == st.Size() && cached.info.ModTime().Equal(st.ModTime()) {
@@ -1674,7 +1676,8 @@ func (ws *WorkspaceFileStore) remeasure() error {
 
 // Path helpers
 
-// relativeDir returns the relative directory path for a node.
+// relativeDir returns the directory of a node relative to the workspace, with
+// slashes on every system, as Git expects.
 // Top-level nodes (parentID=0) are stored directly in workspace dir.
 // Nested nodes include their parent chain in the path.
 func (ws *WorkspaceFileStore) relativeDir(id, parentID ksid.ID) string {
@@ -1685,7 +1688,7 @@ func (ws *WorkspaceFileStore) relativeDir(id, parentID ksid.ID) string {
 	}
 	slices.Reverse(parts)
 	parts = append(parts, id.String())
-	return filepath.Join(parts...)
+	return path.Join(parts...)
 }
 
 // pageDir returns the absolute directory path for a node.
@@ -1708,13 +1711,8 @@ func (ws *WorkspaceFileStore) tableMetadataFile(id, parentID ksid.ID) string {
 // gitPath builds a git-relative path by walking up the parent chain.
 // parentID must be passed explicitly because during node creation,
 // the node doesn't exist in the cache yet (it's added after gitPath is called).
-// For root node (id=0), returns just the filename.
 func (ws *WorkspaceFileStore) gitPath(parentID, id ksid.ID, fileName string) string {
-	rel := ws.relativeDir(id, parentID)
-	if rel == "" {
-		return fileName
-	}
-	return filepath.Join(rel, fileName)
+	return path.Join(ws.relativeDir(id, parentID), fileName)
 }
 
 // writePageFile writes the page file.
@@ -1815,7 +1813,7 @@ func (ws *WorkspaceFileStore) deletePage(id ksid.ID) (_ []string, err error) {
 			if err != nil {
 				return err
 			}
-			files = append(files, rel)
+			files = append(files, filepath.ToSlash(rel))
 		}
 		return nil
 	}); err != nil {
@@ -1823,7 +1821,7 @@ func (ws *WorkspaceFileStore) deletePage(id ksid.ID) (_ []string, err error) {
 	}
 	// A removal that fails part way has freed some bytes too.
 	defer func() { err = errors.Join(err, ws.remeasure()) }()
-	if err := os.RemoveAll(dir); err != nil {
+	if err := utils.RetryInUse(func() error { return os.RemoveAll(dir) }); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, ErrNodeNotFound
 		}

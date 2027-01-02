@@ -897,6 +897,8 @@ func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) 
 	// #nosec G204
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	// As ExecRepo does. Git for Windows converts line endings by default.
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 	return cmd.CombinedOutput()
 }
 

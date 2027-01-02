@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -373,7 +374,7 @@ func TestDeviceLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if info.Mode().Perm() != 0o600 {
+			if info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 				t.Fatalf("audit permissions %v", info.Mode())
 			}
 		})

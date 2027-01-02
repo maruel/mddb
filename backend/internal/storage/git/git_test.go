@@ -313,7 +313,7 @@ func testRepoAll(t *testing.T, backend Backend) {
 				})
 				select {
 				case <-started:
-				case <-time.After(3 * time.Second):
+				case <-time.After(time.Minute): // Git can start slowly on Windows.
 					t.Fatal("remote operation never reached server")
 				}
 				cancel()

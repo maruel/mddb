@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -508,6 +509,9 @@ func TestWorkspaceIndex(t *testing.T) {
 			t.Run("LiteralDeletedMetacharacter", func(t *testing.T) {
 				t.Parallel()
 
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows refuses this file name")
+				}
 				mgr, repo, dir, node := workspaceIndexFixture(t, b.backend, []string{"*"})
 				if err := os.Remove(filepath.Join(dir, node, "*")); err != nil {
 					t.Fatal(err)
