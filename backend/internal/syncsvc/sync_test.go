@@ -165,6 +165,8 @@ func TestService(t *testing.T) {
 			gitCLI := func(dir string, args ...string) string {
 				cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...) //nolint:gosec // Test-owned arguments.
 				cmd.Dir = dir
+				// As git.ExecRepo does. Git for Windows converts line endings by default.
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 				out, err := cmd.CombinedOutput()
 				if err != nil {
 					t.Fatalf("git %v: %v: %s", args, err, out)

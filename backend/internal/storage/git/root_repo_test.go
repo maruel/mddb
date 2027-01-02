@@ -864,32 +864,19 @@ func TestRootRepo(t *testing.T) {
 
 // initGitRepo initializes a git repo in dir with a single commit.
 func initGitRepo(t *testing.T, dir string) {
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# ws"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"init"},
 		{"config", "user.email", "test@example.com"},
 		{"config", "user.name", "Test"},
+		{"add", "."},
+		{"commit", "-m", "init ws"},
 	} {
-		// #nosec G204
-		cmd := exec.CommandContext(t.Context(), "git", args...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := gitOutput(t.Context(), dir, args...); err != nil {
 			t.Fatalf("git %v failed: %v\n%s", args, err, out)
 		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# ws"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// #nosec G204
-	cmd := exec.CommandContext(t.Context(), "git", "add", ".")
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git add failed: %v\n%s", err, out)
-	}
-	// #nosec G204
-	cmd = exec.CommandContext(t.Context(), "git", "commit", "-m", "init ws")
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git commit failed: %v\n%s", err, out)
 	}
 }
 

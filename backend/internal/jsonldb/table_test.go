@@ -671,7 +671,7 @@ func TestTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if info.Mode().Perm() != 0o640 {
+			if info.Mode().Perm() != 0o640 && runtime.GOOS != "windows" {
 				t.Fatalf("permissions = %o, want 640", info.Mode().Perm())
 			}
 		})

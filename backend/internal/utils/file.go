@@ -1,4 +1,4 @@
-// Replaces, moves and removes files that another process or request may be reading.
+// Works on files and directories that another process or request is using.
 
 package utils
 
@@ -11,10 +11,11 @@ import (
 	"time"
 )
 
-// RetryInUse runs a move or a removal. Windows refuses one while anyone lists
-// the directory, or reads a file in it, without sharing deletion, as [os.ReadDir]
-// and [os.ReadFile] do. Such a read is short, so repeat the operation there for
-// up to two seconds, as the go command does.
+// RetryInUse runs a move, a removal or a listing. Windows refuses a move or a
+// removal while anyone lists the directory, or reads a file in it, without
+// sharing deletion, as [os.ReadDir] and [os.ReadFile] do. It also refuses to list
+// a directory that is being removed. Such a use is short, so repeat the operation
+// there for up to two seconds, as the go command does.
 func RetryInUse(op func() error) error {
 	const accessDenied, sharingViolation = syscall.Errno(5), syscall.Errno(32)
 	// The waits add up to just under the next one, 2048 ms.

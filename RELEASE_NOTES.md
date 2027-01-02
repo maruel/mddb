@@ -15,6 +15,8 @@
 - On Windows, the version history of a page inside another page opens. Before, it failed.
 - On Windows, saving a page no longer fails because someone reads it at that moment. Moving or deleting one waits up to
   two seconds for its readers.
+- On Windows, mddb no longer stops because another program deletes a directory in a workspace while mddb measures the
+  storage that the workspace uses, or while an administrator opens the server statistics.
 - On a phone, the page drawer closes when you open the version history of the current page, instead of covering it.
 - The web interface loads on a computer whose system declares another type for scripts or styles, as a program can do
   in the Windows registry or an administrator in `/etc/mime.types`. Before, the browser refused them and the page

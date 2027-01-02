@@ -2514,8 +2514,17 @@ func (ws *WorkspaceFileStore) indexedNodePath(ctx context.Context, id ksid.ID) (
 
 // scanUsage measures the content of the workspace directory dir. A missing
 // dir holds nothing, and an entry removed during the scan is not counted;
-// any other error fails the scan.
+// any other error fails the scan. Windows refuses to list a directory that
+// another process is deleting, so such a scan starts over.
 func scanUsage(dir string) (out workspaceUsage, err error) {
+	err = utils.RetryInUse(func() (err error) {
+		out, err = scanUsageOnce(dir)
+		return err
+	})
+	return out, err
+}
+
+func scanUsageOnce(dir string) (out workspaceUsage, err error) {
 	tables := make(map[string]struct{})
 	err = filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {

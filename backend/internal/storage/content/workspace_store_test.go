@@ -615,9 +615,7 @@ func TestWorkspaceFileStore(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if out, err := exec.CommandContext(t.Context(), "git", "clone", "--quiet", remoteDir, localDir).CombinedOutput(); err != nil { //nolint:gosec // Both paths belong to this test's temporary directory.
-						t.Fatalf("clone fixture: %v: %s", err, out)
-					}
+					runGit(t.Context(), t, root, "clone", "--quiet", remoteDir, localDir)
 					localRepo, err := git.NewManagerWithBackend(localDir, "test", "test@example.com", backend).Repo(t.Context(), "")
 					if err != nil {
 						t.Fatal(err)
@@ -2144,19 +2142,19 @@ func TestWorkspaceFileStore(t *testing.T) {
 		}
 
 		topLevelPath := ws.gitPath(topLevel.ParentID, topLevel.ID, "index.md")
-		expectedTopLevelPath := filepath.Join(topLevel.ID.String(), "index.md")
+		expectedTopLevelPath := topLevel.ID.String() + "/index.md"
 		if topLevelPath != expectedTopLevelPath {
 			t.Errorf("topLevel gitPath mismatch: got %s, expected %s", topLevelPath, expectedTopLevelPath)
 		}
 
 		childPath := ws.gitPath(child.ParentID, child.ID, "index.md")
-		expectedChildPath := filepath.Join(topLevel.ID.String(), child.ID.String(), "index.md")
+		expectedChildPath := topLevel.ID.String() + "/" + child.ID.String() + "/index.md"
 		if childPath != expectedChildPath {
 			t.Errorf("child gitPath mismatch:\n  got:      %s\n  expected: %s", childPath, expectedChildPath)
 		}
 
 		grandchildPath := ws.gitPath(grandchild.ParentID, grandchild.ID, "index.md")
-		expectedGrandchildPath := filepath.Join(topLevel.ID.String(), child.ID.String(), grandchild.ID.String(), "index.md")
+		expectedGrandchildPath := topLevel.ID.String() + "/" + child.ID.String() + "/" + grandchild.ID.String() + "/index.md"
 		if grandchildPath != expectedGrandchildPath {
 			t.Errorf("grandchild gitPath mismatch:\n  got:      %s\n  expected: %s", grandchildPath, expectedGrandchildPath)
 		}
@@ -5262,6 +5260,8 @@ func (c *syncClone) assertUnchanged(before workspaceUsage) {
 func runGit(ctx context.Context, t *testing.T, dir string, args ...string) string {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...) //nolint:gosec // Test-owned arguments.
 	cmd.Dir = dir
+	// As git.ExecRepo does. Git for Windows converts line endings by default.
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)

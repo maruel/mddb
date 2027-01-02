@@ -22,6 +22,7 @@ import (
 	"github.com/maruel/mddb/backend/internal/storage"
 	"github.com/maruel/mddb/backend/internal/storage/git"
 	"github.com/maruel/mddb/backend/internal/storage/identity"
+	"github.com/maruel/mddb/backend/internal/utils"
 )
 
 // FileStoreService manages versioned file storage for all workspaces.
@@ -245,26 +246,30 @@ type DataDirectoryUsage struct {
 // the server; see NewFileStoreService.
 func (svc *FileStoreService) DataDirectoryUsage() (DataDirectoryUsage, error) {
 	var u DataDirectoryUsage
-	err := filepath.WalkDir(svc.rootDir, func(p string, d fs.DirEntry, err error) error {
-		var info fs.FileInfo
-		if err == nil {
-			if d.IsDir() {
+	// Windows refuses to list a directory that another process is deleting.
+	err := utils.RetryInUse(func() error {
+		u = DataDirectoryUsage{}
+		return filepath.WalkDir(svc.rootDir, func(p string, d fs.DirEntry, err error) error {
+			var info fs.FileInfo
+			if err == nil {
+				if d.IsDir() {
+					return nil
+				}
+				info, err = d.Info()
+			}
+			// An entry removed during the walk holds nothing.
+			if errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
-			info, err = d.Info()
-		}
-		// An entry removed during the walk holds nothing.
-		if errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			u.All += info.Size()
+			if rel, err := filepath.Rel(svc.rootDir, filepath.Dir(p)); err == nil && !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
+				u.OutsideGit += info.Size()
+			}
 			return nil
-		}
-		if err != nil {
-			return err
-		}
-		u.All += info.Size()
-		if rel, err := filepath.Rel(svc.rootDir, filepath.Dir(p)); err == nil && !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
-			u.OutsideGit += info.Size()
-		}
-		return nil
+		})
 	})
 	if err != nil {
 		err = fmt.Errorf("walk data directory: %w", err)
