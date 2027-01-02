@@ -56,7 +56,7 @@ func (m *Mapper) Minted(id ksid.ID) bool {
 }
 
 // SetAssetContext configures the mapper to download assets for the given node.
-// Call this before mapping database records to enable file downloading.
+// MapDatabasePage requires this call, because a record can hold files.
 func (m *Mapper) SetAssetContext(assets *AssetDownloader, nodeID ksid.ID) {
 	m.assets = assets
 	m.nodeID = nodeID
@@ -162,12 +162,8 @@ func (m *Mapper) MapDatabase(db *Database) (*content.Node, error) {
 }
 
 // MapDatabaseIconCover downloads and sets the icon and cover for a database node.
-// Call this after MapDatabase when you have an AssetDownloader available.
+// Call this after MapDatabase.
 func (m *Mapper) MapDatabaseIconCover(ctx context.Context, node *content.Node, db *Database, assets *AssetDownloader) {
-	if assets == nil {
-		return
-	}
-
 	// Process icon
 	if db.Icon != nil {
 		if icon, err := assets.ProcessIcon(ctx, node.ID, db.Icon); err == nil && icon != "" {
@@ -228,12 +224,8 @@ func mapStatusOptions(opts []StatusOption) []contentv1.SelectOption {
 }
 
 // MapPageIconCover downloads and sets the icon and cover for a page node.
-// Call this after MapPage when you have an AssetDownloader available.
+// Call this after MapPage.
 func (m *Mapper) MapPageIconCover(ctx context.Context, node *content.Node, page *Page, assets *AssetDownloader) {
-	if assets == nil {
-		return
-	}
-
 	// Process icon
 	if page.Icon != nil {
 		if icon, err := assets.ProcessIcon(ctx, node.ID, page.Icon); err == nil && icon != "" {
@@ -515,13 +507,8 @@ func (m *Mapper) mapPropertyValue(ctx context.Context, pv *PropertyValue, _ stri
 			if url == "" {
 				continue
 			}
-			// Download if asset context is set
-			if m.assets != nil && !m.nodeID.IsZero() {
-				if localPath, err := m.assets.DownloadAsset(ctx, m.nodeID, url); err == nil {
-					paths = append(paths, localPath)
-					continue
-				}
-				// Fall through to use original URL on error
+			if localPath, err := m.assets.DownloadAsset(ctx, m.nodeID, url); err == nil {
+				url = localPath
 			}
 			paths = append(paths, url)
 		}

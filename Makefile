@@ -110,11 +110,12 @@ coverage: $(FRONTEND_STAMP)
 		'$(FRONTEND_TEST) --experimental-test-coverage $(FRONTEND_TEST_FILES)'
 
 verify: custom-gcl $(FRONTEND_STAMP)
-	@./scripts/run-concurrently.sh contracts,workflows,release-notes,go,js,ts,eslint,python,shell,misc \
+	@./scripts/run-concurrently.sh contracts,workflows,release-notes,go,deadcode,js,ts,eslint,python,shell,misc \
 		'cd ./backend/internal/server && go run ../cmd/gen-contracts -check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'go tool release check' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
+		'dead=$$(go tool deadcode ./backend/cmd/... ./backend/internal/cmd/...) && { [ -z "$$dead" ] || { echo "$$dead"; exit 1; }; }' \
 		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \
 		'pnpm exec node scripts/css_module_types.mjs --source-path frontend/src && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/root.tsbuildinfo && pnpm exec tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/e2e.tsbuildinfo -p tsconfig.e2e.json' \
 		'pnpm --silent exec eslint --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content frontend/src e2e playwright.config.ts scripts/css_module_types.mjs scripts/css_module_types.test.mjs scripts/frontend_dist.test.mjs scripts/frontend_bundle.ts scripts/startup_budget.mjs scripts/startup_budget.test.mjs scripts/vite_proxy.test.mjs' \

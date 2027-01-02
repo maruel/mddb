@@ -698,19 +698,6 @@ func (r *DeleteRecordRequest) Validate() error {
 
 // --- Nodes ---
 
-// ListNodesRequest is a request to list nodes.
-type ListNodesRequest struct {
-	WsID ksid.ID `path:"wsID" json:"-"`
-}
-
-// Validate validates the list nodes request fields.
-func (r *ListNodesRequest) Validate() error {
-	if r.WsID.IsZero() {
-		return MissingField("wsID")
-	}
-	return nil
-}
-
 // GetNodeTitlesRequest is a request to get titles for multiple nodes.
 type GetNodeTitlesRequest struct {
 	WsID ksid.ID     `path:"wsID" json:"-"`
@@ -793,21 +780,6 @@ func (r *ListNodeAssetsRequest) Validate() error {
 	return nil
 }
 
-// UploadNodeAssetRequest is a request to upload an asset to a node.
-type UploadNodeAssetRequest struct {
-	WsID   ksid.ID `path:"wsID" json:"-"`
-	NodeID ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
-}
-
-// Validate validates the upload node asset request fields.
-func (r *UploadNodeAssetRequest) Validate() error {
-	if r.WsID.IsZero() {
-		return MissingField("wsID")
-	}
-	// NodeID can be zero; the root node has no assets.
-	return nil
-}
-
 // DeleteNodeAssetRequest is a request to delete an asset from a node.
 type DeleteNodeAssetRequest struct {
 	WsID      ksid.ID `path:"wsID" json:"-"`
@@ -817,25 +789,6 @@ type DeleteNodeAssetRequest struct {
 
 // Validate validates the delete node asset request fields.
 func (r *DeleteNodeAssetRequest) Validate() error {
-	if r.WsID.IsZero() {
-		return MissingField("wsID")
-	}
-	// NodeID can be zero; the root node has no assets.
-	if r.AssetName == "" {
-		return MissingField("assetName")
-	}
-	return nil
-}
-
-// ServeAssetRequest is a request to serve an asset file directly.
-type ServeAssetRequest struct {
-	WsID      ksid.ID `path:"wsID" json:"-"`
-	NodeID    ksid.ID `path:"id" json:"-"` // Node ID; node 0 has no assets
-	AssetName string  `path:"name" json:"-"`
-}
-
-// Validate validates the serve asset request fields.
-func (r *ServeAssetRequest) Validate() error {
 	if r.WsID.IsZero() {
 		return MissingField("wsID")
 	}

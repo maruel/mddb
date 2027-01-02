@@ -3,12 +3,14 @@
 package notion
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 )
 
-func TestParseManifestBytes(t *testing.T) {
+func TestParseManifest(t *testing.T) {
 	t.Parallel()
 
 	t.Run("valid", func(t *testing.T) {
@@ -39,9 +41,9 @@ databases:
             operator: not_equals
             value: true
 `
-		manifest, err := ParseManifestBytes([]byte(yaml))
+		manifest, err := ParseManifest(writeManifest(t, yaml))
 		if err != nil {
-			t.Fatalf("ParseManifestBytes failed: %v", err)
+			t.Fatalf("ParseManifest failed: %v", err)
 		}
 
 		if manifest.Version != 1 {
@@ -152,7 +154,7 @@ databases:
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
 
-				_, err := ParseManifestBytes([]byte(tt.yaml))
+				_, err := ParseManifest(writeManifest(t, tt.yaml))
 				if err == nil {
 					t.Error("expected error, got nil")
 				}
@@ -187,9 +189,9 @@ databases:
                 value: "Feature"
 `
 
-		manifest, err := ParseManifestBytes([]byte(yaml))
+		manifest, err := ParseManifest(writeManifest(t, yaml))
 		if err != nil {
-			t.Fatalf("ParseManifestBytes failed: %v", err)
+			t.Fatalf("ParseManifest failed: %v", err)
 		}
 
 		views := manifest.ToContentViews("db-123")
@@ -237,9 +239,9 @@ databases:
         type: gallery
 `
 
-		manifest, err := ParseManifestBytes([]byte(yaml))
+		manifest, err := ParseManifest(writeManifest(t, yaml))
 		if err != nil {
-			t.Fatalf("ParseManifestBytes failed: %v", err)
+			t.Fatalf("ParseManifest failed: %v", err)
 		}
 
 		t.Run("existing database", func(t *testing.T) {
@@ -294,9 +296,9 @@ databases:
           - "Archived"
 `
 
-		manifest, err := ParseManifestBytes([]byte(yaml))
+		manifest, err := ParseManifest(writeManifest(t, yaml))
 		if err != nil {
-			t.Fatalf("ParseManifestBytes failed: %v", err)
+			t.Fatalf("ParseManifest failed: %v", err)
 		}
 
 		views := manifest.ToContentViews("db-123")
@@ -355,4 +357,13 @@ databases:
 			t.Errorf("expected 1 hidden group, got %d", len(v2.Groups[0].Hidden))
 		}
 	})
+}
+
+// writeManifest writes a manifest to a file and returns its path.
+func writeManifest(t *testing.T, data string) string {
+	path := filepath.Join(t.TempDir(), "views.yaml")
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

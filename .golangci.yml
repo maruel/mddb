@@ -18,6 +18,7 @@ linters:
     - commentcheck
     - contextcheck
     - copyloopvar
+    - depguard
     - dupl
     - dupword
     - durationcheck
@@ -89,6 +90,64 @@ linters:
         type: module
         description: Methods must be declared in the same file as their receiver type, in one contiguous block.
         settings: {}
+    depguard:
+      rules:
+        api-dto:
+          # The API contract must not depend on storage or runtime packages.
+          files:
+            - "**/dto/v*/*.go"
+          list-mode: strict
+          # A trailing $ matches the exact path instead of a prefix.
+          allow:
+            - $gostd
+            - github.com/maruel/apisdkgen/
+            - github.com/maruel/ksid$
+        disk-data:
+          # File schemas own their nested types and stay independent of runtime
+          # and API packages. One can nest another.
+          files:
+            - "**/data/v*/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/gomodedev/gomode/devicelogin$
+            - github.com/gomodedev/gomode/voicegateway/data/
+            - github.com/maruel/apisdkgen/
+            - github.com/maruel/ksid$
+            - github.com/maruel/mddb/backend/internal/storage/content/data/
+            - github.com/maruel/mddb/backend/internal/storage/data/
+        leaves:
+          # The packages that use these join them with the others.
+          files:
+            - "**/backend/internal/githubapp/*.go"
+            - "**/backend/internal/jsonldb/*.go"
+            - "**/backend/internal/utils/*.go"
+            - "!$test"
+          list-mode: lax
+          deny:
+            - pkg: github.com/maruel/mddb/backend/internal
+              desc: This package stays independent of the others.
+          allow:
+            - github.com/maruel/mddb/backend/internal/jsonldb/data/
+        storage:
+          # The server and the importer use the storage, never the reverse.
+          files:
+            - "**/backend/internal/storage/*.go"
+            - "**/backend/internal/storage/**/*.go"
+            - "!$test"
+          deny:
+            - pkg: github.com/maruel/mddb/backend/internal/email
+              desc: The storage does not send messages.
+            - pkg: github.com/maruel/mddb/backend/internal/githubapp
+              desc: The storage does not know where a Git credential comes from.
+            - pkg: github.com/maruel/mddb/backend/internal/notion
+              desc: The importer uses the storage.
+            - pkg: github.com/maruel/mddb/backend/internal/server
+              desc: Return an error of the storage; errmap translates it.
+            - pkg: github.com/maruel/mddb/backend/internal/syncsvc
+              desc: The synchronization uses the storage.
+            - pkg: net/http
+              desc: The server package owns HTTP.
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:

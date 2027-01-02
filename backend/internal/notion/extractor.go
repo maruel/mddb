@@ -501,7 +501,7 @@ func (e *Extractor) writePage(ctx context.Context, page *Page, node *content.Nod
 			}
 
 			// Use markdown converter with asset downloading and child links
-			converter := NewMarkdownConverterWithLinks(e.assets, node.ID, e.mapper)
+			converter := NewMarkdownConverter(e.assets, node.ID, e.mapper)
 			markdown = converter.Convert(ctx, blocks)
 		}
 	}

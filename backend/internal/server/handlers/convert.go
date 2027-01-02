@@ -42,21 +42,6 @@ func userToResponse(u *identityv1.User) *dto.UserResponse {
 	}
 }
 
-// TODO: orgMembershipToResponse has no caller; orgMembershipWithNameToResponse
-// builds every OrgMembershipResponse. Delete it with its nolint suppression, or
-// use it once a route returns a membership without its organization name.
-//
-//nolint:unused // Reserved for future use
-func orgMembershipToResponse(m *identityv1.OrganizationMembership) *dto.OrgMembershipResponse {
-	return &dto.OrgMembershipResponse{
-		ID:             m.ID,
-		UserID:         m.UserID,
-		OrganizationID: m.OrganizationID,
-		Role:           dto.OrganizationRole(m.Role),
-		Created:        m.Created,
-	}
-}
-
 func wsMembershipToResponse(m *identityv1.WorkspaceMembership) *dto.WSMembershipResponse {
 	return &dto.WSMembershipResponse{
 		ID:          m.ID,

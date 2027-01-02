@@ -10,23 +10,16 @@ import (
 	"github.com/maruel/ksid"
 )
 
-// MarkdownConverter converts Notion blocks to markdown with optional asset downloading.
+// MarkdownConverter converts the Notion blocks of a node to Markdown.
 type MarkdownConverter struct {
 	assets *AssetDownloader
 	nodeID ksid.ID
 	mapper *Mapper // For resolving child page/database links
 }
 
-// NewMarkdownConverter creates a converter, optionally with asset downloading.
-func NewMarkdownConverter(assets *AssetDownloader, nodeID ksid.ID) *MarkdownConverter {
-	return &MarkdownConverter{
-		assets: assets,
-		nodeID: nodeID,
-	}
-}
-
-// NewMarkdownConverterWithLinks creates a converter with asset downloading and link resolution.
-func NewMarkdownConverterWithLinks(assets *AssetDownloader, nodeID ksid.ID, mapper *Mapper) *MarkdownConverter {
+// NewMarkdownConverter returns a converter that downloads the assets of a node
+// and links its children to their nodes.
+func NewMarkdownConverter(assets *AssetDownloader, nodeID ksid.ID, mapper *Mapper) *MarkdownConverter {
 	return &MarkdownConverter{
 		assets: assets,
 		nodeID: nodeID,
@@ -34,31 +27,22 @@ func NewMarkdownConverterWithLinks(assets *AssetDownloader, nodeID ksid.ID, mapp
 	}
 }
 
-// Convert converts blocks to markdown, downloading assets if configured.
+// Convert converts blocks to Markdown and downloads the assets that Notion hosts.
 func (c *MarkdownConverter) Convert(ctx context.Context, blocks []Block) string {
 	var sb strings.Builder
 	c.blocksToMarkdownRecursive(ctx, blocks, &sb, 0)
 	return sb.String()
 }
 
-// BlocksToMarkdown converts a slice of Notion blocks to markdown (without asset downloading).
-func BlocksToMarkdown(blocks []Block) string {
-	c := &MarkdownConverter{}
-	return c.Convert(context.Background(), blocks)
-}
-
 // resolveChildLink resolves a child page/database Notion ID to an mddb node link.
 func (c *MarkdownConverter) resolveChildLink(notionID string) string {
-	if c.mapper == nil {
-		return ""
-	}
 	if mddbID, ok := c.mapper.NotionToMddb[notionID]; ok {
 		return mddbID.String()
 	}
 	return ""
 }
 
-// resolveMediaURL gets the URL for a media block, downloading if asset downloader is configured.
+// resolveMediaURL returns the local path of a downloaded media block, or its URL.
 func (c *MarkdownConverter) resolveMediaURL(ctx context.Context, media *MediaBlock) string {
 	if media == nil {
 		return ""
@@ -71,14 +55,10 @@ func (c *MarkdownConverter) resolveMediaURL(ctx context.Context, media *MediaBlo
 		url = media.External.URL
 	}
 
-	// If we have an asset downloader, try to download and return local path
-	if c.assets != nil && !c.nodeID.IsZero() {
-		if localPath, err := c.assets.DownloadAsset(ctx, c.nodeID, url); err == nil && localPath != "" {
-			return localPath
-		}
-		// On error, fall back to original URL
+	if localPath, err := c.assets.DownloadAsset(ctx, c.nodeID, url); err == nil {
+		return localPath
 	}
-
+	// The downloader counted the error. Keep the original URL.
 	return url
 }
 

@@ -37,7 +37,7 @@ type ViewManifest struct {
 	Databases []DatabaseViewConfig `yaml:"databases"`
 }
 
-// ParseManifest reads and parses a view manifest from a file.
+// ParseManifest reads, parses, and validates a view manifest from a file.
 // The path is provided by the CLI user, so file inclusion is expected.
 func ParseManifest(path string) (*ViewManifest, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // User-specified manifest path
@@ -45,20 +45,6 @@ func ParseManifest(path string) (*ViewManifest, error) {
 		return nil, fmt.Errorf("failed to read manifest: %w", err)
 	}
 
-	var manifest ViewManifest
-	if err := yaml.Unmarshal(data, &manifest); err != nil {
-		return nil, fmt.Errorf("failed to parse manifest: %w", err)
-	}
-
-	if err := manifest.Validate(); err != nil {
-		return nil, fmt.Errorf("invalid manifest: %w", err)
-	}
-
-	return &manifest, nil
-}
-
-// ParseManifestBytes parses a view manifest from bytes.
-func ParseManifestBytes(data []byte) (*ViewManifest, error) {
 	var manifest ViewManifest
 	if err := yaml.Unmarshal(data, &manifest); err != nil {
 		return nil, fmt.Errorf("failed to parse manifest: %w", err)

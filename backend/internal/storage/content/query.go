@@ -10,25 +10,6 @@ import (
 	contentv1 "github.com/maruel/mddb/backend/internal/storage/content/data/v1"
 )
 
-// QueryRecords applies filters and sorts from a view to records.
-func QueryRecords(records []*contentv1.DataRecord, view *contentv1.View) []*contentv1.DataRecord {
-	result := make([]*contentv1.DataRecord, 0, len(records))
-
-	// Apply filters
-	for _, r := range records {
-		if view == nil || len(view.Filters) == 0 || matchesFilters(r, view.Filters) {
-			result = append(result, r)
-		}
-	}
-
-	// Apply sorts
-	if view != nil && len(view.Sorts) > 0 {
-		sortRecords(result, view.Sorts)
-	}
-
-	return result
-}
-
 // FilterRecords applies filters to records.
 func FilterRecords(records []*contentv1.DataRecord, filters []contentv1.Filter) []*contentv1.DataRecord {
 	if len(filters) == 0 {
@@ -42,14 +23,6 @@ func FilterRecords(records []*contentv1.DataRecord, filters []contentv1.Filter) 
 		}
 	}
 	return result
-}
-
-// SortRecords sorts records by the given sort criteria.
-func SortRecords(records []*contentv1.DataRecord, sorts []contentv1.Sort) {
-	if len(sorts) == 0 {
-		return
-	}
-	sortRecords(records, sorts)
 }
 
 // matchesFilters checks if a record matches all filter conditions.
@@ -238,8 +211,8 @@ func toString(value any) string {
 	}
 }
 
-// sortRecords sorts records in place by the given sort criteria.
-func sortRecords(records []*contentv1.DataRecord, sorts []contentv1.Sort) {
+// SortRecords sorts records in place by the given sort criteria.
+func SortRecords(records []*contentv1.DataRecord, sorts []contentv1.Sort) {
 	slices.SortStableFunc(records, func(a, b *contentv1.DataRecord) int {
 		for i := range sorts {
 			sort := &sorts[i]
