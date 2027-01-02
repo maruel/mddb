@@ -5,6 +5,10 @@
 - Security: an uploaded HTML or SVG file no longer runs scripts when someone opens it. Before, a script in it could read
   and change everything that the visitor can, even in workspaces that the uploader cannot access. The file still opens in
   the browser.
+- Security: pages have a Content Security Policy, so that a script hidden in a page, a record, or an imported file does
+  not run even if it gets past the filter. Uploaded scripts and style sheets do not load into pages either. Images,
+  audio, and video from other sites still show. In the preview of a page's earlier version, style sheets (`<style>`) in
+  its Markdown no longer apply; `style` attributes still work.
 - Without a connection, mddb opens its own page again after someone opened an uploaded file. Before, the browser showed
   that file instead.
 - Opened audio and video files can seek before they finish downloading.

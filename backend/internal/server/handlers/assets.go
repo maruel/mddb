@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maruel/ksid"
@@ -211,6 +213,14 @@ func (h *AssetHandler) ServeAssetFile(w http.ResponseWriter, r *http.Request) {
 	mimeType := content.AssetMIMEType(assetName)
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
+	}
+	// The policy of the pages allows scripts and style sheets of this origin. Any
+	// editor can upload one, so send it as text, which nosniff keeps a browser from
+	// loading as anything else.
+	if slices.ContainsFunc([]string{"javascript", "ecmascript", "jscript", "livescript", "text/css"}, func(t string) bool {
+		return strings.Contains(strings.ToLower(mimeType), t)
+	}) {
+		mimeType = "text/plain; charset=utf-8"
 	}
 	w.Header().Set("Content-Type", mimeType)
 	// Any editor can upload HTML or SVG, and this is the origin of the application:

@@ -47,6 +47,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `page-crud.spec.ts`: E2E tests for page create, read, update, and delete operations.
 - `page-hierarchy.spec.ts`: E2E tests for page parent-child hierarchy and nesting.
 - `page-links.spec.ts`: E2E tests for page links with dynamic title resolution.
+- `page-policy.spec.ts`: Tests that the web interface runs no script of its content, and still shows what Markdown embeds.
 - `product-tour.spec.ts`: Captures and composes the product tour video's frames: a page, a table, a voice edit, and the Git history of all three.
 - `register-redirect.spec.ts`: E2E test for registration redirect: after registering, user should land on onboarding, not stay on login.
 - `remove-org-member.spec.ts`: E2E tests for removing an organization member with cascading workspace membership removal.

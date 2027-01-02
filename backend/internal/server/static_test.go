@@ -116,7 +116,7 @@ func TestStaticHandlerDocumentRevalidates(t *testing.T) {
 		"index.html.br":        &fstest.MapFile{Data: brotliCompress(t, "<html>mddb</html>")},
 		"assets/app-abc.js.br": &fstest.MapFile{Data: brotliCompress(t, "console.log(1)")},
 	}
-	handler := newStaticHandler(dist)
+	handler := newStaticHandler(dist, "")
 
 	for _, test := range []struct {
 		name string
@@ -152,7 +152,7 @@ func TestEncodingNegotiation(t *testing.T) {
 		handler http.Handler
 		tie     string
 	}{
-		{name: "static", handler: compressMiddleware(testlog.New(t), newStaticHandler(dist)), tie: "br"},
+		{name: "static", handler: compressMiddleware(testlog.New(t), newStaticHandler(dist, "")), tie: "br"},
 		{name: "dynamic", handler: compressMiddleware(testlog.New(t), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("test payload"))
 		})), tie: "zstd"},
@@ -209,4 +209,53 @@ func TestEncodingNegotiation(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestPagePolicy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("embedded page", func(t *testing.T) {
+		t.Parallel()
+
+		dist, err := fs.Sub(frontend.Files, "dist")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pagePolicy(dist, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The hash is that of the import map. A second one would be a script that
+		// the build started to inline.
+		if n := strings.Count(got, "'sha256-"); n != 1 {
+			t.Errorf("the policy allows %d inline scripts: %s", n, got)
+		}
+		if !strings.Contains(got, "connect-src 'self';") {
+			t.Errorf("without a gateway: %s", got)
+		}
+	})
+	t.Run("gateway", func(t *testing.T) {
+		t.Parallel()
+
+		dist := fstest.MapFS{"index.html.br": {Data: brotliCompress(t, `<script type="importmap">{}</script><script type="module" src="/a.js"></script>`)}}
+		got, err := pagePolicy(dist, "https://voice.example.com:8443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"connect-src 'self' https://voice.example.com:8443 wss://voice.example.com:8443;",
+			"script-src 'self' 'sha256-RBNvo1WzZ4oRRq0W9+hknpT7T8If536DEMBg9hyq/4o=';",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("no %q in %s", want, got)
+			}
+		}
+	})
+	t.Run("no page", func(t *testing.T) {
+		t.Parallel()
+
+		if _, err := pagePolicy(fstest.MapFS{}, ""); err == nil {
+			t.Error("accepted a build without a page")
+		}
+	})
 }

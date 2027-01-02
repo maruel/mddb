@@ -35,6 +35,31 @@ for (const { name, mimeType, body } of [
   });
 }
 
+for (const { name, mimeType, body, tag, link } of [
+  { name: "script.js", mimeType: "text/javascript", body: script, tag: "script", link: "src" },
+  { name: "style.css", mimeType: "text/css", body: ":root { --uploaded: 1 }", tag: "link", link: "href" },
+]) {
+  test(`a page does not load an uploaded ${name}`, async ({ page, request }) => {
+    const { token, url } = await uploadFile(request, name, mimeType, Buffer.from(body));
+    await gotoWithSession(page, token);
+    // The policy allows this origin, so the type of the response has to stop it.
+    const outcome = await page.evaluate(
+      (file) =>
+        new Promise((resolve) => {
+          const element = document.createElement(file.tag);
+          element.onload = () => resolve("loaded");
+          element.onerror = () => resolve("refused");
+          if (file.tag === "link") element.setAttribute("rel", "stylesheet");
+          element.setAttribute(file.link, file.url);
+          document.head.append(element);
+        }),
+      { tag, link, url },
+    );
+    expect(outcome).toBe("refused");
+    await expect(page.locator(":root")).not.toHaveAttribute("data-script");
+  });
+}
+
 test("an uploaded sound plays when opened", async ({ page, request }) => {
   // One second of silence: 8-bit mono PCM at 8 kHz.
   const samples = 8000;

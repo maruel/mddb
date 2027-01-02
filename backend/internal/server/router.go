@@ -372,7 +372,15 @@ func NewRouter(log *slog.Logger, svc *handlers.Services, cfg *Config) *Router {
 
 	// Serve embedded SolidJS frontend with SPA fallback
 	dist, _ := fs.Sub(frontend.Files, "dist")
-	mux.HandleFunc("/", newStaticHandler(dist))
+	gateway := ""
+	if cfg.ExternalVoice != nil {
+		gateway = cfg.ExternalVoice.URL
+	}
+	csp, err := pagePolicy(dist, gateway)
+	if err != nil {
+		panic(err) // The embedded frontend always has its page.
+	}
+	mux.HandleFunc("/", newStaticHandler(dist, csp))
 
 	// Wrap mux with compression middleware chain.
 	var inner http.Handler = mux

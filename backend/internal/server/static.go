@@ -9,6 +9,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +19,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -73,12 +76,16 @@ type transcodeEntry struct {
 // Only .br files exist on disk. The handler serves brotli directly when
 // accepted, and lazily transcodes to zstd/gzip/identity otherwise.
 // [compressMiddleware] declares that responses vary by Accept-Encoding.
-func newStaticHandler(dist fs.FS) http.HandlerFunc {
+//
+// Every response has the policy csp, which governs the page and the service
+// worker.
+func newStaticHandler(dist fs.FS, csp string) http.HandlerFunc {
 	// cache maps "path\x00encoding" → *transcodeEntry.
 	var cache sync.Map
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w)
+		w.Header().Set("Content-Security-Policy", csp)
 
 		p := r.URL.Path
 		if p == "/" {
@@ -124,6 +131,50 @@ func newStaticHandler(dist fs.FS) http.HandlerFunc {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
 	}
+}
+
+// inlineScript matches a script element without a src attribute. The build
+// writes its tags on one line.
+var inlineScript = regexp.MustCompile(`(?s)<script(?:\s+type="[a-z]+")?>(.*?)</script>`)
+
+// pagePolicy returns the Content-Security-Policy of the web interface in dist.
+// Its main purpose is that no script of a page, a record or an imported file
+// runs, should one get past the sanitizer.
+//
+// gateway is the origin of an external voice gateway, or empty.
+func pagePolicy(dist fs.FS, gateway string) (string, error) {
+	index, err := doTranscode(dist, "index.html", "identity")
+	if err != nil {
+		return "", fmt.Errorf("read index.html: %w", err)
+	}
+	// The import map of the build is the only inline script.
+	scripts := []string{"script-src 'self'"}
+	for _, m := range inlineScript.FindAllSubmatch(index, -1) {
+		sum := sha256.Sum256(m[1])
+		scripts = append(scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
+	connect := "'self'"
+	if gateway != "" {
+		// The browser requests a ticket, then opens a WebSocket.
+		connect += " " + gateway + " " + strings.Replace(gateway, "http", "ws", 1)
+	}
+	return strings.Join([]string{
+		"default-src 'none'",
+		"base-uri 'none'",
+		"connect-src " + connect,
+		"font-src https://fonts.gstatic.com",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+		// Markdown, covers and avatars show images from any site.
+		"img-src * data:",
+		"manifest-src 'self'",
+		"media-src *",
+		strings.Join(scripts, " "),
+		// Diagrams and Markdown have style attributes.
+		"style-src-attr 'unsafe-inline'",
+		"style-src-elem 'self' https://fonts.googleapis.com",
+		"worker-src 'self'",
+	}, "; "), nil
 }
 
 // serveBrotli serves a .br file directly from the embedded FS.

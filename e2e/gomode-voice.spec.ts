@@ -1,11 +1,29 @@
 // Exercises voice settings, microphone permissions, and scoped authorization across gateway origins.
 
+import type { Page } from "@playwright/test";
 import { waitForWorkspace, test, expect, registerUser, createClient, gotoWithSession } from "./helpers";
 import { installBrowserTools } from "./gomode-fixtures";
 import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 
 // Individual tests grant capture explicitly; auto-grant UI would bypass denied permissions.
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
+
+// Names a gateway in the policy of the pages, as a server does that has it in its configuration.
+async function allowGateway(page: Page, baseURL: string, gateway: string) {
+  await page.route(
+    (url) => url.origin === baseURL,
+    async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const response = await route.fetch();
+      const headers = response.headers();
+      headers["content-security-policy"] = headers["content-security-policy"]!.replace(
+        "connect-src 'self'",
+        `connect-src 'self' ${gateway}`,
+      );
+      await route.fulfill({ response, headers });
+    },
+  );
+}
 
 for (const external of [true, false]) {
   test(`voice offers use scoped authorization with a ${external ? "remote" : "same-origin"} gateway`, async ({
@@ -29,6 +47,7 @@ for (const external of [true, false]) {
     });
     const gateway = external ? "https://voice.example.com" : baseURL!;
     const service = { kind: "mddb", instanceID: "test-main", baseURL: baseURL!, token: "short-lived-voice-token" };
+    if (external) await allowGateway(page, baseURL!, gateway);
     await page.route("**/.well-known/gomode.json", async (route) => {
       const response = await route.fetch();
       const manifest = await response.json();
@@ -275,10 +294,16 @@ test.describe("localized microphone permissions", () => {
   }
 });
 
-test("voice token failure stops the offer without forwarding login credentials", async ({ page, request, context }) => {
+test("voice token failure stops the offer without forwarding login credentials", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
   const { token } = await registerUser(request, "gomode-voice-denied");
   await createClient(request, token).updateUserSettings({ settings: { theme: "system", language: "fr" } });
   await context.grantPermissions(["microphone"]);
+  await allowGateway(page, baseURL!, "https://voice.example.com");
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();

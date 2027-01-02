@@ -342,7 +342,11 @@ export interface SharedWorkspace {
 type ScreenshotFn = (name: string, options?: { fullPage?: boolean }) => Promise<void>;
 
 // Custom fixtures for extended test
-type CustomFixtures = { takeScreenshot: ScreenshotFn };
+type CustomFixtures = {
+  /** What the policy of the pages blocked. A test fails when it leaves any. */
+  policyViolations: string[];
+  takeScreenshot: ScreenshotFn;
+};
 type CustomWorkerFixtures = { sharedWorkspace: SharedWorkspace };
 
 // Extended test with takeScreenshot and sharedWorkspace fixtures
@@ -366,6 +370,24 @@ export const test = base.extend<CustomFixtures, CustomWorkerFixtures>({
       }
     },
     { scope: "worker" },
+  ],
+  // A feature that loads from a new place works in the Vite server and fails in
+  // production, where pagePolicy in backend/internal/server/static.go applies.
+  policyViolations: [
+    async ({ browser, context }, use) => {
+      const violations: string[] = [];
+      const watch = (watched: BrowserContext) =>
+        void watched.on("console", (message) => {
+          if (message.text().includes("Content Security Policy")) violations.push(message.text());
+        });
+      watch(context);
+      // Some tests create contexts for more visitors.
+      browser.on("context", watch);
+      await use(violations);
+      browser.off("context", watch);
+      expect(violations).toEqual([]);
+    },
+    { auto: true },
   ],
   takeScreenshot: [
     async ({ page }, use, testInfo: TestInfo) => {
